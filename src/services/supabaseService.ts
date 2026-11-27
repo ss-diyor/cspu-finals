@@ -9,6 +9,7 @@ import type {
   OtpCode,
   Question,
   QuestionDraft,
+  QuestionSelectionMode,
   Quiz,
   QuizSession,
   SessionMode,
@@ -373,6 +374,9 @@ export const supabaseService: QuizService = {
     closes_at: string | null;
     allow_student_start: boolean;
     min_ready_to_start: number;
+    question_count: number | null;
+    question_selection_mode: QuestionSelectionMode;
+    randomize_per_participant: boolean;
   }): Promise<QuizSession> {
     const client = requireClient();
     const { data, error } = await client.rpc('admin_create_session', {
@@ -383,6 +387,9 @@ export const supabaseService: QuizService = {
       p_closes_at: input.closes_at,
       p_allow_student_start: input.allow_student_start,
       p_min_ready_to_start: input.min_ready_to_start,
+      p_question_count: input.question_count,
+      p_question_selection_mode: input.question_selection_mode,
+      p_randomize_per_participant: input.randomize_per_participant,
     });
     if (error) throw new Error(error.message);
     return data as QuizSession;

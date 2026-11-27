@@ -78,6 +78,19 @@ export const SessionsTab: React.FC<SessionsTabProps> = ({ onOpenMonitor }) => {
                   >
                     {t.status[s.status]}
                   </span>
+                  <span className="font-mono-tabular px-2 py-0.5 rounded bg-[#F6F5F0] text-[#4E5563]">
+                    {s.question_count ?? s.question_order.length} ·{' '}
+                    {s.question_selection_mode === 'random_all'
+                      ? t.admin.selShortRandomAll
+                      : s.question_selection_mode === 'range_shuffled'
+                        ? t.admin.selShortRangeShuffled
+                        : t.admin.selShortRangeOrdered}
+                  </span>
+                  {s.randomize_per_participant && (
+                    <span className="px-2 py-0.5 rounded bg-[#E7EEF6] text-[#1D3557] font-medium">
+                      {t.admin.perStudentBadge}
+                    </span>
+                  )}
                   <span className="font-mono-tabular text-[#767D8A]">
                     {t.stats.participants}: {s.participant_count ?? 0}
                   </span>

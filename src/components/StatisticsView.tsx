@@ -259,6 +259,11 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
                     <div className="flex items-center justify-between text-xs mb-1.5">
                       <span className="font-mono-tabular font-medium text-[#4E5563]">
                         {t.room.questionOf} {q.index + 1}
+                        {q.bank_number != null && (
+                          <span className="ml-1.5 text-[#767D8A]">
+                            ({t.admin.bankNumberTag.replace('{num}', String(q.bank_number))})
+                          </span>
+                        )}
                       </span>
                       <span className="font-mono-tabular font-semibold text-[#9E2A2B]">
                         {q.accuracy_pct}%
@@ -273,12 +278,20 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
 
           {stats.questions.map((q) => {
             const totalVotes = Math.max(1, q.answered_count);
+            const denominator = q.assigned_count ?? stats.summary.participant_count;
             return (
               <div key={q.question_id} className="sheet rounded-lg p-6">
                 <div className="flex flex-wrap items-start justify-between gap-4 mb-4">
                   <div className="max-w-3xl">
-                    <div className="text-xs font-mono-tabular uppercase tracking-wider text-[#767D8A] mb-1">
-                      {t.room.questionOf} {q.index + 1}
+                    <div className="flex flex-wrap items-center gap-2 text-xs font-mono-tabular uppercase tracking-wider text-[#767D8A] mb-1">
+                      <span>
+                        {t.room.questionOf} {q.index + 1}
+                      </span>
+                      {q.bank_number != null && (
+                        <span className="normal-case px-2 py-0.5 rounded bg-[#EFEDE6] text-[#4E5563]">
+                          {t.admin.bankNumberTag.replace('{num}', String(q.bank_number))}
+                        </span>
+                      )}
                     </div>
                     <h4 className="text-base sm:text-lg font-medium text-[#181A1F] leading-relaxed">
                       {q.prompt}
@@ -287,7 +300,7 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
 
                   <div className="flex items-center gap-3 text-xs font-mono-tabular">
                     <span className="px-2.5 py-1 rounded bg-[#E5F2EC] text-[#1F6B48] font-medium">
-                      {q.accuracy_pct}% ({q.correct_count}/{stats.summary.participant_count})
+                      {q.accuracy_pct}% ({q.correct_count}/{denominator})
                     </span>
                     <span className="px-2.5 py-1 rounded bg-[#EFEDE6] text-[#4E5563]">
                       {formatDurationMs(q.avg_time_ms)}

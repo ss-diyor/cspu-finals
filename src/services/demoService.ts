@@ -8,6 +8,7 @@ import type {
   OtpCode,
   Question,
   QuestionDraft,
+  QuestionSelectionMode,
   Quiz,
   QuizSession,
   SessionMode,
@@ -15,6 +16,7 @@ import type {
   StudentSessionState,
 } from '../types/quiz';
 import type { QuizService } from './quizService';
+import { selectQuestionIds } from '../lib/questionSelection';
 
 const STORE_KEY = 'cspu_finals_demo_store_v1';
 const AUTH_KEY = 'cspu_finals_demo_admin';
@@ -28,6 +30,7 @@ interface DemoParticipant {
   student_identifier: string | null;
   access_token: string;
   is_ready: boolean;
+  question_order?: string[] | null;
   self_paced_question_index: number;
   self_paced_question_started_at: string | null;
   self_paced_revealed_at: string | null;
@@ -483,6 +486,19 @@ export const demoService: QuizService = {
     }
 
     const token = uid() + '-' + Math.random().toString(36).slice(2);
+    let participantOrder: string[] | null = null;
+    if (session.mode === 'self_paced' && session.randomize_per_participant) {
+      const bankIds = store.questions
+        .filter((q) => q.quiz_id === session.quiz_id)
+        .sort((a, b) => a.position - b.position)
+        .map((q) => q.id);
+      participantOrder = selectQuestionIds(
+        bankIds,
+        session.question_count ?? session.question_order.length,
+        session.question_selection_mode ?? 'random_all'
+      );
+    }
+
     const participant: DemoParticipant = {
       id: uid(),
       session_id: session.id,
@@ -492,6 +508,7 @@ export const demoService: QuizService = {
       student_identifier: finalId,
       access_token: token,
       is_ready: false,
+      question_order: participantOrder,
       self_paced_question_index: 0,
       self_paced_question_started_at: session.mode === 'self_paced' ? now : null,
       self_paced_revealed_at: null,
@@ -526,7 +543,11 @@ export const demoService: QuizService = {
 
     const group = store.groups.find((g) => g.id === session.group_id)!;
     const quiz = store.quizzes.find((q) => q.id === session.quiz_id)!;
-    const totalQ = session.question_order.length;
+    const activeOrder =
+      session.mode === 'self_paced' && p.question_order && p.question_order.length > 0
+        ? p.question_order
+        : session.question_order;
+    const totalQ = activeOrder.length;
     const nowMs = Date.now();
     const nowIso = new Date(nowMs).toISOString();
 
@@ -541,7 +562,7 @@ export const demoService: QuizService = {
     if (session.mode === 'sync') {
       if (['active', 'revealing', 'paused'].includes(session.status) && totalQ > 0) {
         qIdx = session.current_question_index;
-        qId = session.question_order[qIdx] ?? null;
+        qId = activeOrder[qIdx] ?? null;
         qStartedAt = session.question_started_at;
         qEndsAt = session.question_ends_at;
       }
@@ -550,7 +571,7 @@ export const demoService: QuizService = {
         selfPacedDone = true;
       } else {
         qIdx = p.self_paced_question_index;
-        qId = session.question_order[qIdx] ?? null;
+        qId = activeOrder[qIdx] ?? null;
         if (!p.self_paced_question_started_at) p.self_paced_question_started_at = nowIso;
         const qObj = store.questions.find((q) => q.id === qId);
         const limit = qObj?.time_limit_sec ?? quiz.default_time_limit_sec;
@@ -604,6 +625,7 @@ export const demoService: QuizService = {
       currentQuestion = {
         id: q.id,
         index: qIdx,
+        bank_number: q.position + 1,
         total: totalQ,
         prompt: q.prompt,
         image_url: q.image_url,
@@ -792,9 +814,11 @@ export const demoService: QuizService = {
       return { finished: false };
     }
 
+    const pOrder =
+      p.question_order && p.question_order.length > 0 ? p.question_order : session.question_order;
     const nextIdx = p.self_paced_question_index + 1;
-    if (nextIdx >= session.question_order.length) {
-      p.self_paced_question_index = session.question_order.length;
+    if (nextIdx >= pOrder.length) {
+      p.self_paced_question_index = pOrder.length;
       p.self_paced_revealed_at = null;
       p.self_paced_finished_at = nowIso;
       saveStore(store);
@@ -820,9 +844,10 @@ export const demoService: QuizService = {
     const showVoters = isAdmin || quiz.show_who_voted;
 
     const participants = store.participants.filter((p) => p.session_id === sessionId);
-    const totalQ = session.question_order.length;
+    const totalQ = session.question_count ?? session.question_order.length;
 
     const rawBoard = participants.map((sp) => {
+      const spTotalQ = sp.question_order?.length ?? totalQ;
       const pAns = store.answers.filter((a) => a.session_id === sessionId && a.participant_id === sp.id);
       const correctCount = pAns.filter((a) => a.is_correct).length;
       const totalPoints = pAns.reduce((sum, a) => sum + a.points_earned, 0);
@@ -835,9 +860,9 @@ export const demoService: QuizService = {
         answered_count: pAns.length,
         correct_count: correctCount,
         incorrect_count: Math.max(0, pAns.length - correctCount),
-        unanswered_count: Math.max(0, totalQ - pAns.length),
-        total_questions: totalQ,
-        accuracy_pct: totalQ > 0 ? Math.round((correctCount / totalQ) * 1000) / 10 : 0,
+        unanswered_count: Math.max(0, spTotalQ - pAns.length),
+        total_questions: spTotalQ,
+        accuracy_pct: spTotalQ > 0 ? Math.round((correctCount / spTotalQ) * 1000) / 10 : 0,
         total_points: totalPoints,
         total_time_ms: totalTimeMs,
         avg_time_ms: avgTimeMs,
@@ -856,23 +881,41 @@ export const demoService: QuizService = {
 
     const leaderboard = rawBoard.map((row, idx) => ({ ...row, rank: idx + 1 }));
 
-    const questions = session.question_order
+    const statQuestionIds = session.randomize_per_participant
+      ? Array.from(
+          new Set([
+            ...participants.flatMap((sp) => sp.question_order ?? session.question_order),
+            ...store.answers.filter((a) => a.session_id === sessionId).map((a) => a.question_id),
+          ])
+        ).sort((idA, idB) => {
+          const qA = store.questions.find((q) => q.id === idA)?.position ?? 0;
+          const qB = store.questions.find((q) => q.id === idB)?.position ?? 0;
+          return qA - qB;
+        })
+      : session.question_order;
+
+    const questions = statQuestionIds
       .map((qId, idx) => {
         const q = store.questions.find((x) => x.id === qId);
         if (!q) return null;
+        const assignedCount = session.randomize_per_participant
+          ? participants.filter((sp) => (sp.question_order ?? session.question_order).includes(q.id)).length
+          : participants.length;
         const qAns = store.answers.filter((a) => a.session_id === sessionId && a.question_id === q.id);
         const correctCnt = qAns.filter((a) => a.is_correct).length;
         const avgTime = qAns.length > 0 ? Math.round(qAns.reduce((s, a) => s + a.response_time_ms, 0) / qAns.length) : 0;
         return {
           question_id: q.id,
           index: idx,
+          bank_number: q.position + 1,
           prompt: q.prompt,
           correct_option_ids: q.correct_option_ids,
           explanation: q.explanation,
+          assigned_count: assignedCount,
           answered_count: qAns.length,
           correct_count: correctCnt,
-          unanswered_count: Math.max(0, participants.length - qAns.length),
-          accuracy_pct: participants.length > 0 ? Math.round((correctCnt / participants.length) * 1000) / 10 : 0,
+          unanswered_count: Math.max(0, assignedCount - qAns.length),
+          accuracy_pct: assignedCount > 0 ? Math.round((correctCnt / assignedCount) * 1000) / 10 : 0,
           avg_time_ms: avgTime,
           options: q.options.map((opt) => {
             const matches = qAns.filter((a) => a.selected_option_ids.includes(opt.id));
@@ -1099,18 +1142,24 @@ export const demoService: QuizService = {
     closes_at: string | null;
     allow_student_start: boolean;
     min_ready_to_start: number;
+    question_count: number | null;
+    question_selection_mode: QuestionSelectionMode;
+    randomize_per_participant: boolean;
   }): Promise<QuizSession> {
     const store = loadStore();
     const quiz = store.quizzes.find((q) => q.id === input.quiz_id);
     if (!quiz) throw new Error('QUIZ_NOT_FOUND');
-    let qs = store.questions
+    const bankIds = store.questions
       .filter((q) => q.quiz_id === quiz.id)
       .sort((a, b) => a.position - b.position)
       .map((q) => q.id);
-    if (qs.length === 0) throw new Error('QUIZ_HAS_NO_QUESTIONS');
-    if (quiz.shuffle_questions) {
-      qs = [...qs].sort(() => Math.random() - 0.5);
-    }
+    if (bankIds.length === 0) throw new Error('QUIZ_HAS_NO_QUESTIONS');
+
+    const selMode = input.question_selection_mode ?? 'range_ordered';
+    const qs = selectQuestionIds(bankIds, input.question_count, selMode);
+    const perPart =
+      input.mode === 'self_paced' && input.randomize_per_participant && selMode !== 'range_ordered';
+
     const now = new Date().toISOString();
     const session: QuizSession = {
       id: uid(),
@@ -1120,6 +1169,9 @@ export const demoService: QuizService = {
       mode: input.mode,
       status: input.mode === 'self_paced' ? 'active' : 'lobby',
       question_order: qs,
+      question_count: qs.length,
+      question_selection_mode: selMode,
+      randomize_per_participant: perPart,
       current_question_index: 0,
       question_started_at: null,
       question_ends_at: null,
@@ -1220,10 +1272,22 @@ export const demoService: QuizService = {
       session.reveal_ends_at = null;
     } else if (action === 'restart') {
       store.answers = store.answers.filter((a) => a.session_id !== sessionId);
+      const bankIds = store.questions
+        .filter((q) => q.quiz_id === session.quiz_id)
+        .sort((a, b) => a.position - b.position)
+        .map((q) => q.id);
+      const selMode = session.question_selection_mode ?? 'range_ordered';
+      const cnt = session.question_count ?? session.question_order.length;
+      session.question_order = selectQuestionIds(bankIds, cnt, selMode);
+
       store.participants
         .filter((p) => p.session_id === sessionId)
         .forEach((p) => {
           p.is_ready = false;
+          p.question_order =
+            session.mode === 'self_paced' && session.randomize_per_participant
+              ? selectQuestionIds(bankIds, cnt, selMode)
+              : null;
           p.self_paced_question_index = 0;
           p.self_paced_question_started_at = session.mode === 'self_paced' ? nowIso : null;
           p.self_paced_revealed_at = null;

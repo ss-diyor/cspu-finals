@@ -1,6 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useI18n } from '../../i18n';
-import type { Group, OtpCode, OtpType, Quiz, QuizSession, SessionMode } from '../../types/quiz';
+import type {
+  Group,
+  OtpCode,
+  OtpType,
+  QuestionSelectionMode,
+  Quiz,
+  QuizSession,
+  SessionMode,
+} from '../../types/quiz';
 import { quizService } from '../../services/quizService';
 import { formatDateTime } from '../../lib/format';
 import { exportOtpsCsv } from '../../lib/csvExport';
@@ -31,6 +39,9 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
   const [selectedQuizId, setSelectedQuizId] = useState('');
   const [sessionTitle, setSessionTitle] = useState('');
   const [sessionMode, setSessionMode] = useState<SessionMode>('sync');
+  const [questionCount, setQuestionCount] = useState<number>(30);
+  const [selectionMode, setSelectionMode] = useState<QuestionSelectionMode>('random_all');
+  const [randomizePerStudent, setRandomizePerStudent] = useState(false);
   const [limitDuration, setLimitDuration] = useState(false);
   const [closesAtLocal, setClosesAtLocal] = useState('');
   const [allowStudentStart, setAllowStudentStart] = useState(false);
@@ -80,6 +91,16 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
     window.setTimeout(() => setCopiedId((curr) => (curr === id ? null : curr)), 1600);
   };
 
+  const selectedQuiz = quizzes.find((q) => q.id === selectedQuizId) ?? null;
+  const maxBankQuestions = Math.max(1, selectedQuiz?.question_count ?? 1);
+  const clampedCount = Math.max(1, Math.min(maxBankQuestions, questionCount || 1));
+
+  const selectionShortLabel = (mode?: QuestionSelectionMode) => {
+    if (mode === 'random_all') return t.admin.selShortRandomAll;
+    if (mode === 'range_shuffled') return t.admin.selShortRangeShuffled;
+    return t.admin.selShortRangeOrdered;
+  };
+
   const handleCreateSession = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedQuizId || !sessionTitle.trim()) return;
@@ -94,6 +115,12 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
         closes_at: limitDuration && closesAtLocal ? new Date(closesAtLocal).toISOString() : null,
         allow_student_start: sessionMode === 'sync' ? allowStudentStart : false,
         min_ready_to_start: Math.max(1, minReady),
+        question_count: clampedCount,
+        question_selection_mode: selectionMode,
+        randomize_per_participant:
+          sessionMode === 'self_paced' && selectionMode !== 'range_ordered'
+            ? randomizePerStudent
+            : false,
       });
       setSessionModal(false);
       setSessionTitle('');
@@ -209,6 +236,8 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
               if (firstQuiz) {
                 setSelectedQuizId(firstQuiz.id);
                 setSessionTitle(`${group.code} — ${firstQuiz.title}`);
+                const total = Math.max(1, firstQuiz.question_count ?? 1);
+                setQuestionCount(Math.min(30, total));
               }
               setSessionModal(true);
             }}
@@ -262,6 +291,14 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
                     >
                       {t.status[s.status]}
                     </span>
+                    <span className="font-mono-tabular px-2 py-0.5 rounded bg-[#F6F5F0] text-[#4E5563]">
+                      {s.question_count ?? s.question_order.length} · {selectionShortLabel(s.question_selection_mode)}
+                    </span>
+                    {s.randomize_per_participant && (
+                      <span className="px-2 py-0.5 rounded bg-[#E7EEF6] text-[#1D3557] font-medium">
+                        {t.admin.perStudentBadge}
+                      </span>
+                    )}
                     <span className="font-mono-tabular text-[#767D8A]">
                       {t.stats.participants}: {s.participant_count ?? 0}
                     </span>
@@ -430,6 +467,8 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
                   onClick={() => {
                     setSelectedQuizId(q.id);
                     setSessionTitle(`${group.code} — ${q.title}`);
+                    const total = Math.max(1, q.question_count ?? 1);
+                    setQuestionCount((prev) => (prev > total ? total : prev || Math.min(30, total)));
                   }}
                   className={`w-full text-left rounded-md p-3.5 transition-colors cursor-pointer ${
                     selectedQuizId === q.id
@@ -483,6 +522,121 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
               ))}
             </div>
           </div>
+
+          {/* Question Count & 3 Selection Modes */}
+          {selectedQuiz && (selectedQuiz.question_count ?? 0) > 0 && (
+            <div className="surface-inset rounded-md p-4 space-y-4">
+              <div>
+                <label className="block text-xs font-medium uppercase tracking-wider text-[#4E5563] mb-1.5">
+                  {t.admin.questionCountLabel}
+                </label>
+                <div className="flex flex-wrap items-center gap-3">
+                  <input
+                    type="number"
+                    min={1}
+                    max={maxBankQuestions}
+                    required
+                    value={questionCount}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      setQuestionCount(Number.isFinite(val) ? val : 1);
+                    }}
+                    className="field-input bg-[#FFFFFF] font-mono-tabular w-28"
+                  />
+                  <div className="flex flex-wrap gap-1.5">
+                    {[10, 20, 30, 40, 50, 100]
+                      .filter((n) => n < maxBankQuestions)
+                      .map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => setQuestionCount(preset)}
+                          className={`px-2.5 py-1.5 rounded text-xs font-mono-tabular font-medium cursor-pointer transition-colors ${
+                            clampedCount === preset
+                              ? 'bg-[#1D3557] text-[#FFFFFF]'
+                              : 'bg-[#FFFFFF] text-[#4E5563] hover:bg-[#E7EEF6]'
+                          }`}
+                        >
+                          {preset}
+                        </button>
+                      ))}
+                    <button
+                      type="button"
+                      onClick={() => setQuestionCount(maxBankQuestions)}
+                      className={`px-2.5 py-1.5 rounded text-xs font-mono-tabular font-medium cursor-pointer transition-colors ${
+                        clampedCount === maxBankQuestions
+                          ? 'bg-[#1D3557] text-[#FFFFFF]'
+                          : 'bg-[#FFFFFF] text-[#4E5563] hover:bg-[#E7EEF6]'
+                      }`}
+                    >
+                      {t.admin.allQuestionsPreset} ({maxBankQuestions})
+                    </button>
+                  </div>
+                </div>
+                <p className="text-xs text-[#767D8A] mt-1.5">
+                  {t.admin.questionCountHint.replace(/\{max\}/g, String(maxBankQuestions))}
+                </p>
+              </div>
+
+              <div>
+                <div className="text-xs font-medium uppercase tracking-wider text-[#4E5563] mb-2">
+                  {t.admin.selectionModeLabel}
+                </div>
+                <div className="space-y-2">
+                  {(
+                    [
+                      {
+                        id: 'random_all' as QuestionSelectionMode,
+                        title: t.admin.selRandomAll
+                          .replace('{max}', String(maxBankQuestions))
+                          .replace('{count}', String(clampedCount)),
+                        desc: t.admin.selRandomAllDesc
+                          .replace('{max}', String(maxBankQuestions))
+                          .replace('{count}', String(clampedCount)),
+                      },
+                      {
+                        id: 'range_ordered' as QuestionSelectionMode,
+                        title: t.admin.selRangeOrdered.replace('{count}', String(clampedCount)),
+                        desc: t.admin.selRangeOrderedDesc.replace('{count}', String(clampedCount)),
+                      },
+                      {
+                        id: 'range_shuffled' as QuestionSelectionMode,
+                        title: t.admin.selRangeShuffled.replace('{count}', String(clampedCount)),
+                        desc: t.admin.selRangeShuffledDesc.replace('{count}', String(clampedCount)),
+                      },
+                    ]
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setSelectionMode(opt.id)}
+                      className={`w-full text-left rounded-md p-3.5 cursor-pointer transition-colors ${
+                        selectionMode === opt.id
+                          ? 'bg-[#E7EEF6]'
+                          : 'bg-[#FFFFFF] hover:bg-[#EFEDE6]'
+                      }`}
+                    >
+                      <div className="text-sm font-semibold text-[#181A1F]">{opt.title}</div>
+                      <div className="text-xs text-[#4E5563] mt-0.5 leading-relaxed">
+                        {opt.desc}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {sessionMode === 'self_paced' && selectionMode !== 'range_ordered' && (
+                <div className="bg-[#FFFFFF] rounded-md p-1">
+                  <ToggleSwitch
+                    checked={randomizePerStudent}
+                    onChange={setRandomizePerStudent}
+                    label={t.admin.randomizePerStudent}
+                    description={t.admin.randomizePerStudentDesc}
+                  />
+                </div>
+              )}
+            </div>
+          )}
 
           {sessionMode === 'sync' && (
             <div className="space-y-3">

@@ -7,6 +7,7 @@ import type {
   OtpCode,
   Question,
   QuestionDraft,
+  QuestionSelectionMode,
   Quiz,
   QuizSession,
   SessionMode,
@@ -60,6 +61,9 @@ export interface QuizService {
     closes_at: string | null;
     allow_student_start: boolean;
     min_ready_to_start: number;
+    question_count: number | null;
+    question_selection_mode: QuestionSelectionMode;
+    randomize_per_participant: boolean;
   }): Promise<QuizSession>;
   deleteSession(sessionId: string): Promise<void>;
   controlSession(

@@ -119,6 +119,19 @@ export const SessionMonitorView: React.FC<SessionMonitorViewProps> = ({ sessionI
               <span className="px-2.5 py-0.5 rounded bg-[#EFEDE6] text-[#181A1F] font-medium">
                 {t.modes[session.mode]}
               </span>
+              <span className="font-mono-tabular px-2.5 py-0.5 rounded bg-[#F6F5F0] text-[#4E5563]">
+                {session.question_count ?? questions.length} ·{' '}
+                {session.question_selection_mode === 'random_all'
+                  ? t.admin.selShortRandomAll
+                  : session.question_selection_mode === 'range_shuffled'
+                    ? t.admin.selShortRangeShuffled
+                    : t.admin.selShortRangeOrdered}
+              </span>
+              {session.randomize_per_participant && (
+                <span className="px-2.5 py-0.5 rounded bg-[#E7EEF6] text-[#1D3557] font-medium">
+                  {t.admin.perStudentBadge}
+                </span>
+              )}
               <span
                 className={`px-2.5 py-0.5 rounded font-medium ${
                   session.status === 'active' || session.status === 'revealing'
@@ -282,10 +295,15 @@ export const SessionMonitorView: React.FC<SessionMonitorViewProps> = ({ sessionI
             {session.mode === 'sync' && currentQ && session.status !== 'lobby' && session.status !== 'finished' ? (
               <div className="sheet rounded-lg p-6 sm:p-8 space-y-6">
                 <div className="flex items-center justify-between gap-4">
-                  <span className="font-mono-tabular text-sm font-semibold px-3 py-1 rounded bg-[#EFEDE6] text-[#181A1F]">
-                    {t.room.questionOf} {session.current_question_index + 1} {t.room.of}{' '}
-                    {questions.length}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono-tabular text-sm font-semibold px-3 py-1 rounded bg-[#EFEDE6] text-[#181A1F]">
+                      {t.room.questionOf} {session.current_question_index + 1} {t.room.of}{' '}
+                      {questions.length}
+                    </span>
+                    <span className="font-mono-tabular text-xs px-2.5 py-1 rounded bg-[#F6F5F0] text-[#4E5563]">
+                      {t.admin.bankNumberTag.replace('{num}', String(currentQ.position + 1))}
+                    </span>
+                  </div>
                   <span className="font-mono-tabular text-sm text-[#4E5563]">
                     {t.room.answeredCount}: {data.current_answered_count} / {participants.length}
                   </span>

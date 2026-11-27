@@ -5,9 +5,10 @@ Professional academic group examination and final-exam preparation platform mode
 ## Features
 
 - **Independent Academic Groups**: Fully isolated cohorts with separate sessions, OTP access codes, participant rosters, and historical analytics.
-- **Dual Delivery Modes**:
+- **Dual Delivery Modes & Flexible Question Selection**:
   - **Real-Time Synchronized (`sync`)**: Shared waiting lobby with readiness confirmation, server-synchronized countdown timers, automatic answer reveal, live voter breakdown, and automatic progression between questions via Supabase Realtime.
   - **Self-Paced (`self_paced`)**: Students join with an OTP during the active window, work through each item on an individual timer, and contribute to the group's shared leaderboard and statistics.
+  - **Question Count & 3 Selection Modes**: Choose how many questions students solve per session (e.g., 30, 40, or all) using (1) random draw from the full bank (`1..N`), (2) `1..K` preserving exact bank order, or (3) `1..K` shuffled randomly, plus optional per-student independent random sets in self-paced mode.
 - **Dual OTP Access Control**:
   - **Shared Group OTP** with optional expiration time and maximum participant cap.
   - **Single-Use Personal OTPs** with batch generation, optional student name/ID pre-assignment, and CSV export.

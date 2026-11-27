@@ -4,6 +4,7 @@ export type SessionMode = 'sync' | 'self_paced';
 export type SessionStatus = 'lobby' | 'active' | 'revealing' | 'paused' | 'finished';
 export type ExplanationMode = 'always' | 'on_wrong' | 'after_close';
 export type OtpType = 'shared' | 'single_use';
+export type QuestionSelectionMode = 'random_all' | 'range_ordered' | 'range_shuffled';
 
 export interface QuestionOption {
   id: string;
@@ -79,6 +80,9 @@ export interface QuizSession {
   mode: SessionMode;
   status: SessionStatus;
   question_order: string[];
+  question_count?: number | null;
+  question_selection_mode?: QuestionSelectionMode;
+  randomize_per_participant?: boolean;
   current_question_index: number;
   question_started_at: string | null;
   question_ends_at: string | null;
@@ -134,6 +138,7 @@ export interface OptionVoteSummary {
 export interface StudentQuestionPayload {
   id: string;
   index: number;
+  bank_number?: number;
   total: number;
   prompt: string;
   image_url: string | null;
@@ -181,6 +186,8 @@ export interface StudentSessionState {
     mode: SessionMode;
     status: SessionStatus;
     total_questions: number;
+    question_selection_mode?: QuestionSelectionMode;
+    randomize_per_participant?: boolean;
     current_question_index: number;
     reveal_ends_at: string | null;
     paused_remaining_ms: number | null;
@@ -238,9 +245,11 @@ export interface QuestionStatOption {
 export interface QuestionStatRow {
   question_id: string;
   index: number;
+  bank_number?: number;
   prompt: string;
   correct_option_ids: string[];
   explanation: string | null;
+  assigned_count?: number;
   answered_count: number;
   correct_count: number;
   unanswered_count: number;
@@ -257,6 +266,8 @@ export interface SessionStatistics {
   quiz_title: string;
   mode: SessionMode;
   status: SessionStatus;
+  question_selection_mode?: QuestionSelectionMode;
+  randomize_per_participant?: boolean;
   started_at: string | null;
   finished_at: string | null;
   show_who_voted: boolean;
