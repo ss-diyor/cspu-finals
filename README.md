@@ -44,9 +44,7 @@ Connect the GitHub repository (`ss-diyor/cspu-finals`) in the Cloudflare Dashboa
   - `VITE_SUPABASE_URL` = your Supabase Project URL
   - `VITE_SUPABASE_ANON_KEY` = your Supabase anon public key
 
-This repository includes both:
-- `wrangler.jsonc` (Cloudflare Workers Static Assets with `single-page-application` routing)
-- `public/_redirects` (Cloudflare Pages SPA fallback `/* /index.html 200`)
+This repository includes `wrangler.jsonc` configured with Cloudflare Workers Static Assets (`"not_found_handling": "single-page-application"`) so SPA routes like `/admin` work automatically.
 
 ---
 
