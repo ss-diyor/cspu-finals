@@ -112,6 +112,12 @@ export const QuizzesTab: React.FC<QuizzesTabProps> = ({ onEditQuiz }) => {
                   <span className="font-mono-tabular px-2.5 py-0.5 rounded bg-[#EFEDE6] text-[#181A1F]">
                     {q.question_count ?? 0} {t.admin.questionsHeading.toLowerCase()}
                   </span>
+                  {q.variant_counts && Object.keys(q.variant_counts).length > 0 && (
+                    <span className="font-mono-tabular px-2.5 py-0.5 rounded bg-[#E7EEF6] text-[#1D3557]">
+                      {Object.keys(q.variant_counts).length} {t.admin.variantsHeading.toLowerCase()}:{' '}
+                      {Object.keys(q.variant_counts).join(', ')}
+                    </span>
+                  )}
                   <span className="font-mono-tabular px-2.5 py-0.5 rounded bg-[#EFEDE6] text-[#4E5563]">
                     {q.default_time_limit_sec} {t.app.secondsShort}
                   </span>

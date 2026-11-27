@@ -13,6 +13,7 @@ import { ToggleSwitch } from './ToggleSwitch';
 interface BulkImportModalProps {
   open: boolean;
   onClose: () => void;
+  existingVariants?: string[];
   onImport: (questions: QuestionDraft[], replaceExisting: boolean) => void;
 }
 
@@ -25,15 +26,20 @@ const FORMATS: Array<{ id: ImportFormat; label: string; accept: string }> = [
 export const BulkImportModal: React.FC<BulkImportModalProps> = ({
   open,
   onClose,
+  existingVariants = [],
   onImport,
 }) => {
   const { t } = useI18n();
   const [format, setFormat] = useState<ImportFormat>('md');
   const [rawText, setRawText] = useState('');
+  const [defaultVariant, setDefaultVariant] = useState('');
   const [replaceExisting, setReplaceExisting] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
-  const parsed = useMemo(() => parseQuestionsByFormat(format, rawText), [format, rawText]);
+  const parsed = useMemo(
+    () => parseQuestionsByFormat(format, rawText, defaultVariant),
+    [format, rawText, defaultVariant]
+  );
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -115,6 +121,39 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
           </div>
         </div>
 
+        {/* Optional Default Variant selector */}
+        <div className="surface-inset rounded-md p-3.5 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label className="text-xs font-medium uppercase tracking-wider text-[#4E5563]">
+              {t.admin.bulkTargetVariant}
+            </label>
+            <div className="flex flex-wrap gap-1">
+              {Array.from(new Set([...existingVariants, 'I', 'II', 'III', 'IV'])).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  onClick={() => setDefaultVariant((curr) => (curr === v ? '' : v))}
+                  className={`px-2 py-0.5 rounded text-xs font-mono-tabular cursor-pointer ${
+                    defaultVariant === v
+                      ? 'bg-[#1D3557] text-[#FFFFFF]'
+                      : 'bg-[#FFFFFF] text-[#4E5563] hover:bg-[#E7EEF6]'
+                  }`}
+                >
+                  {v}
+                </button>
+              ))}
+            </div>
+          </div>
+          <input
+            type="text"
+            value={defaultVariant}
+            onChange={(e) => setDefaultVariant(e.target.value)}
+            placeholder={t.admin.variantPlaceholder}
+            className="field-input bg-[#FFFFFF] py-2 text-sm"
+          />
+          <p className="text-xs text-[#767D8A]">{t.admin.bulkTargetVariantHint}</p>
+        </div>
+
         <textarea
           value={rawText}
           onChange={(e) => setRawText(e.target.value)}
@@ -151,6 +190,11 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
                   <div key={idx} className="bg-[#FFFFFF] rounded-md p-3.5">
                     <div className="flex items-start justify-between gap-2">
                       <div className="text-sm font-medium text-[#181A1F]">
+                        {q.variant && (
+                          <span className="font-mono-tabular text-xs px-2 py-0.5 rounded bg-[#E7EEF6] text-[#1D3557] mr-2">
+                            {t.admin.variantLabel} {q.variant}
+                          </span>
+                        )}
                         {idx + 1}. {q.prompt}
                       </div>
                       {q.time_limit_sec && (

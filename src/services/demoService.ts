@@ -30,6 +30,7 @@ interface DemoParticipant {
   student_identifier: string | null;
   access_token: string;
   is_ready: boolean;
+  assigned_variant?: string | null;
   question_order?: string[] | null;
   self_paced_question_index: number;
   self_paced_question_started_at: string | null;
@@ -486,14 +487,39 @@ export const demoService: QuizService = {
     }
 
     const token = uid() + '-' + Math.random().toString(36).slice(2);
+    let assignedVariant: string | null = null;
     let participantOrder: string[] | null = null;
-    if (session.mode === 'self_paced' && session.randomize_per_participant) {
-      const bankIds = store.questions
-        .filter((q) => q.quiz_id === session.quiz_id)
-        .sort((a, b) => a.position - b.position)
-        .map((q) => q.id);
+    const allQuizQuestions = store.questions
+      .filter((q) => q.quiz_id === session.quiz_id)
+      .sort((a, b) => a.position - b.position);
+
+    const eligibleQuestions =
+      session.selected_variants && session.selected_variants.length > 0
+        ? allQuizQuestions.filter((q) => q.variant && session.selected_variants!.includes(q.variant))
+        : allQuizQuestions;
+
+    if (session.mode === 'self_paced' && session.assign_variant_per_participant) {
+      const variants = Array.from(
+        new Set(eligibleQuestions.map((q) => q.variant?.trim()).filter((v): v is string => Boolean(v)))
+      );
+      if (variants.length > 0) {
+        const counts = variants.map((v) => ({
+          v,
+          cnt: store.participants.filter((sp) => sp.session_id === session.id && sp.assigned_variant === v).length,
+          rand: Math.random(),
+        }));
+        counts.sort((a, b) => a.cnt - b.cnt || a.rand - b.rand);
+        assignedVariant = counts[0].v;
+        const varIds = eligibleQuestions.filter((q) => q.variant === assignedVariant).map((q) => q.id);
+        participantOrder = selectQuestionIds(
+          varIds,
+          session.question_count ?? session.question_order.length,
+          session.question_selection_mode ?? 'range_ordered'
+        );
+      }
+    } else if (session.mode === 'self_paced' && session.randomize_per_participant) {
       participantOrder = selectQuestionIds(
-        bankIds,
+        eligibleQuestions.map((q) => q.id),
         session.question_count ?? session.question_order.length,
         session.question_selection_mode ?? 'random_all'
       );
@@ -508,6 +534,7 @@ export const demoService: QuizService = {
       student_identifier: finalId,
       access_token: token,
       is_ready: false,
+      assigned_variant: assignedVariant,
       question_order: participantOrder,
       self_paced_question_index: 0,
       self_paced_question_started_at: session.mode === 'self_paced' ? now : null,
@@ -626,6 +653,7 @@ export const demoService: QuizService = {
         id: q.id,
         index: qIdx,
         bank_number: q.position + 1,
+        variant: q.variant ?? null,
         total: totalQ,
         prompt: q.prompt,
         image_url: q.image_url,
@@ -687,6 +715,7 @@ export const demoService: QuizService = {
         id: p.id,
         display_name: p.display_name,
         student_identifier: p.student_identifier,
+        assigned_variant: p.assigned_variant ?? null,
         is_ready: p.is_ready,
         self_paced_done: selfPacedDone,
         self_paced_revealed: Boolean(p.self_paced_revealed_at),
@@ -750,9 +779,10 @@ export const demoService: QuizService = {
     if (existing && !quiz.allow_revoting) throw new Error('REVOTING_NOT_ALLOWED');
 
     const cleanCorrect = Array.from(new Set(q.correct_option_ids)).sort();
-    const isCorrect =
-      cleanSelected.length === cleanCorrect.length &&
-      cleanSelected.every((v, i) => v === cleanCorrect[i]);
+    const isCorrect = allowMulti
+      ? cleanSelected.length === cleanCorrect.length &&
+        cleanSelected.every((v, i) => v === cleanCorrect[i])
+      : cleanSelected.length === 1 && cleanCorrect.includes(cleanSelected[0]);
 
     const limit = q.time_limit_sec ?? quiz.default_time_limit_sec;
     const startedMs =
@@ -857,6 +887,7 @@ export const demoService: QuizService = {
         participant_id: sp.id,
         display_name: sp.display_name,
         student_identifier: sp.student_identifier,
+        assigned_variant: sp.assigned_variant ?? null,
         answered_count: pAns.length,
         correct_count: correctCount,
         incorrect_count: Math.max(0, pAns.length - correctCount),
@@ -881,7 +912,10 @@ export const demoService: QuizService = {
 
     const leaderboard = rawBoard.map((row, idx) => ({ ...row, rank: idx + 1 }));
 
-    const statQuestionIds = session.randomize_per_participant
+    const perStudentSets = Boolean(
+      session.randomize_per_participant || session.assign_variant_per_participant
+    );
+    const statQuestionIds = perStudentSets
       ? Array.from(
           new Set([
             ...participants.flatMap((sp) => sp.question_order ?? session.question_order),
@@ -898,7 +932,7 @@ export const demoService: QuizService = {
       .map((qId, idx) => {
         const q = store.questions.find((x) => x.id === qId);
         if (!q) return null;
-        const assignedCount = session.randomize_per_participant
+        const assignedCount = perStudentSets
           ? participants.filter((sp) => (sp.question_order ?? session.question_order).includes(q.id)).length
           : participants.length;
         const qAns = store.answers.filter((a) => a.session_id === sessionId && a.question_id === q.id);
@@ -908,6 +942,7 @@ export const demoService: QuizService = {
           question_id: q.id,
           index: idx,
           bank_number: q.position + 1,
+          variant: q.variant ?? null,
           prompt: q.prompt,
           correct_option_ids: q.correct_option_ids,
           explanation: q.explanation,
@@ -1031,10 +1066,19 @@ export const demoService: QuizService = {
 
   async listQuizzes(): Promise<Quiz[]> {
     const store = loadStore();
-    return store.quizzes.map((q) => ({
-      ...q,
-      question_count: store.questions.filter((item) => item.quiz_id === q.id).length,
-    }));
+    return store.quizzes.map((q) => {
+      const qs = store.questions.filter((item) => item.quiz_id === q.id);
+      const variantCounts: Record<string, number> = {};
+      for (const item of qs) {
+        const v = item.variant?.trim();
+        if (v) variantCounts[v] = (variantCounts[v] ?? 0) + 1;
+      }
+      return {
+        ...q,
+        question_count: qs.length,
+        variant_counts: variantCounts,
+      };
+    });
   },
 
   async getQuizWithQuestions(quizId): Promise<{ quiz: Quiz; questions: Question[] }> {
@@ -1096,6 +1140,7 @@ export const demoService: QuizService = {
       id: d.id ?? uid(),
       quiz_id: quizId,
       position: idx,
+      variant: d.variant?.trim() || null,
       prompt: d.prompt.trim(),
       image_url: d.image_url,
       options: d.options,
@@ -1145,20 +1190,42 @@ export const demoService: QuizService = {
     question_count: number | null;
     question_selection_mode: QuestionSelectionMode;
     randomize_per_participant: boolean;
+    selected_variants: string[] | null;
+    assign_variant_per_participant: boolean;
   }): Promise<QuizSession> {
     const store = loadStore();
     const quiz = store.quizzes.find((q) => q.id === input.quiz_id);
     if (!quiz) throw new Error('QUIZ_NOT_FOUND');
-    const bankIds = store.questions
+
+    const cleanVariants =
+      input.selected_variants && input.selected_variants.length > 0
+        ? Array.from(new Set(input.selected_variants.map((v) => v.trim()).filter(Boolean)))
+        : null;
+
+    const allQuestions = store.questions
       .filter((q) => q.quiz_id === quiz.id)
-      .sort((a, b) => a.position - b.position)
-      .map((q) => q.id);
-    if (bankIds.length === 0) throw new Error('QUIZ_HAS_NO_QUESTIONS');
+      .sort((a, b) => a.position - b.position);
+
+    const eligibleQuestions = cleanVariants
+      ? allQuestions.filter((q) => q.variant && cleanVariants.includes(q.variant))
+      : allQuestions;
+
+    const distinctVariants = Array.from(
+      new Set(eligibleQuestions.map((q) => q.variant?.trim()).filter((v): v is string => Boolean(v)))
+    );
 
     const selMode = input.question_selection_mode ?? 'range_ordered';
-    const qs = selectQuestionIds(bankIds, input.question_count, selMode);
+    const assignTicket =
+      input.mode === 'self_paced' && input.assign_variant_per_participant && distinctVariants.length >= 2;
     const perPart =
       input.mode === 'self_paced' && input.randomize_per_participant && selMode !== 'range_ordered';
+
+    const baselineIds = assignTicket
+      ? eligibleQuestions.filter((q) => q.variant === distinctVariants[0]).map((q) => q.id)
+      : eligibleQuestions.map((q) => q.id);
+
+    if (baselineIds.length === 0) throw new Error('QUIZ_HAS_NO_QUESTIONS');
+    const qs = selectQuestionIds(baselineIds, input.question_count, selMode);
 
     const now = new Date().toISOString();
     const session: QuizSession = {
@@ -1172,6 +1239,8 @@ export const demoService: QuizService = {
       question_count: qs.length,
       question_selection_mode: selMode,
       randomize_per_participant: perPart,
+      selected_variants: cleanVariants,
+      assign_variant_per_participant: assignTicket,
       current_question_index: 0,
       question_started_at: null,
       question_ends_at: null,
@@ -1272,27 +1341,44 @@ export const demoService: QuizService = {
       session.reveal_ends_at = null;
     } else if (action === 'restart') {
       store.answers = store.answers.filter((a) => a.session_id !== sessionId);
-      const bankIds = store.questions
+      const allQuizQs = store.questions
         .filter((q) => q.quiz_id === session.quiz_id)
-        .sort((a, b) => a.position - b.position)
-        .map((q) => q.id);
+        .sort((a, b) => a.position - b.position);
+      const eligibleQs =
+        session.selected_variants && session.selected_variants.length > 0
+          ? allQuizQs.filter((q) => q.variant && session.selected_variants!.includes(q.variant))
+          : allQuizQs;
+      const distinctVars = Array.from(
+        new Set(eligibleQs.map((q) => q.variant?.trim()).filter((v): v is string => Boolean(v)))
+      );
       const selMode = session.question_selection_mode ?? 'range_ordered';
       const cnt = session.question_count ?? session.question_order.length;
-      session.question_order = selectQuestionIds(bankIds, cnt, selMode);
+      const baselineIds =
+        session.mode === 'self_paced' && session.assign_variant_per_participant && distinctVars.length > 0
+          ? eligibleQs.filter((q) => q.variant === distinctVars[0]).map((q) => q.id)
+          : eligibleQs.map((q) => q.id);
+      session.question_order = selectQuestionIds(baselineIds, cnt, selMode);
 
-      store.participants
-        .filter((p) => p.session_id === sessionId)
-        .forEach((p) => {
-          p.is_ready = false;
+      const sessionParticipants = store.participants.filter((p) => p.session_id === sessionId);
+      sessionParticipants.forEach((p, idx) => {
+        p.is_ready = false;
+        if (session.mode === 'self_paced' && session.assign_variant_per_participant && distinctVars.length > 0) {
+          const picked = distinctVars[idx % distinctVars.length];
+          p.assigned_variant = picked;
+          const varIds = eligibleQs.filter((q) => q.variant === picked).map((q) => q.id);
+          p.question_order = selectQuestionIds(varIds, cnt, selMode);
+        } else {
+          p.assigned_variant = null;
           p.question_order =
             session.mode === 'self_paced' && session.randomize_per_participant
-              ? selectQuestionIds(bankIds, cnt, selMode)
+              ? selectQuestionIds(eligibleQs.map((q) => q.id), cnt, selMode)
               : null;
-          p.self_paced_question_index = 0;
-          p.self_paced_question_started_at = session.mode === 'self_paced' ? nowIso : null;
-          p.self_paced_revealed_at = null;
-          p.self_paced_finished_at = null;
-        });
+        }
+        p.self_paced_question_index = 0;
+        p.self_paced_question_started_at = session.mode === 'self_paced' ? nowIso : null;
+        p.self_paced_revealed_at = null;
+        p.self_paced_finished_at = null;
+      });
       session.status = session.mode === 'self_paced' ? 'active' : 'lobby';
       session.current_question_index = 0;
       session.started_at = session.mode === 'self_paced' ? nowIso : null;
@@ -1348,6 +1434,7 @@ export const demoService: QuizService = {
         display_name: p.display_name,
         student_identifier: p.student_identifier,
         is_ready: p.is_ready,
+        assigned_variant: p.assigned_variant ?? null,
         self_paced_question_index: p.self_paced_question_index,
         self_paced_finished_at: p.self_paced_finished_at,
         joined_at: p.joined_at,

@@ -189,13 +189,25 @@ export const supabaseService: QuizService = {
     const client = requireClient();
     const { data, error } = await client
       .from('quizzes')
-      .select('*, questions(count)')
+      .select('*, questions(variant)')
       .order('updated_at', { ascending: false });
     if (error) throw new Error(error.message);
-    return ((data ?? []) as Array<Quiz & { questions?: Array<{ count: number }> }>).map((row) => ({
-      ...row,
-      question_count: row.questions?.[0]?.count ?? 0,
-    }));
+    return ((data ?? []) as Array<Quiz & { questions?: Array<{ variant?: string | null }> }>).map((row) => {
+      const qList = row.questions ?? [];
+      const variantCounts: Record<string, number> = {};
+      for (const item of qList) {
+        const v = item.variant?.trim();
+        if (v) {
+          variantCounts[v] = (variantCounts[v] ?? 0) + 1;
+        }
+      }
+      const { questions: _qs, ...rest } = row;
+      return {
+        ...rest,
+        question_count: qList.length,
+        variant_counts: variantCounts,
+      };
+    });
   },
 
   async getQuizWithQuestions(quizId: string): Promise<{ quiz: Quiz; questions: Question[] }> {
@@ -238,7 +250,7 @@ export const supabaseService: QuizService = {
 
   async updateQuiz(quizId, input): Promise<Quiz> {
     const client = requireClient();
-    const { question_count: _ignored, ...clean } = input;
+    const { question_count: _ignored, variant_counts: _ignoredVc, ...clean } = input;
     const { data, error } = await client
       .from('quizzes')
       .update(clean)
@@ -285,6 +297,7 @@ export const supabaseService: QuizService = {
         .from('questions')
         .update({
           position: idx,
+          variant: d.variant?.trim() || null,
           prompt: d.prompt.trim(),
           image_url: d.image_url || null,
           options: d.options,
@@ -304,6 +317,7 @@ export const supabaseService: QuizService = {
       const payload = toInsert.map(({ d, idx }) => ({
         quiz_id: quizId,
         position: idx,
+        variant: d.variant?.trim() || null,
         prompt: d.prompt.trim(),
         image_url: d.image_url || null,
         options: d.options,
@@ -377,6 +391,8 @@ export const supabaseService: QuizService = {
     question_count: number | null;
     question_selection_mode: QuestionSelectionMode;
     randomize_per_participant: boolean;
+    selected_variants: string[] | null;
+    assign_variant_per_participant: boolean;
   }): Promise<QuizSession> {
     const client = requireClient();
     const { data, error } = await client.rpc('admin_create_session', {
@@ -390,6 +406,8 @@ export const supabaseService: QuizService = {
       p_question_count: input.question_count,
       p_question_selection_mode: input.question_selection_mode,
       p_randomize_per_participant: input.randomize_per_participant,
+      p_selected_variants: input.selected_variants && input.selected_variants.length > 0 ? input.selected_variants : null,
+      p_assign_variant_per_participant: input.assign_variant_per_participant,
     });
     if (error) throw new Error(error.message);
     return data as QuizSession;
@@ -422,7 +440,7 @@ export const supabaseService: QuizService = {
       client.from('questions').select('*').eq('quiz_id', session.quiz_id),
       client
         .from('session_participants')
-        .select('id, display_name, student_identifier, is_ready, self_paced_question_index, self_paced_finished_at, joined_at')
+        .select('id, display_name, student_identifier, assigned_variant, is_ready, self_paced_question_index, self_paced_finished_at, joined_at')
         .eq('session_id', sessionId)
         .order('joined_at', { ascending: true }),
       client
@@ -484,6 +502,7 @@ export const supabaseService: QuizService = {
         id: string;
         display_name: string;
         student_identifier: string | null;
+        assigned_variant?: string | null;
         is_ready: boolean;
         self_paced_question_index: number;
         self_paced_finished_at: string | null;

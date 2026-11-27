@@ -22,30 +22,54 @@ export function normalizeSearchText(raw: string): string {
 export interface QuestionSearchMatch {
   question: QuestionDraft;
   originalIndex: number; // 0-based index in full bank
+  variantIndex: number | null; // 1-based index within the question's variant
   exactNumberMatch: boolean;
-  matchedFields: string[]; // e.g. ['number'], ['prompt'], ['option:A'], ['explanation']
+  matchedFields: string[];
 }
 
 export function filterQuestionsByQuery(
   questions: readonly QuestionDraft[],
-  rawQuery: string
+  rawQuery: string,
+  variantFilter: string | null = null
 ): { matches: QuestionSearchMatch[]; exactNumber: number | null } {
+  const variantCounters = new Map<string, number>();
+  const variantNumbers: Array<number | null> = questions.map((q) => {
+    const v = q.variant?.trim();
+    if (!v) return null;
+    const next = (variantCounters.get(v) ?? 0) + 1;
+    variantCounters.set(v, next);
+    return next;
+  });
+
   const trimmed = rawQuery.trim();
+  const matchesVariantFilter = (q: QuestionDraft) => {
+    if (!variantFilter) return true;
+    if (variantFilter === '__none__') return !q.variant?.trim();
+    return (q.variant?.trim() ?? '') === variantFilter;
+  };
+
   if (!trimmed) {
-    return {
-      matches: questions.map((question, originalIndex) => ({
-        question,
-        originalIndex,
+    const all: QuestionSearchMatch[] = [];
+    for (let idx = 0; idx < questions.length; idx++) {
+      if (!matchesVariantFilter(questions[idx])) continue;
+      all.push({
+        question: questions[idx],
+        originalIndex: idx,
+        variantIndex: variantNumbers[idx],
         exactNumberMatch: false,
         matchedFields: [],
-      })),
-      exactNumber: null,
-    };
+      });
+    }
+    return { matches: all, exactNumber: null };
   }
 
   // Detect pure number query like "67" or "#67"
   const numOnlyMatch = trimmed.match(/^#?(\d+)$/);
   const exactNumber = numOnlyMatch ? Number(numOnlyMatch[1]) : null;
+
+  // Detect variant-number query like "IV-13" or "II-7" or "I14"
+  const varNumMatch = trimmed.match(/^([A-Za-zА-Яа-я0-9]+)[-\s]+(\d+)$/);
+
   const terms = normalizeSearchText(trimmed.replace(/^#/, ''))
     .split(' ')
     .filter(Boolean);
@@ -54,20 +78,34 @@ export function filterQuestionsByQuery(
 
   for (let idx = 0; idx < questions.length; idx++) {
     const q = questions[idx];
+    if (!matchesVariantFilter(q)) continue;
+
     const qNum = idx + 1;
+    const vLabel = q.variant?.trim() ?? '';
+    const vIdx = variantNumbers[idx];
+
     const isExactNum = exactNumber !== null && qNum === exactNumber;
+    const isExactVarNum =
+      Boolean(varNumMatch && vLabel && vIdx !== null) &&
+      normalizeSearchText(vLabel) === normalizeSearchText(varNumMatch![1]) &&
+      vIdx === Number(varNumMatch![2]);
 
     const normPrompt = normalizeSearchText(q.prompt);
     const normExp = normalizeSearchText(q.explanation ?? '');
+    const normVar = normalizeSearchText(vLabel);
     const normOpts = q.options.map((o) => normalizeSearchText(o.text));
-    const combined = `${qNum} ${normPrompt} ${normOpts.join(' ')} ${normExp}`;
+    const varCode = vLabel && vIdx ? `${normVar}-${vIdx} ${normVar}${vIdx} variant ${normVar}` : '';
+    const combined = `${qNum} ${varCode} ${normVar} ${normPrompt} ${normOpts.join(' ')} ${normExp}`;
 
     const textMatchesAll = terms.length > 0 && terms.every((term) => combined.includes(term));
 
-    if (!isExactNum && !textMatchesAll) continue;
+    if (!isExactNum && !isExactVarNum && !textMatchesAll) continue;
 
     const matchedFields: string[] = [];
-    if (isExactNum) matchedFields.push('number');
+    if (isExactNum || isExactVarNum) matchedFields.push('number');
+    if (normVar && terms.some((term) => normVar.includes(term) || varCode.includes(term))) {
+      matchedFields.push('variant');
+    }
     if (terms.some((term) => normPrompt.includes(term))) matchedFields.push('prompt');
     normOpts.forEach((optText, oIdx) => {
       if (terms.some((term) => optText.includes(term))) {
@@ -81,13 +119,13 @@ export function filterQuestionsByQuery(
     results.push({
       question: q,
       originalIndex: idx,
-      exactNumberMatch: isExactNum,
+      variantIndex: vIdx,
+      exactNumberMatch: isExactNum || isExactVarNum,
       matchedFields,
     });
   }
 
-  // Always surface exact question number match first when searching by number
-  if (exactNumber !== null) {
+  if (exactNumber !== null || varNumMatch) {
     results.sort((a, b) => Number(b.exactNumberMatch) - Number(a.exactNumberMatch));
   }
 

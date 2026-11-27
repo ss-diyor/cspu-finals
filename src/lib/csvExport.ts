@@ -28,6 +28,7 @@ export function exportLeaderboardCsv(stats: SessionStatistics): void {
     'Rank',
     'Student Name',
     'Student ID',
+    'Assigned Variant',
     'Correct',
     'Incorrect',
     'Unanswered',
@@ -41,6 +42,7 @@ export function exportLeaderboardCsv(stats: SessionStatistics): void {
     row.rank,
     row.display_name,
     row.student_identifier ?? '',
+    row.assigned_variant ?? '',
     row.correct_count,
     row.incorrect_count,
     row.unanswered_count,
@@ -60,6 +62,8 @@ export function exportLeaderboardCsv(stats: SessionStatistics): void {
 export function exportQuestionStatsCsv(stats: SessionStatistics): void {
   const header = [
     'Question #',
+    'Bank #',
+    'Variant',
     'Prompt',
     'Answered',
     'Correct',
@@ -70,6 +74,8 @@ export function exportQuestionStatsCsv(stats: SessionStatistics): void {
   ];
   const rows = stats.questions.map((q) => [
     q.index + 1,
+    q.bank_number ?? q.index + 1,
+    q.variant ?? '',
     q.prompt,
     q.answered_count,
     q.correct_count,

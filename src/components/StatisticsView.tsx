@@ -197,6 +197,11 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
                     <td className="py-3.5 px-3">
                       <div className="flex items-center gap-2">
                         <span className="font-medium text-[#181A1F]">{row.display_name}</span>
+                        {row.assigned_variant && (
+                          <span className="text-xs font-mono-tabular px-2 py-0.5 rounded bg-[#EFEDE6] text-[#4E5563]">
+                            {t.admin.variantLabel} {row.assigned_variant}
+                          </span>
+                        )}
                         {row.is_me && (
                           <span className="text-xs font-medium px-2 py-0.5 rounded bg-[#1D3557] text-[#FFFFFF]">
                             {t.stats.youBadge}
@@ -287,6 +292,11 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
                       <span>
                         {t.room.questionOf} {q.index + 1}
                       </span>
+                      {q.variant && (
+                        <span className="normal-case px-2 py-0.5 rounded bg-[#E7EEF6] text-[#1D3557] font-medium">
+                          {t.admin.variantLabel} {q.variant}
+                        </span>
+                      )}
                       {q.bank_number != null && (
                         <span className="normal-case px-2 py-0.5 rounded bg-[#EFEDE6] text-[#4E5563]">
                           {t.admin.bankNumberTag.replace('{num}', String(q.bank_number))}

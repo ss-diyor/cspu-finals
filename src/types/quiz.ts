@@ -39,12 +39,14 @@ export interface Quiz {
   created_at: string;
   updated_at: string;
   question_count?: number;
+  variant_counts?: Record<string, number>;
 }
 
 export interface Question {
   id: string;
   quiz_id: string;
   position: number;
+  variant?: string | null;
   prompt: string;
   image_url: string | null;
   options: QuestionOption[];
@@ -60,6 +62,7 @@ export interface Question {
 
 export interface QuestionDraft {
   id?: string;
+  variant?: string | null;
   prompt: string;
   image_url: string | null;
   options: QuestionOption[];
@@ -83,6 +86,8 @@ export interface QuizSession {
   question_count?: number | null;
   question_selection_mode?: QuestionSelectionMode;
   randomize_per_participant?: boolean;
+  selected_variants?: string[] | null;
+  assign_variant_per_participant?: boolean;
   current_question_index: number;
   question_started_at: string | null;
   question_ends_at: string | null;
@@ -127,6 +132,7 @@ export interface JoinSessionResult {
   mode: SessionMode;
   display_name: string;
   student_identifier: string | null;
+  assigned_variant?: string | null;
 }
 
 export interface OptionVoteSummary {
@@ -139,6 +145,7 @@ export interface StudentQuestionPayload {
   id: string;
   index: number;
   bank_number?: number;
+  variant?: string | null;
   total: number;
   prompt: string;
   image_url: string | null;
@@ -168,6 +175,7 @@ export interface StudentParticipantItem {
   id: string;
   display_name: string;
   student_identifier: string | null;
+  assigned_variant?: string | null;
   is_ready: boolean;
   is_me: boolean;
   finished: boolean;
@@ -188,6 +196,8 @@ export interface StudentSessionState {
     total_questions: number;
     question_selection_mode?: QuestionSelectionMode;
     randomize_per_participant?: boolean;
+    selected_variants?: string[] | null;
+    assign_variant_per_participant?: boolean;
     current_question_index: number;
     reveal_ends_at: string | null;
     paused_remaining_ms: number | null;
@@ -208,6 +218,7 @@ export interface StudentSessionState {
     id: string;
     display_name: string;
     student_identifier: string | null;
+    assigned_variant?: string | null;
     is_ready: boolean;
     self_paced_done: boolean;
     self_paced_revealed: boolean;
@@ -222,6 +233,7 @@ export interface LeaderboardRow {
   participant_id: string;
   display_name: string;
   student_identifier: string | null;
+  assigned_variant?: string | null;
   answered_count: number;
   correct_count: number;
   incorrect_count: number;
@@ -246,6 +258,7 @@ export interface QuestionStatRow {
   question_id: string;
   index: number;
   bank_number?: number;
+  variant?: string | null;
   prompt: string;
   correct_option_ids: string[];
   explanation: string | null;
@@ -268,6 +281,8 @@ export interface SessionStatistics {
   status: SessionStatus;
   question_selection_mode?: QuestionSelectionMode;
   randomize_per_participant?: boolean;
+  selected_variants?: string[] | null;
+  assign_variant_per_participant?: boolean;
   started_at: string | null;
   finished_at: string | null;
   show_who_voted: boolean;
@@ -294,6 +309,7 @@ export interface AdminSessionMonitorData {
     id: string;
     display_name: string;
     student_identifier: string | null;
+    assigned_variant?: string | null;
     is_ready: boolean;
     self_paced_question_index: number;
     self_paced_finished_at: string | null;

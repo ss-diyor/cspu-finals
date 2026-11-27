@@ -86,7 +86,17 @@ export const SessionsTab: React.FC<SessionsTabProps> = ({ onOpenMonitor }) => {
                         ? t.admin.selShortRangeShuffled
                         : t.admin.selShortRangeOrdered}
                   </span>
-                  {s.randomize_per_participant && (
+                  {s.selected_variants && s.selected_variants.length > 0 && (
+                    <span className="font-mono-tabular px-2 py-0.5 rounded bg-[#E7EEF6] text-[#1D3557]">
+                      {t.admin.variantLabel}: {s.selected_variants.join(', ')}
+                    </span>
+                  )}
+                  {s.assign_variant_per_participant && (
+                    <span className="px-2 py-0.5 rounded bg-[#E7EEF6] text-[#1D3557] font-medium">
+                      {t.admin.ticketModeBadge}
+                    </span>
+                  )}
+                  {s.randomize_per_participant && !s.assign_variant_per_participant && (
                     <span className="px-2 py-0.5 rounded bg-[#E7EEF6] text-[#1D3557] font-medium">
                       {t.admin.perStudentBadge}
                     </span>

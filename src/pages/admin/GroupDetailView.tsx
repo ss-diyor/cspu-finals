@@ -39,6 +39,8 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
   const [selectedQuizId, setSelectedQuizId] = useState('');
   const [sessionTitle, setSessionTitle] = useState('');
   const [sessionMode, setSessionMode] = useState<SessionMode>('sync');
+  const [selectedVariants, setSelectedVariants] = useState<string[]>([]);
+  const [assignVariantTicket, setAssignVariantTicket] = useState(false);
   const [questionCount, setQuestionCount] = useState<number>(30);
   const [selectionMode, setSelectionMode] = useState<QuestionSelectionMode>('random_all');
   const [randomizePerStudent, setRandomizePerStudent] = useState(false);
@@ -92,7 +94,28 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
   };
 
   const selectedQuiz = quizzes.find((q) => q.id === selectedQuizId) ?? null;
-  const maxBankQuestions = Math.max(1, selectedQuiz?.question_count ?? 1);
+  const variantEntries = Object.entries(selectedQuiz?.variant_counts ?? {});
+  const activeVariants =
+    selectedVariants.length > 0
+      ? variantEntries.filter(([v]) => selectedVariants.includes(v))
+      : variantEntries;
+  const ticketModeEligible = sessionMode === 'self_paced' && activeVariants.length >= 2;
+  const effectiveTicketMode = ticketModeEligible && assignVariantTicket;
+
+  const maxBankQuestions = (() => {
+    if (!selectedQuiz) return 1;
+    if (effectiveTicketMode && activeVariants.length > 0) {
+      return Math.max(1, Math.min(...activeVariants.map(([, cnt]) => cnt)));
+    }
+    if (selectedVariants.length > 0 && activeVariants.length > 0) {
+      return Math.max(
+        1,
+        activeVariants.reduce((sum, [, cnt]) => sum + cnt, 0)
+      );
+    }
+    return Math.max(1, selectedQuiz.question_count ?? 1);
+  })();
+
   const clampedCount = Math.max(1, Math.min(maxBankQuestions, questionCount || 1));
 
   const selectionShortLabel = (mode?: QuestionSelectionMode) => {
@@ -118,9 +141,11 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
         question_count: clampedCount,
         question_selection_mode: selectionMode,
         randomize_per_participant:
-          sessionMode === 'self_paced' && selectionMode !== 'range_ordered'
+          sessionMode === 'self_paced' && !effectiveTicketMode && selectionMode !== 'range_ordered'
             ? randomizePerStudent
             : false,
+        selected_variants: selectedVariants.length > 0 ? selectedVariants : null,
+        assign_variant_per_participant: effectiveTicketMode,
       });
       setSessionModal(false);
       setSessionTitle('');
@@ -236,6 +261,8 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
               if (firstQuiz) {
                 setSelectedQuizId(firstQuiz.id);
                 setSessionTitle(`${group.code} — ${firstQuiz.title}`);
+                setSelectedVariants([]);
+                setAssignVariantTicket(false);
                 const total = Math.max(1, firstQuiz.question_count ?? 1);
                 setQuestionCount(Math.min(30, total));
               }
@@ -294,7 +321,17 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
                     <span className="font-mono-tabular px-2 py-0.5 rounded bg-[#F6F5F0] text-[#4E5563]">
                       {s.question_count ?? s.question_order.length} · {selectionShortLabel(s.question_selection_mode)}
                     </span>
-                    {s.randomize_per_participant && (
+                    {s.selected_variants && s.selected_variants.length > 0 && (
+                      <span className="font-mono-tabular px-2 py-0.5 rounded bg-[#E7EEF6] text-[#1D3557]">
+                        {t.admin.variantLabel}: {s.selected_variants.join(', ')}
+                      </span>
+                    )}
+                    {s.assign_variant_per_participant && (
+                      <span className="px-2 py-0.5 rounded bg-[#E7EEF6] text-[#1D3557] font-medium">
+                        {t.admin.ticketModeBadge}
+                      </span>
+                    )}
+                    {s.randomize_per_participant && !s.assign_variant_per_participant && (
                       <span className="px-2 py-0.5 rounded bg-[#E7EEF6] text-[#1D3557] font-medium">
                         {t.admin.perStudentBadge}
                       </span>
@@ -467,8 +504,10 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
                   onClick={() => {
                     setSelectedQuizId(q.id);
                     setSessionTitle(`${group.code} — ${q.title}`);
+                    setSelectedVariants([]);
+                    setAssignVariantTicket(false);
                     const total = Math.max(1, q.question_count ?? 1);
-                    setQuestionCount((prev) => (prev > total ? total : prev || Math.min(30, total)));
+                    setQuestionCount(Math.min(30, total));
                   }}
                   className={`w-full text-left rounded-md p-3.5 transition-colors cursor-pointer ${
                     selectedQuizId === q.id
@@ -523,9 +562,79 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
             </div>
           </div>
 
-          {/* Question Count & 3 Selection Modes */}
+          {/* Question Count, Variants & 3 Selection Modes */}
           {selectedQuiz && (selectedQuiz.question_count ?? 0) > 0 && (
             <div className="surface-inset rounded-md p-4 space-y-4">
+              {variantEntries.length > 0 && (
+                <div className="space-y-2.5">
+                  <div className="text-xs font-medium uppercase tracking-wider text-[#4E5563]">
+                    {t.admin.variantsHeading}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedVariants([]);
+                        setQuestionCount(Math.min(30, selectedQuiz.question_count ?? 30));
+                      }}
+                      className={`px-3 py-1.5 rounded text-xs font-medium cursor-pointer transition-colors ${
+                        selectedVariants.length === 0
+                          ? 'bg-[#1D3557] text-[#FFFFFF]'
+                          : 'bg-[#FFFFFF] text-[#4E5563] hover:bg-[#E7EEF6]'
+                      }`}
+                    >
+                      {t.admin.allVariantsMix} ({selectedQuiz.question_count ?? 0})
+                    </button>
+                    {variantEntries.map(([vName, vCount]) => {
+                      const active = selectedVariants.includes(vName);
+                      return (
+                        <button
+                          key={vName}
+                          type="button"
+                          onClick={() => {
+                            const next = active
+                              ? selectedVariants.filter((x) => x !== vName)
+                              : [...selectedVariants, vName];
+                            setSelectedVariants(next);
+                            const nextPool =
+                              next.length === 0
+                                ? selectedQuiz.question_count ?? 30
+                                : variantEntries
+                                    .filter(([vn]) => next.includes(vn))
+                                    .reduce((s, [, c]) => s + c, 0);
+                            setQuestionCount(next.length === 1 ? vCount : Math.min(30, nextPool));
+                          }}
+                          className={`px-3 py-1.5 rounded text-xs font-mono-tabular font-medium cursor-pointer transition-colors ${
+                            active
+                              ? 'bg-[#1D3557] text-[#FFFFFF]'
+                              : 'bg-[#FFFFFF] text-[#4E5563] hover:bg-[#E7EEF6]'
+                          }`}
+                        >
+                          {t.admin.variantLabel} {vName} ({vCount})
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {ticketModeEligible && (
+                    <div className="bg-[#FFFFFF] rounded-md p-1">
+                      <ToggleSwitch
+                        checked={assignVariantTicket}
+                        onChange={(checked) => {
+                          setAssignVariantTicket(checked);
+                          if (checked && activeVariants.length > 0) {
+                            const minPerTicket = Math.min(...activeVariants.map(([, c]) => c));
+                            setQuestionCount(minPerTicket);
+                          }
+                        }}
+                        label={t.admin.assignVariantTicket}
+                        description={t.admin.assignVariantTicketDesc}
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div>
                 <label className="block text-xs font-medium uppercase tracking-wider text-[#4E5563] mb-1.5">
                   {t.admin.questionCountLabel}
@@ -625,16 +734,18 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
                 </div>
               </div>
 
-              {sessionMode === 'self_paced' && selectionMode !== 'range_ordered' && (
-                <div className="bg-[#FFFFFF] rounded-md p-1">
-                  <ToggleSwitch
-                    checked={randomizePerStudent}
-                    onChange={setRandomizePerStudent}
-                    label={t.admin.randomizePerStudent}
-                    description={t.admin.randomizePerStudentDesc}
-                  />
-                </div>
-              )}
+              {sessionMode === 'self_paced' &&
+                !effectiveTicketMode &&
+                selectionMode !== 'range_ordered' && (
+                  <div className="bg-[#FFFFFF] rounded-md p-1">
+                    <ToggleSwitch
+                      checked={randomizePerStudent}
+                      onChange={setRandomizePerStudent}
+                      label={t.admin.randomizePerStudent}
+                      description={t.admin.randomizePerStudentDesc}
+                    />
+                  </div>
+                )}
             </div>
           )}
 

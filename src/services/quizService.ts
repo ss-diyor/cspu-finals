@@ -64,6 +64,8 @@ export interface QuizService {
     question_count: number | null;
     question_selection_mode: QuestionSelectionMode;
     randomize_per_participant: boolean;
+    selected_variants: string[] | null;
+    assign_variant_per_participant: boolean;
   }): Promise<QuizSession>;
   deleteSession(sessionId: string): Promise<void>;
   controlSession(

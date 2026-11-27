@@ -120,6 +120,7 @@ export function parseCsvQuestions(content: string): ParsedImportResult {
   const idxOf = (...names: string[]) => headers.findIndex((h) => names.includes(h));
 
   const promptIdx = idxOf('prompt', 'question', 'savol', 'вопрос');
+  const variantIdx = idxOf('variant', 'v', 'section', 'module', 'вариант');
   const correctIdx = idxOf('correct', 'answer', 'correct_options', 'togri', 'ответ');
   const timerIdx = idxOf('time_limit_sec', 'timer', 'seconds', 'vaqt', 'время');
   const multiIdx = idxOf('allow_multiple', 'multiple', 'multi');
@@ -180,10 +181,11 @@ export function parseCsvQuestions(content: string): ParsedImportResult {
     const points = pointsIdx >= 0 && Number(row[pointsIdx]) >= 1 ? Math.round(Number(row[pointsIdx])) : 1;
 
     questions.push({
+      variant: variantIdx >= 0 && row[variantIdx] ? row[variantIdx].trim() : null,
       prompt,
       options,
       correct_option_ids: correctIds,
-      allow_multiple_override: correctIds.length > 1 ? true : parsedMulti,
+      allow_multiple_override: parsedMulti !== null ? parsedMulti : correctIds.length > 1 ? true : null,
       time_limit_sec: timerIdx >= 0 ? parseTimer(row[timerIdx]) : null,
       explanation: expIdx >= 0 && row[expIdx] ? row[expIdx].trim() : null,
       image_url: imgIdx >= 0 && row[imgIdx] ? row[imgIdx].trim() : null,
@@ -283,11 +285,16 @@ export function parseJsonQuestions(content: string): ParsedImportResult {
     const allowMulti = parseBool(item.allow_multiple ?? item.allow_multiple_override);
     const points = Number(item.points) >= 1 ? Math.round(Number(item.points)) : 1;
 
+    const rawVariant = item.variant ?? item.v;
+    const variant =
+      typeof rawVariant === 'string' && rawVariant.trim() ? rawVariant.trim() : null;
+
     questions.push({
+      variant,
       prompt,
       options,
       correct_option_ids: correctIds,
-      allow_multiple_override: correctIds.length > 1 ? true : allowMulti,
+      allow_multiple_override: allowMulti !== null ? allowMulti : correctIds.length > 1 ? true : null,
       time_limit_sec: parseTimer(item.time_limit_sec ?? item.timer),
       explanation: typeof item.explanation === 'string' && item.explanation.trim() ? item.explanation.trim() : null,
       image_url: typeof item.image_url === 'string' && item.image_url.trim() ? item.image_url.trim() : null,
@@ -323,6 +330,7 @@ export function parseMarkdownQuestions(content: string): ParsedImportResult {
 
   interface Block {
     startLine: number;
+    variant: string | null;
     promptLines: string[];
     options: Array<{ text: string; correct: boolean }>;
     timer: number | null;
@@ -366,10 +374,12 @@ export function parseMarkdownQuestions(content: string): ParsedImportResult {
     }
 
     questions.push({
+      variant: current.variant,
       prompt,
       options: opts,
       correct_option_ids: correctIds,
-      allow_multiple_override: correctIds.length > 1 ? true : current.multiple,
+      allow_multiple_override:
+        current.multiple !== null ? current.multiple : correctIds.length > 1 ? true : null,
       time_limit_sec: current.timer,
       explanation: current.explanationLines.length > 0 ? current.explanationLines.join('\n').trim() : null,
       image_url: current.imageUrl,
@@ -399,6 +409,7 @@ export function parseMarkdownQuestions(content: string): ParsedImportResult {
       const text = (headingMatch ? headingMatch[1] : numberedMatch![1]).trim();
       current = {
         startLine: lineNo,
+        variant: null,
         promptLines: [text],
         options: [],
         timer: null,
@@ -413,6 +424,7 @@ export function parseMarkdownQuestions(content: string): ParsedImportResult {
     if (!current) {
       current = {
         startLine: lineNo,
+        variant: null,
         promptLines: [line],
         options: [],
         timer: null,
@@ -448,6 +460,13 @@ export function parseMarkdownQuestions(content: string): ParsedImportResult {
     }
 
     // Metadata lines
+    const variantMatch = line.match(/^(?:variant|вариант|bo['ʻ’]?lim|module)\s*:\s*(.+)$/i);
+    if (variantMatch) {
+      const cleaned = variantMatch[1].trim();
+      if (cleaned) current.variant = cleaned;
+      continue;
+    }
+
     const timerMatch = line.match(/^(?:timer|time|time_limit|vaqt)\s*:\s*(\d+)/i);
     if (timerMatch) {
       current.timer = parseTimer(timerMatch[1]);
@@ -500,17 +519,35 @@ export function parseMarkdownQuestions(content: string): ParsedImportResult {
   return { questions, errors };
 }
 
-export function parseQuestionsByFormat(format: ImportFormat, content: string): ParsedImportResult {
+export function parseQuestionsByFormat(
+  format: ImportFormat,
+  content: string,
+  defaultVariant?: string | null
+): ParsedImportResult {
   if (!content.trim()) return { questions: [], errors: [] };
-  if (format === 'csv') return parseCsvQuestions(content);
-  if (format === 'json') return parseJsonQuestions(content);
-  return parseMarkdownQuestions(content);
+  const result =
+    format === 'csv'
+      ? parseCsvQuestions(content)
+      : format === 'json'
+        ? parseJsonQuestions(content)
+        : parseMarkdownQuestions(content);
+
+  const fallback = defaultVariant?.trim() || null;
+  if (!fallback) return result;
+  return {
+    ...result,
+    questions: result.questions.map((q) => ({
+      ...q,
+      variant: q.variant?.trim() ? q.variant.trim() : fallback,
+    })),
+  };
 }
 
 export const SAMPLE_TEMPLATES: Record<ImportFormat, { filename: string; content: string }> = {
   md: {
     filename: 'sample-questions.md',
     content: `## Which principle states that educational assessment should align directly with stated learning outcomes?
+variant: I
 timer: 30
 - [x] Constructive alignment
 - [ ] Norm-referenced distribution
@@ -519,6 +556,7 @@ timer: 30
 > Explanation: John Biggs introduced constructive alignment to ensure teaching activities and assessments match intended learning outcomes.
 
 ## Select all primary components of Bloom's Revised Taxonomy in the cognitive domain.
+variant: I
 timer: 45
 multiple: true
 - [x] Analyzing
@@ -530,9 +568,9 @@ multiple: true
   },
   csv: {
     filename: 'sample-questions.csv',
-    content: `prompt,option_a,option_b,option_c,option_d,correct,time_limit_sec,allow_multiple,explanation
-"Which statistical measure is least affected by extreme outliers?","Arithmetic mean","Median","Range","Standard deviation",B,30,false,"The median depends only on the middle ordered value, making it resistant to extreme outliers."
-"Select the two foundational pillars of quantitative research validity.","Internal validity","External validity","Anecdotal narration","Informal consensus",A;B,45,true,"Internal validity establishes causal confidence, while external validity addresses generalizability."
+    content: `variant,prompt,option_a,option_b,option_c,option_d,correct,time_limit_sec,allow_multiple,explanation
+I,"Which statistical measure is least affected by extreme outliers?","Arithmetic mean","Median","Range","Standard deviation",B,30,false,"The median depends only on the middle ordered value, making it resistant to extreme outliers."
+I,"Select the two foundational pillars of quantitative research validity.","Internal validity","External validity","Anecdotal narration","Informal consensus",A;B,45,true,"Internal validity establishes causal confidence, while external validity addresses generalizability."
 `,
   },
   json: {
@@ -540,6 +578,7 @@ multiple: true
     content: JSON.stringify(
       [
         {
+          variant: 'I',
           prompt: 'Which memory structure operates strictly on a Last-In, First-Out (LIFO) principle?',
           options: ['Queue', 'Stack', 'Linked List', 'Hash Table'],
           correct_indices: [1],
@@ -547,6 +586,7 @@ multiple: true
           explanation: 'A stack inserts and removes elements from the same top endpoint (LIFO).',
         },
         {
+          variant: 'I',
           prompt: 'Select all protocols that operate at the Application Layer of the OSI model.',
           options: ['HTTP', 'DNS', 'TCP', 'SMTP'],
           correct_indices: [0, 1, 3],

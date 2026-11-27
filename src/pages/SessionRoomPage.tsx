@@ -179,6 +179,11 @@ export const SessionRoomPage: React.FC<SessionRoomPageProps> = ({ sessionInfo, o
           <span className="font-medium text-[#181A1F]">{state.session.group_name}</span>
           <span className="text-[#767D8A]">·</span>
           <span>{state.participant.display_name}</span>
+          {state.participant.assigned_variant && (
+            <span className="px-2 py-0.5 rounded bg-[#EFEDE6] text-[#181A1F] font-mono-tabular text-xs font-medium">
+              {t.admin.variantLabel} {state.participant.assigned_variant}
+            </span>
+          )}
         </div>
         <button type="button" onClick={onLeave} className="btn-ghost text-xs sm:text-sm">
           {t.room.leaveRoom}
@@ -191,7 +196,7 @@ export const SessionRoomPage: React.FC<SessionRoomPageProps> = ({ sessionInfo, o
         </div>
       )}
 
-      {/* VIEW 1: FINISHED -> FULL GROUP STATISTICS */}
+      {/* VIEW 1: FINISHED — FULL GROUP STATISTICS */}
       {isDone && stats && (
         <div className="space-y-4">
           {state.session.mode === 'self_paced' && state.session.status !== 'finished' && (
@@ -319,10 +324,15 @@ export const SessionRoomPage: React.FC<SessionRoomPageProps> = ({ sessionInfo, o
           <div className="sheet rounded-lg p-6 sm:p-9 space-y-6">
             {/* Progress & Timer */}
             <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-2.5">
                 <span className="font-mono-tabular text-sm font-semibold px-3 py-1 rounded bg-[#EFEDE6] text-[#181A1F]">
                   {t.room.questionOf} {currentQuestion.index + 1} {t.room.of} {currentQuestion.total}
                 </span>
+                {currentQuestion.variant && (
+                  <span className="font-mono-tabular text-xs font-medium px-2.5 py-1 rounded bg-[#E7EEF6] text-[#1D3557]">
+                    {t.admin.variantLabel} {currentQuestion.variant}
+                  </span>
+                )}
                 {state.session.mode === 'sync' && (
                   <span className="font-mono-tabular text-xs text-[#4E5563]">
                     {t.room.answeredCount}: {currentQuestion.answered_count} / {state.participant_count}

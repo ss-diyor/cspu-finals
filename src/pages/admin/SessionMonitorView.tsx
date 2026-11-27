@@ -127,7 +127,17 @@ export const SessionMonitorView: React.FC<SessionMonitorViewProps> = ({ sessionI
                     ? t.admin.selShortRangeShuffled
                     : t.admin.selShortRangeOrdered}
               </span>
-              {session.randomize_per_participant && (
+              {session.selected_variants && session.selected_variants.length > 0 && (
+                <span className="font-mono-tabular px-2.5 py-0.5 rounded bg-[#E7EEF6] text-[#1D3557]">
+                  {t.admin.variantLabel}: {session.selected_variants.join(', ')}
+                </span>
+              )}
+              {session.assign_variant_per_participant && (
+                <span className="px-2.5 py-0.5 rounded bg-[#E7EEF6] text-[#1D3557] font-medium">
+                  {t.admin.ticketModeBadge}
+                </span>
+              )}
+              {session.randomize_per_participant && !session.assign_variant_per_participant && (
                 <span className="px-2.5 py-0.5 rounded bg-[#E7EEF6] text-[#1D3557] font-medium">
                   {t.admin.perStudentBadge}
                 </span>
@@ -300,6 +310,11 @@ export const SessionMonitorView: React.FC<SessionMonitorViewProps> = ({ sessionI
                       {t.room.questionOf} {session.current_question_index + 1} {t.room.of}{' '}
                       {questions.length}
                     </span>
+                    {currentQ.variant && (
+                      <span className="font-mono-tabular text-xs font-medium px-2.5 py-1 rounded bg-[#E7EEF6] text-[#1D3557]">
+                        {t.admin.variantLabel} {currentQ.variant}
+                      </span>
+                    )}
                     <span className="font-mono-tabular text-xs px-2.5 py-1 rounded bg-[#F6F5F0] text-[#4E5563]">
                       {t.admin.bankNumberTag.replace('{num}', String(currentQ.position + 1))}
                     </span>
@@ -471,8 +486,15 @@ export const SessionMonitorView: React.FC<SessionMonitorViewProps> = ({ sessionI
                       className="rounded-md bg-[#F6F5F0] px-3.5 py-2.5 flex items-center justify-between gap-2"
                     >
                       <div className="min-w-0">
-                        <div className="text-sm font-medium text-[#181A1F] truncate">
-                          {p.display_name}
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-sm font-medium text-[#181A1F] truncate">
+                            {p.display_name}
+                          </span>
+                          {p.assigned_variant && (
+                            <span className="text-xs font-mono-tabular px-1.5 py-0.5 rounded bg-[#E7EEF6] text-[#1D3557] shrink-0">
+                              {p.assigned_variant}
+                            </span>
+                          )}
                         </div>
                         {p.student_identifier && (
                           <div className="text-xs font-mono-tabular text-[#767D8A]">

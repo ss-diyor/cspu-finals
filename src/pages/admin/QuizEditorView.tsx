@@ -14,8 +14,9 @@ interface QuizEditorViewProps {
   onBack: () => void;
 }
 
-function emptyQuestion(): QuestionDraft {
+function emptyQuestion(variant: string | null = null): QuestionDraft {
   return {
+    variant,
     prompt: '',
     image_url: null,
     options: [
@@ -44,36 +45,56 @@ export const QuizEditorView: React.FC<QuizEditorViewProps> = ({ quizId, onBack }
   const [error, setError] = useState<string | null>(null);
   const [bulkOpen, setBulkOpen] = useState(false);
 
-  // Search, Jump & Pagination state for large question banks (200-1000+ items)
+  // Search, Jump, Variant Filter & Pagination state for large question banks (200-1000+ items)
   const [searchQuery, setSearchQuery] = useState('');
+  const [variantFilter, setVariantFilter] = useState<string | null>(null);
   const [jumpInput, setJumpInput] = useState('');
   const [page, setPage] = useState<number>(0); // 0-based page, or -1 for Show All
   const [highlightedIdx, setHighlightedIdx] = useState<number | null>(null);
+  const [multiKeyToggleSet, setMultiKeyToggleSet] = useState<Set<number>>(() => new Set());
   const pendingScrollIdxRef = useRef<number | null>(null);
   const highlightTimerRef = useRef<number | null>(null);
+
+  const variantStats = useMemo(() => {
+    const counts = new Map<string, number>();
+    let unassigned = 0;
+    for (const q of questions) {
+      const v = q.variant?.trim();
+      if (v) counts.set(v, (counts.get(v) ?? 0) + 1);
+      else unassigned++;
+    }
+    return {
+      entries: Array.from(counts.entries()),
+      names: Array.from(counts.keys()),
+      unassigned,
+    };
+  }, [questions]);
 
   const isSearching = searchQuery.trim().length > 0;
 
   const { matches: filteredMatches, exactNumber } = useMemo(
-    () => filterQuestionsByQuery(questions, searchQuery),
-    [questions, searchQuery]
+    () => filterQuestionsByQuery(questions, searchQuery, variantFilter),
+    [questions, searchQuery, variantFilter]
   );
 
-  const totalPages = Math.max(1, Math.ceil(questions.length / PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(filteredMatches.length / PAGE_SIZE));
   const safePage = page === -1 ? -1 : Math.min(page, totalPages - 1);
 
   const visibleItems = useMemo(() => {
     if (isSearching) return filteredMatches;
-    if (safePage === -1 || questions.length <= PAGE_SIZE) return filteredMatches;
+    if (safePage === -1 || filteredMatches.length <= PAGE_SIZE) return filteredMatches;
     const start = safePage * PAGE_SIZE;
     return filteredMatches.slice(start, start + PAGE_SIZE);
-  }, [filteredMatches, isSearching, safePage, questions.length]);
+  }, [filteredMatches, isSearching, safePage]);
 
   const jumpToQuestionNumber = useCallback(
     (rawNum: number, clearFilter = true) => {
       if (questions.length === 0 || !Number.isFinite(rawNum)) return;
       const targetIdx = Math.max(0, Math.min(questions.length - 1, Math.round(rawNum) - 1));
-      if (clearFilter) setSearchQuery('');
+      if (clearFilter) {
+        setSearchQuery('');
+        setVariantFilter(null);
+      }
       if (page !== -1 && questions.length > PAGE_SIZE) {
         setPage(Math.floor(targetIdx / PAGE_SIZE));
       }
@@ -97,14 +118,18 @@ export const QuizEditorView: React.FC<QuizEditorViewProps> = ({ quizId, onBack }
         el.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
     });
-  }, [visibleItems, safePage, searchQuery, questions.length]);
+  }, [visibleItems, safePage, searchQuery, variantFilter, questions.length]);
 
   const handleAddQuestion = () => {
+    const defaultVar = variantFilter && variantFilter !== '__none__' ? variantFilter : null;
     const nextNum = questions.length + 1;
-    setQuestions((prev) => [...prev, emptyQuestion()]);
+    setQuestions((prev) => [...prev, emptyQuestion(defaultVar)]);
     setSearchQuery('');
-    if (page !== -1 && nextNum > PAGE_SIZE) {
-      setPage(Math.floor((nextNum - 1) / PAGE_SIZE));
+    if (!defaultVar) {
+      setVariantFilter(null);
+      if (page !== -1 && nextNum > PAGE_SIZE) {
+        setPage(Math.floor((nextNum - 1) / PAGE_SIZE));
+      }
     }
     pendingScrollIdxRef.current = nextNum - 1;
     setHighlightedIdx(nextNum - 1);
@@ -112,6 +137,7 @@ export const QuizEditorView: React.FC<QuizEditorViewProps> = ({ quizId, onBack }
 
   const formatMatchBadge = (field: string): string => {
     if (field === 'number') return t.admin.matchFieldNumber;
+    if (field === 'variant') return t.admin.variantLabel;
     if (field === 'prompt') return t.admin.matchFieldPrompt;
     if (field === 'explanation') return t.admin.matchFieldExplanation;
     if (field.startsWith('option:')) {
@@ -128,6 +154,7 @@ export const QuizEditorView: React.FC<QuizEditorViewProps> = ({ quizId, onBack }
       setQuestions(
         data.questions.map((q) => ({
           id: q.id,
+          variant: q.variant ?? null,
           prompt: q.prompt,
           image_url: q.image_url,
           options: q.options,
@@ -232,6 +259,7 @@ export const QuizEditorView: React.FC<QuizEditorViewProps> = ({ quizId, onBack }
       setQuestions(
         savedQuestions.map((q) => ({
           id: q.id,
+          variant: q.variant ?? null,
           prompt: q.prompt,
           image_url: q.image_url,
           options: q.options,
@@ -550,6 +578,59 @@ export const QuizEditorView: React.FC<QuizEditorViewProps> = ({ quizId, onBack }
               </form>
             </div>
 
+            {/* Variant Filter Bar (shown automatically when quiz has variants) */}
+            {variantStats.entries.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setVariantFilter(null);
+                    setPage(0);
+                  }}
+                  className={`px-3 py-1 rounded text-xs font-medium cursor-pointer transition-colors ${
+                    variantFilter === null
+                      ? 'bg-[#1D3557] text-[#FFFFFF]'
+                      : 'bg-[#EFEDE6] text-[#4E5563] hover:bg-[#E5E2D9]'
+                  }`}
+                >
+                  {t.app.all} ({questions.length})
+                </button>
+                {variantStats.entries.map(([vName, vCnt]) => (
+                  <button
+                    key={vName}
+                    type="button"
+                    onClick={() => {
+                      setVariantFilter(vName);
+                      setPage(0);
+                    }}
+                    className={`px-3 py-1 rounded text-xs font-mono-tabular font-medium cursor-pointer transition-colors ${
+                      variantFilter === vName
+                        ? 'bg-[#1D3557] text-[#FFFFFF]'
+                        : 'bg-[#EFEDE6] text-[#4E5563] hover:bg-[#E5E2D9]'
+                    }`}
+                  >
+                    {t.admin.variantLabel} {vName} ({vCnt})
+                  </button>
+                ))}
+                {variantStats.unassigned > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setVariantFilter('__none__');
+                      setPage(0);
+                    }}
+                    className={`px-3 py-1 rounded text-xs font-medium cursor-pointer transition-colors ${
+                      variantFilter === '__none__'
+                        ? 'bg-[#1D3557] text-[#FFFFFF]'
+                        : 'bg-[#EFEDE6] text-[#4E5563] hover:bg-[#E5E2D9]'
+                    }`}
+                  >
+                    {t.admin.unassignedVariant} ({variantStats.unassigned})
+                  </button>
+                )}
+              </div>
+            )}
+
             {/* Search Status OR Compact Range Selector */}
             {isSearching ? (
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -571,11 +652,11 @@ export const QuizEditorView: React.FC<QuizEditorViewProps> = ({ quizId, onBack }
                   )}
               </div>
             ) : (
-              questions.length > PAGE_SIZE && (
+              filteredMatches.length > PAGE_SIZE && (
                 <div className="flex flex-wrap items-center gap-1.5">
                   {Array.from({ length: totalPages }, (_, pIdx) => {
                     const start = pIdx * PAGE_SIZE + 1;
-                    const end = Math.min(questions.length, (pIdx + 1) * PAGE_SIZE);
+                    const end = Math.min(filteredMatches.length, (pIdx + 1) * PAGE_SIZE);
                     return (
                       <button
                         key={pIdx}
@@ -600,7 +681,7 @@ export const QuizEditorView: React.FC<QuizEditorViewProps> = ({ quizId, onBack }
                         : 'bg-[#EFEDE6] text-[#4E5563] hover:bg-[#E5E2D9]'
                     }`}
                   >
-                    {t.admin.showAllQuestions} ({questions.length})
+                    {t.admin.showAllQuestions} ({filteredMatches.length})
                   </button>
                 </div>
               )
@@ -637,8 +718,12 @@ export const QuizEditorView: React.FC<QuizEditorViewProps> = ({ quizId, onBack }
           </div>
         ) : (
           <div className="space-y-4">
-            {visibleItems.map(({ question: q, originalIndex: qIdx, matchedFields }) => {
+            {visibleItems.map(({ question: q, originalIndex: qIdx, variantIndex, matchedFields }) => {
               const effectiveMultiple = q.allow_multiple_override ?? quiz.allow_multiple_answers;
+              const allowMultiMark =
+                effectiveMultiple ||
+                q.correct_option_ids.length > 1 ||
+                multiKeyToggleSet.has(qIdx);
               const isHighlighted = highlightedIdx === qIdx;
 
               return (
@@ -657,6 +742,12 @@ export const QuizEditorView: React.FC<QuizEditorViewProps> = ({ quizId, onBack }
                       <span className="font-mono-tabular text-xs font-semibold px-2.5 py-1 rounded bg-[#E7EEF6] text-[#1D3557]">
                         {t.room.questionOf} {qIdx + 1}
                       </span>
+                      {q.variant && (
+                        <span className="font-mono-tabular text-xs font-medium px-2.5 py-1 rounded bg-[#EFEDE6] text-[#181A1F]">
+                          {t.admin.variantLabel} {q.variant}
+                          {variantIndex ? ` · #${variantIndex}` : ''}
+                        </span>
+                      )}
                       {isSearching &&
                         matchedFields.map((field) => (
                           <span
@@ -667,7 +758,19 @@ export const QuizEditorView: React.FC<QuizEditorViewProps> = ({ quizId, onBack }
                           </span>
                         ))}
                     </div>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <input
+                        type="text"
+                        value={q.variant ?? ''}
+                        onChange={(e) =>
+                          updateQuestion(qIdx, (item) => ({
+                            ...item,
+                            variant: e.target.value || null,
+                          }))
+                        }
+                        placeholder={t.admin.variantLabel}
+                        className="field-input py-1 px-2.5 text-xs font-mono-tabular w-24"
+                      />
                       <button
                         type="button"
                         disabled={qIdx === 0}
@@ -742,31 +845,62 @@ export const QuizEditorView: React.FC<QuizEditorViewProps> = ({ quizId, onBack }
 
                   {/* Options */}
                   <div className="space-y-2.5">
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-xs font-medium uppercase tracking-wider text-[#4E5563]">
                         {t.admin.optionsLabel}
                       </span>
-                      {q.options.length < 10 && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            updateQuestion(qIdx, (item) => {
-                              const nextChar = String.fromCharCode(97 + item.options.length);
-                              const newId = item.options.some((o) => o.id === nextChar)
-                                ? `opt_${Date.now()}`
-                                : nextChar;
-                              return {
-                                ...item,
-                                options: [...item.options, { id: newId, text: '' }],
-                              };
-                            })
-                          }
-                          className="btn-ghost text-xs py-1 px-2"
-                        >
-                          {t.admin.addOption}
-                        </button>
-                      )}
+                      <div className="flex items-center gap-2">
+                        {!effectiveMultiple && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setMultiKeyToggleSet((prev) => {
+                                const next = new Set(prev);
+                                if (next.has(qIdx)) next.delete(qIdx);
+                                else next.add(qIdx);
+                                return next;
+                              })
+                            }
+                            className={`text-xs px-2.5 py-1 rounded cursor-pointer transition-colors ${
+                              allowMultiMark
+                                ? 'bg-[#E7EEF6] text-[#1D3557] font-medium'
+                                : 'bg-[#F6F5F0] text-[#4E5563] hover:bg-[#EFEDE6]'
+                            }`}
+                          >
+                            {t.admin.allowAltCorrectToggle}
+                          </button>
+                        )}
+                        {q.options.length < 10 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateQuestion(qIdx, (item) => {
+                                const nextChar = String.fromCharCode(97 + item.options.length);
+                                const newId = item.options.some((o) => o.id === nextChar)
+                                  ? `opt_${Date.now()}`
+                                  : nextChar;
+                                return {
+                                  ...item,
+                                  options: [...item.options, { id: newId, text: '' }],
+                                };
+                              })
+                            }
+                            className="btn-ghost text-xs py-1 px-2"
+                          >
+                            {t.admin.addOption}
+                          </button>
+                        )}
+                      </div>
                     </div>
+
+                    {!effectiveMultiple && q.correct_option_ids.length > 1 && (
+                      <div className="rounded-md bg-[#E5F2EC] text-[#1F6B48] px-3 py-2 text-xs font-medium">
+                        {t.admin.altCorrectBadge.replace(
+                          '{count}',
+                          String(q.correct_option_ids.length)
+                        )}
+                      </div>
+                    )}
 
                     {q.options.map((opt, oIdx) => {
                       const isCorrect = q.correct_option_ids.includes(opt.id);
@@ -776,7 +910,7 @@ export const QuizEditorView: React.FC<QuizEditorViewProps> = ({ quizId, onBack }
                             type="button"
                             onClick={() =>
                               updateQuestion(qIdx, (item) => {
-                                if (effectiveMultiple) {
+                                if (allowMultiMark) {
                                   const exists = item.correct_option_ids.includes(opt.id);
                                   const nextIds = exists
                                     ? item.correct_option_ids.filter((id) => id !== opt.id)
@@ -899,10 +1033,6 @@ export const QuizEditorView: React.FC<QuizEditorViewProps> = ({ quizId, onBack }
                               updateQuestion(qIdx, (item) => ({
                                 ...item,
                                 allow_multiple_override: choice.val,
-                                correct_option_ids:
-                                  choice.val === false && item.correct_option_ids.length > 1
-                                    ? [item.correct_option_ids[0]]
-                                    : item.correct_option_ids,
                               }))
                             }
                             className={`flex-1 py-1.5 px-2 rounded text-xs font-medium cursor-pointer ${
@@ -987,6 +1117,7 @@ export const QuizEditorView: React.FC<QuizEditorViewProps> = ({ quizId, onBack }
       <BulkImportModal
         open={bulkOpen}
         onClose={() => setBulkOpen(false)}
+        existingVariants={variantStats.names}
         onImport={(imported, replaceExisting) => {
           setQuestions((prev) => (replaceExisting ? imported : [...prev, ...imported]));
           setSavedNotice(false);
