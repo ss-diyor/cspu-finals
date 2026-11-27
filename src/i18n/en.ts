@@ -27,6 +27,7 @@ export const en: TranslationDict = {
     active: 'Active',
     inactive: 'Inactive',
     all: 'All',
+    backToTop: 'Top',
   },
   modes: {
     sync: 'Real-Time Synchronized',

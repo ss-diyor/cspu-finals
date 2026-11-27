@@ -3,6 +3,7 @@ import { I18nProvider } from './i18n';
 import type { AdminUser, JoinSessionResult } from './types/quiz';
 import { quizService } from './services/quizService';
 import { AppHeader } from './components/AppHeader';
+import { ScrollToTopButton } from './components/ScrollToTopButton';
 import { JoinPage } from './pages/JoinPage';
 import { SessionRoomPage } from './pages/SessionRoomPage';
 import { AdminLoginPage } from './pages/AdminLoginPage';
@@ -113,6 +114,8 @@ const AppShell: React.FC = () => {
       ) : (
         <AdminLoginPage onSignedIn={(user) => setAdminUser(user)} />
       )}
+
+      <ScrollToTopButton />
     </div>
   );
 };

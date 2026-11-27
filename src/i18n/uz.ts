@@ -25,6 +25,7 @@ export const uz = {
     active: 'Faol',
     inactive: 'Nofaol',
     all: 'Barchasi',
+    backToTop: 'Top',
   },
   modes: {
     sync: 'Real-time sinxron',

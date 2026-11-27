@@ -27,6 +27,7 @@ export const ru: TranslationDict = {
     active: 'Активен',
     inactive: 'Неактивен',
     all: 'Все',
+    backToTop: 'Наверх',
   },
   modes: {
     sync: 'Синхронный в реальном времени',
