@@ -1,0 +1,757 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { useI18n } from '../../i18n';
+import type { ExplanationMode, QuestionDraft, Quiz } from '../../types/quiz';
+import { quizService } from '../../services/quizService';
+import { optionLetter } from '../../lib/format';
+import { ToggleSwitch } from '../../components/ToggleSwitch';
+import { BulkImportModal } from '../../components/BulkImportModal';
+
+interface QuizEditorViewProps {
+  quizId: string;
+  onBack: () => void;
+}
+
+function emptyQuestion(): QuestionDraft {
+  return {
+    prompt: '',
+    image_url: null,
+    options: [
+      { id: 'a', text: '' },
+      { id: 'b', text: '' },
+      { id: 'c', text: '' },
+      { id: 'd', text: '' },
+    ],
+    correct_option_ids: ['a'],
+    allow_multiple_override: null,
+    time_limit_sec: null,
+    explanation: null,
+    explanation_attachment_url: null,
+    explanation_attachment_name: null,
+    points: 1,
+  };
+}
+
+export const QuizEditorView: React.FC<QuizEditorViewProps> = ({ quizId, onBack }) => {
+  const { t, errorText } = useI18n();
+  const [quiz, setQuiz] = useState<Quiz | null>(null);
+  const [questions, setQuestions] = useState<QuestionDraft[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [savedNotice, setSavedNotice] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [bulkOpen, setBulkOpen] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const data = await quizService.getQuizWithQuestions(quizId);
+      setQuiz(data.quiz);
+      setQuestions(
+        data.questions.map((q) => ({
+          id: q.id,
+          prompt: q.prompt,
+          image_url: q.image_url,
+          options: q.options,
+          correct_option_ids: q.correct_option_ids,
+          allow_multiple_override: q.allow_multiple_override,
+          time_limit_sec: q.time_limit_sec,
+          explanation: q.explanation,
+          explanation_attachment_url: q.explanation_attachment_url,
+          explanation_attachment_name: q.explanation_attachment_name,
+          points: q.points,
+        }))
+      );
+      setError(null);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setLoading(false);
+    }
+  }, [quizId, errorText]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const updateQuizField = <K extends keyof Quiz>(key: K, value: Quiz[K]) => {
+    setQuiz((prev) => (prev ? { ...prev, [key]: value } : prev));
+    setSavedNotice(false);
+  };
+
+  const updateQuestion = (index: number, updater: (q: QuestionDraft) => QuestionDraft) => {
+    setQuestions((prev) => prev.map((item, idx) => (idx === index ? updater(item) : item)));
+    setSavedNotice(false);
+  };
+
+  const moveQuestion = (index: number, delta: -1 | 1) => {
+    setQuestions((prev) => {
+      const nextIdx = index + delta;
+      if (nextIdx < 0 || nextIdx >= prev.length) return prev;
+      const copy = [...prev];
+      [copy[index], copy[nextIdx]] = [copy[nextIdx], copy[index]];
+      return copy;
+    });
+    setSavedNotice(false);
+  };
+
+  const handleUploadFile = async (
+    qIndex: number,
+    target: 'question_image' | 'explanation_attachment',
+    file: File
+  ) => {
+    try {
+      const uploaded = await quizService.uploadQuizAsset(file);
+      updateQuestion(qIndex, (q) =>
+        target === 'question_image'
+          ? { ...q, image_url: uploaded.url }
+          : {
+              ...q,
+              explanation_attachment_url: uploaded.url,
+              explanation_attachment_name: uploaded.name,
+            }
+      );
+    } catch (err) {
+      setError(errorText(err));
+    }
+  };
+
+  const handleSaveAll = async () => {
+    if (!quiz) return;
+    setError(null);
+
+    // Validate questions before saving
+    const cleaned: QuestionDraft[] = [];
+    for (let i = 0; i < questions.length; i++) {
+      const q = questions[i];
+      if (!q.prompt.trim()) {
+        setError(`${t.room.questionOf} ${i + 1}: ${t.admin.questionPrompt} required.`);
+        return;
+      }
+      const nonEmptyOptions = q.options.filter((o) => o.text.trim().length > 0);
+      if (nonEmptyOptions.length < 2) {
+        setError(`${t.room.questionOf} ${i + 1}: at least 2 options required.`);
+        return;
+      }
+      const validIds = new Set(nonEmptyOptions.map((o) => o.id));
+      const validCorrect = q.correct_option_ids.filter((id) => validIds.has(id));
+      if (validCorrect.length === 0) {
+        setError(`${t.room.questionOf} ${i + 1}: mark at least one correct option.`);
+        return;
+      }
+      cleaned.push({
+        ...q,
+        options: nonEmptyOptions,
+        correct_option_ids: validCorrect,
+      });
+    }
+
+    setSaving(true);
+    try {
+      const updatedQuiz = await quizService.updateQuiz(quiz.id, quiz);
+      const savedQuestions = await quizService.saveQuizQuestions(quiz.id, cleaned);
+      setQuiz(updatedQuiz);
+      setQuestions(
+        savedQuestions.map((q) => ({
+          id: q.id,
+          prompt: q.prompt,
+          image_url: q.image_url,
+          options: q.options,
+          correct_option_ids: q.correct_option_ids,
+          allow_multiple_override: q.allow_multiple_override,
+          time_limit_sec: q.time_limit_sec,
+          explanation: q.explanation,
+          explanation_attachment_url: q.explanation_attachment_url,
+          explanation_attachment_name: q.explanation_attachment_name,
+          points: q.points,
+        }))
+      );
+      setSavedNotice(true);
+      window.setTimeout(() => setSavedNotice(false), 3000);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading || !quiz) {
+    return (
+      <div className="sheet rounded-lg p-12 text-center text-sm text-[#767D8A]">
+        {t.app.loading}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6 pb-12">
+      {/* Top Action Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <button type="button" onClick={onBack} className="btn-ghost text-xs px-0 mb-1">
+            {t.app.back} · {t.admin.navQuizzes}
+          </button>
+          <h1 className="font-academic text-2xl sm:text-3xl font-semibold text-[#181A1F]">
+            {quiz.title}
+          </h1>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          {savedNotice && (
+            <span className="text-xs font-medium px-3 py-1.5 rounded bg-[#E5F2EC] text-[#1F6B48]">
+              {t.admin.savedSuccess}
+            </span>
+          )}
+          <button type="button" onClick={() => setBulkOpen(true)} className="btn-secondary">
+            {t.admin.bulkImport}
+          </button>
+          <button type="button" disabled={saving} onClick={handleSaveAll} className="btn-primary">
+            {saving ? t.app.saving : t.admin.saveQuiz}
+          </button>
+        </div>
+      </div>
+
+      {error && (
+        <div role="alert" className="rounded-md bg-[#F8E8E8] text-[#9E2A2B] px-4 py-3 text-sm">
+          {error}
+        </div>
+      )}
+
+      {/* Quiz Metadata & Settings Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Left: Basic Info + Timer Rules */}
+        <div className="lg:col-span-5 sheet rounded-lg p-6 space-y-5">
+          <h2 className="font-academic text-lg font-semibold text-[#181A1F]">
+            {t.admin.quizSettings}
+          </h2>
+
+          <div>
+            <label className="block text-xs font-medium uppercase tracking-wider text-[#4E5563] mb-1.5">
+              {t.admin.quizTitle}
+            </label>
+            <input
+              type="text"
+              value={quiz.title}
+              onChange={(e) => updateQuizField('title', e.target.value)}
+              className="field-input"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium uppercase tracking-wider text-[#4E5563] mb-1.5">
+              {t.admin.quizSubject}
+            </label>
+            <input
+              type="text"
+              value={quiz.subject}
+              onChange={(e) => updateQuizField('subject', e.target.value)}
+              className="field-input"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium uppercase tracking-wider text-[#4E5563] mb-1.5">
+              {t.admin.quizDescription}
+            </label>
+            <textarea
+              rows={2}
+              value={quiz.description}
+              onChange={(e) => updateQuizField('description', e.target.value)}
+              className="field-input resize-y"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium uppercase tracking-wider text-[#4E5563] mb-1.5">
+                {t.admin.settingDefaultTimer}
+              </label>
+              <input
+                type="number"
+                min={5}
+                max={600}
+                value={quiz.default_time_limit_sec}
+                onChange={(e) =>
+                  updateQuizField('default_time_limit_sec', Math.max(5, Number(e.target.value)))
+                }
+                className="field-input font-mono-tabular"
+              />
+              <div className="flex flex-wrap gap-1 mt-2">
+                {[15, 30, 45, 60, 90].map((sec) => (
+                  <button
+                    key={sec}
+                    type="button"
+                    onClick={() => updateQuizField('default_time_limit_sec', sec)}
+                    className={`px-2 py-0.5 rounded text-xs font-mono-tabular cursor-pointer ${
+                      quiz.default_time_limit_sec === sec
+                        ? 'bg-[#1D3557] text-[#FFFFFF]'
+                        : 'bg-[#EFEDE6] text-[#4E5563]'
+                    }`}
+                  >
+                    {sec}s
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium uppercase tracking-wider text-[#4E5563] mb-1.5">
+                {t.admin.settingRevealDelay}
+              </label>
+              <input
+                type="number"
+                min={2}
+                max={120}
+                value={quiz.reveal_delay_sec}
+                onChange={(e) =>
+                  updateQuizField('reveal_delay_sec', Math.max(2, Number(e.target.value)))
+                }
+                className="field-input font-mono-tabular"
+              />
+            </div>
+          </div>
+
+          <div>
+            <div className="text-xs font-medium uppercase tracking-wider text-[#4E5563] mb-2">
+              {t.admin.settingExplanationMode}
+            </div>
+            <div className="space-y-1.5">
+              {(
+                [
+                  { id: 'always', label: t.admin.expAlways },
+                  { id: 'on_wrong', label: t.admin.expOnWrong },
+                  { id: 'after_close', label: t.admin.expAfterClose },
+                ] as Array<{ id: ExplanationMode; label: string }>
+              ).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => updateQuizField('show_explanation_mode', item.id)}
+                  className={`w-full text-left px-3.5 py-2.5 rounded-md text-sm cursor-pointer transition-colors ${
+                    quiz.show_explanation_mode === item.id
+                      ? 'bg-[#E7EEF6] text-[#1D3557] font-medium'
+                      : 'bg-[#F6F5F0] text-[#4E5563] hover:bg-[#EFEDE6]'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Right: Poll / Quiz Behavior Switches */}
+        <div className="lg:col-span-7 sheet rounded-lg p-6 space-y-1">
+          <ToggleSwitch
+            checked={quiz.show_who_voted}
+            onChange={(v) => updateQuizField('show_who_voted', v)}
+            label={t.admin.settingShowWhoVoted}
+            description={t.admin.settingShowWhoVotedDesc}
+          />
+          <ToggleSwitch
+            checked={quiz.allow_multiple_answers}
+            onChange={(v) => updateQuizField('allow_multiple_answers', v)}
+            label={t.admin.settingMultiple}
+            description={t.admin.settingMultipleDesc}
+          />
+          <ToggleSwitch
+            checked={quiz.allow_revoting}
+            onChange={(v) => updateQuizField('allow_revoting', v)}
+            label={t.admin.settingRevoting}
+            description={t.admin.settingRevotingDesc}
+          />
+          <ToggleSwitch
+            checked={quiz.shuffle_options}
+            onChange={(v) => updateQuizField('shuffle_options', v)}
+            label={t.admin.settingShuffleOptions}
+            description={t.admin.settingShuffleOptionsDesc}
+          />
+          <ToggleSwitch
+            checked={quiz.shuffle_questions}
+            onChange={(v) => updateQuizField('shuffle_questions', v)}
+            label={t.admin.settingShuffleQuestions}
+            description={t.admin.settingShuffleQuestionsDesc}
+          />
+          <ToggleSwitch
+            checked={quiz.auto_advance_when_all_voted}
+            onChange={(v) => updateQuizField('auto_advance_when_all_voted', v)}
+            label={t.admin.settingAutoAdvance}
+            description={t.admin.settingAutoAdvanceDesc}
+          />
+        </div>
+      </div>
+
+      {/* Questions List */}
+      <section className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-academic text-xl font-semibold text-[#181A1F]">
+            {t.admin.questionsHeading} ({questions.length})
+          </h2>
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={() => setBulkOpen(true)} className="btn-secondary text-sm">
+              {t.admin.bulkImport}
+            </button>
+            <button
+              type="button"
+              onClick={() => setQuestions((prev) => [...prev, emptyQuestion()])}
+              className="btn-primary text-sm"
+            >
+              {t.admin.addQuestion}
+            </button>
+          </div>
+        </div>
+
+        {questions.length === 0 ? (
+          <div className="sheet rounded-lg p-10 text-center space-y-4">
+            <p className="text-sm text-[#4E5563]">{t.app.noData}</p>
+            <div className="flex justify-center gap-3">
+              <button
+                type="button"
+                onClick={() => setQuestions([emptyQuestion()])}
+                className="btn-primary text-sm"
+              >
+                {t.admin.addQuestion}
+              </button>
+              <button type="button" onClick={() => setBulkOpen(true)} className="btn-secondary text-sm">
+                {t.admin.bulkImport}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {questions.map((q, qIdx) => {
+              const effectiveMultiple = q.allow_multiple_override ?? quiz.allow_multiple_answers;
+
+              return (
+                <div key={q.id ?? `draft-${qIdx}`} className="sheet rounded-lg p-6 space-y-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-mono-tabular text-xs font-semibold px-2.5 py-1 rounded bg-[#E7EEF6] text-[#1D3557]">
+                      {t.room.questionOf} {qIdx + 1}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={qIdx === 0}
+                        onClick={() => moveQuestion(qIdx, -1)}
+                        className="btn-ghost text-xs py-1 px-2"
+                      >
+                        -1
+                      </button>
+                      <button
+                        type="button"
+                        disabled={qIdx === questions.length - 1}
+                        onClick={() => moveQuestion(qIdx, 1)}
+                        className="btn-ghost text-xs py-1 px-2"
+                      >
+                        +1
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setQuestions((prev) => prev.filter((_, idx) => idx !== qIdx))
+                        }
+                        className="btn-ghost text-xs py-1 px-2 text-[#9E2A2B] hover:bg-[#F8E8E8]"
+                      >
+                        {t.app.delete}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Prompt */}
+                  <div>
+                    <label className="block text-xs font-medium uppercase tracking-wider text-[#4E5563] mb-1.5">
+                      {t.admin.questionPrompt}
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={q.prompt}
+                      onChange={(e) =>
+                        updateQuestion(qIdx, (item) => ({ ...item, prompt: e.target.value }))
+                      }
+                      className="field-input resize-y"
+                    />
+                  </div>
+
+                  {/* Question Image */}
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <input
+                      type="url"
+                      value={q.image_url ?? ''}
+                      onChange={(e) =>
+                        updateQuestion(qIdx, (item) => ({
+                          ...item,
+                          image_url: e.target.value.trim() || null,
+                        }))
+                      }
+                      placeholder={t.admin.questionImage}
+                      className="field-input flex-1 text-xs py-2"
+                    />
+                    <label className="btn-secondary text-xs py-2 px-3 cursor-pointer">
+                      {t.admin.uploadFile}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) void handleUploadFile(qIdx, 'question_image', file);
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                  </div>
+
+                  {/* Options */}
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-medium uppercase tracking-wider text-[#4E5563]">
+                        {t.admin.optionsLabel}
+                      </span>
+                      {q.options.length < 10 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateQuestion(qIdx, (item) => {
+                              const nextChar = String.fromCharCode(97 + item.options.length);
+                              const newId = item.options.some((o) => o.id === nextChar)
+                                ? `opt_${Date.now()}`
+                                : nextChar;
+                              return {
+                                ...item,
+                                options: [...item.options, { id: newId, text: '' }],
+                              };
+                            })
+                          }
+                          className="btn-ghost text-xs py-1 px-2"
+                        >
+                          {t.admin.addOption}
+                        </button>
+                      )}
+                    </div>
+
+                    {q.options.map((opt, oIdx) => {
+                      const isCorrect = q.correct_option_ids.includes(opt.id);
+                      return (
+                        <div key={opt.id} className="flex items-center gap-2.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateQuestion(qIdx, (item) => {
+                                if (effectiveMultiple) {
+                                  const exists = item.correct_option_ids.includes(opt.id);
+                                  const nextIds = exists
+                                    ? item.correct_option_ids.filter((id) => id !== opt.id)
+                                    : [...item.correct_option_ids, opt.id];
+                                  return {
+                                    ...item,
+                                    correct_option_ids: nextIds.length > 0 ? nextIds : [opt.id],
+                                  };
+                                }
+                                return { ...item, correct_option_ids: [opt.id] };
+                              })
+                            }
+                            className={`px-3 py-2.5 rounded-md text-xs font-mono-tabular font-semibold shrink-0 cursor-pointer transition-colors ${
+                              isCorrect
+                                ? 'bg-[#1F6B48] text-[#FFFFFF]'
+                                : 'bg-[#EFEDE6] text-[#4E5563] hover:bg-[#E5E2D9]'
+                            }`}
+                          >
+                            {optionLetter(oIdx)}
+                          </button>
+
+                          <input
+                            type="text"
+                            value={opt.text}
+                            onChange={(e) =>
+                              updateQuestion(qIdx, (item) => ({
+                                ...item,
+                                options: item.options.map((o) =>
+                                  o.id === opt.id ? { ...o, text: e.target.value } : o
+                                ),
+                              }))
+                            }
+                            className="field-input py-2.5 text-sm"
+                          />
+
+                          {q.options.length > 2 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateQuestion(qIdx, (item) => {
+                                  const nextOpts = item.options.filter((o) => o.id !== opt.id);
+                                  const nextCorrect = item.correct_option_ids.filter(
+                                    (id) => id !== opt.id
+                                  );
+                                  return {
+                                    ...item,
+                                    options: nextOpts,
+                                    correct_option_ids:
+                                      nextCorrect.length > 0 ? nextCorrect : [nextOpts[0].id],
+                                  };
+                                })
+                              }
+                              className="btn-ghost text-xs py-2 px-2 text-[#767D8A] hover:text-[#9E2A2B]"
+                            >
+                              {t.admin.removeOption}
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Per-Question Timer, Points, Multi Override */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-1">
+                    <div>
+                      <label className="block text-xs font-medium uppercase tracking-wider text-[#4E5563] mb-1.5">
+                        {t.admin.questionTimerOverride}
+                      </label>
+                      <input
+                        type="number"
+                        min={5}
+                        max={600}
+                        placeholder={String(quiz.default_time_limit_sec)}
+                        value={q.time_limit_sec ?? ''}
+                        onChange={(e) =>
+                          updateQuestion(qIdx, (item) => ({
+                            ...item,
+                            time_limit_sec: e.target.value ? Number(e.target.value) : null,
+                          }))
+                        }
+                        className="field-input font-mono-tabular py-2 text-sm"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-medium uppercase tracking-wider text-[#4E5563] mb-1.5">
+                        {t.admin.questionPoints}
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={100}
+                        value={q.points}
+                        onChange={(e) =>
+                          updateQuestion(qIdx, (item) => ({
+                            ...item,
+                            points: Math.max(1, Number(e.target.value)),
+                          }))
+                        }
+                        className="field-input font-mono-tabular py-2 text-sm"
+                      />
+                    </div>
+
+                    <div>
+                      <div className="text-xs font-medium uppercase tracking-wider text-[#4E5563] mb-1.5">
+                        {t.admin.questionMultipleOverride}
+                      </div>
+                      <div className="inline-flex bg-[#EFEDE6] p-1 rounded-md gap-1 w-full">
+                        {(
+                          [
+                            { val: null, label: t.admin.inheritDefault },
+                            { val: true, label: t.admin.yes },
+                            { val: false, label: t.admin.no },
+                          ] as Array<{ val: boolean | null; label: string }>
+                        ).map((choice) => (
+                          <button
+                            key={String(choice.val)}
+                            type="button"
+                            onClick={() =>
+                              updateQuestion(qIdx, (item) => ({
+                                ...item,
+                                allow_multiple_override: choice.val,
+                                correct_option_ids:
+                                  choice.val === false && item.correct_option_ids.length > 1
+                                    ? [item.correct_option_ids[0]]
+                                    : item.correct_option_ids,
+                              }))
+                            }
+                            className={`flex-1 py-1.5 px-2 rounded text-xs font-medium cursor-pointer ${
+                              q.allow_multiple_override === choice.val
+                                ? 'bg-[#FFFFFF] text-[#181A1F]'
+                                : 'bg-transparent text-[#4E5563]'
+                            }`}
+                          >
+                            {choice.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Explanation + Attachment */}
+                  <div className="surface-inset rounded-md p-4 space-y-3">
+                    <label className="block text-xs font-medium uppercase tracking-wider text-[#4E5563]">
+                      {t.admin.explanationLabel}
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={q.explanation ?? ''}
+                      onChange={(e) =>
+                        updateQuestion(qIdx, (item) => ({
+                          ...item,
+                          explanation: e.target.value || null,
+                        }))
+                      }
+                      placeholder={t.admin.explanationPlaceholder}
+                      className="field-input bg-[#FFFFFF] text-sm resize-y"
+                    />
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <input
+                        type="url"
+                        value={q.explanation_attachment_url ?? ''}
+                        onChange={(e) =>
+                          updateQuestion(qIdx, (item) => ({
+                            ...item,
+                            explanation_attachment_url: e.target.value.trim() || null,
+                          }))
+                        }
+                        placeholder={t.admin.explanationAttachment}
+                        className="field-input bg-[#FFFFFF] flex-1 text-xs py-2"
+                      />
+                      <label className="btn-secondary text-xs py-2 px-3 cursor-pointer bg-[#FFFFFF]">
+                        {t.admin.uploadFile}
+                        <input
+                          type="file"
+                          className="hidden"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (file) void handleUploadFile(qIdx, 'explanation_attachment', file);
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {questions.length > 0 && (
+          <div className="flex items-center justify-between pt-2">
+            <button
+              type="button"
+              onClick={() => setQuestions((prev) => [...prev, emptyQuestion()])}
+              className="btn-secondary"
+            >
+              {t.admin.addQuestion}
+            </button>
+            <button type="button" disabled={saving} onClick={handleSaveAll} className="btn-primary">
+              {saving ? t.app.saving : t.admin.saveQuiz}
+            </button>
+          </div>
+        )}
+      </section>
+
+      <BulkImportModal
+        open={bulkOpen}
+        onClose={() => setBulkOpen(false)}
+        onImport={(imported, replaceExisting) => {
+          setQuestions((prev) => (replaceExisting ? imported : [...prev, ...imported]));
+          setSavedNotice(false);
+        }}
+      />
+    </div>
+  );
+};

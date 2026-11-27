@@ -1,0 +1,311 @@
+export type Locale = 'uz' | 'en' | 'ru';
+
+export type SessionMode = 'sync' | 'self_paced';
+export type SessionStatus = 'lobby' | 'active' | 'revealing' | 'paused' | 'finished';
+export type ExplanationMode = 'always' | 'on_wrong' | 'after_close';
+export type OtpType = 'shared' | 'single_use';
+
+export interface QuestionOption {
+  id: string;
+  text: string;
+}
+
+export interface Group {
+  id: string;
+  name: string;
+  code: string;
+  subject: string;
+  description: string;
+  is_archived: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Quiz {
+  id: string;
+  title: string;
+  description: string;
+  subject: string;
+  show_who_voted: boolean;
+  allow_multiple_answers: boolean;
+  allow_revoting: boolean;
+  shuffle_options: boolean;
+  shuffle_questions: boolean;
+  default_time_limit_sec: number;
+  reveal_delay_sec: number;
+  show_explanation_mode: ExplanationMode;
+  auto_advance_when_all_voted: boolean;
+  created_at: string;
+  updated_at: string;
+  question_count?: number;
+}
+
+export interface Question {
+  id: string;
+  quiz_id: string;
+  position: number;
+  prompt: string;
+  image_url: string | null;
+  options: QuestionOption[];
+  correct_option_ids: string[];
+  allow_multiple_override: boolean | null;
+  time_limit_sec: number | null;
+  explanation: string | null;
+  explanation_attachment_url: string | null;
+  explanation_attachment_name: string | null;
+  points: number;
+  created_at?: string;
+}
+
+export interface QuestionDraft {
+  id?: string;
+  prompt: string;
+  image_url: string | null;
+  options: QuestionOption[];
+  correct_option_ids: string[];
+  allow_multiple_override: boolean | null;
+  time_limit_sec: number | null;
+  explanation: string | null;
+  explanation_attachment_url: string | null;
+  explanation_attachment_name: string | null;
+  points: number;
+}
+
+export interface QuizSession {
+  id: string;
+  group_id: string;
+  quiz_id: string;
+  title: string;
+  mode: SessionMode;
+  status: SessionStatus;
+  question_order: string[];
+  current_question_index: number;
+  question_started_at: string | null;
+  question_ends_at: string | null;
+  reveal_ends_at: string | null;
+  paused_remaining_ms: number | null;
+  paused_from_status: 'active' | 'revealing' | null;
+  closes_at: string | null;
+  allow_student_start: boolean;
+  min_ready_to_start: number;
+  started_at: string | null;
+  finished_at: string | null;
+  created_at: string;
+  // Optional enriched fields on client
+  group_name?: string;
+  quiz_title?: string;
+  participant_count?: number;
+}
+
+export interface OtpCode {
+  id: string;
+  group_id: string;
+  session_id: string | null;
+  code: string;
+  otp_type: OtpType;
+  label: string | null;
+  assigned_student_name: string | null;
+  assigned_student_id: string | null;
+  max_uses: number | null;
+  used_count: number;
+  expires_at: string | null;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface JoinSessionResult {
+  participant_id: string;
+  access_token: string;
+  session_id: string;
+  group_id: string;
+  group_name: string;
+  session_title: string;
+  mode: SessionMode;
+  display_name: string;
+  student_identifier: string | null;
+}
+
+export interface OptionVoteSummary {
+  option_id: string;
+  count: number;
+  voters: string[];
+}
+
+export interface StudentQuestionPayload {
+  id: string;
+  index: number;
+  total: number;
+  prompt: string;
+  image_url: string | null;
+  options: QuestionOption[];
+  allow_multiple: boolean;
+  time_limit_sec: number;
+  points: number;
+  started_at: string | null;
+  ends_at: string | null;
+  is_revealed: boolean;
+  answered_count: number;
+  my_answer: {
+    selected_option_ids: string[];
+    is_correct: boolean | null;
+    points_earned: number | null;
+    response_time_ms: number;
+    revision_count: number;
+  } | null;
+  correct_option_ids: string[] | null;
+  explanation: string | null;
+  explanation_attachment_url: string | null;
+  explanation_attachment_name: string | null;
+  vote_summary: OptionVoteSummary[] | null;
+}
+
+export interface StudentParticipantItem {
+  id: string;
+  display_name: string;
+  student_identifier: string | null;
+  is_ready: boolean;
+  is_me: boolean;
+  finished: boolean;
+}
+
+export interface StudentSessionState {
+  server_now: string;
+  session: {
+    id: string;
+    title: string;
+    group_id: string;
+    group_name: string;
+    group_code: string;
+    quiz_title: string;
+    quiz_subject: string;
+    mode: SessionMode;
+    status: SessionStatus;
+    total_questions: number;
+    current_question_index: number;
+    reveal_ends_at: string | null;
+    paused_remaining_ms: number | null;
+    closes_at: string | null;
+    allow_student_start: boolean;
+    min_ready_to_start: number;
+    settings: {
+      show_who_voted: boolean;
+      allow_multiple_answers: boolean;
+      allow_revoting: boolean;
+      shuffle_options: boolean;
+      default_time_limit_sec: number;
+      reveal_delay_sec: number;
+      show_explanation_mode: ExplanationMode;
+    };
+  };
+  participant: {
+    id: string;
+    display_name: string;
+    student_identifier: string | null;
+    is_ready: boolean;
+    self_paced_done: boolean;
+    self_paced_revealed: boolean;
+  };
+  participants: StudentParticipantItem[];
+  participant_count: number;
+  current_question: StudentQuestionPayload | null;
+}
+
+export interface LeaderboardRow {
+  rank: number;
+  participant_id: string;
+  display_name: string;
+  student_identifier: string | null;
+  answered_count: number;
+  correct_count: number;
+  incorrect_count: number;
+  unanswered_count: number;
+  total_questions: number;
+  accuracy_pct: number;
+  total_points: number;
+  total_time_ms: number;
+  avg_time_ms: number;
+  is_me: boolean;
+}
+
+export interface QuestionStatOption {
+  id: string;
+  text: string;
+  is_correct: boolean;
+  vote_count: number;
+  voters: string[];
+}
+
+export interface QuestionStatRow {
+  question_id: string;
+  index: number;
+  prompt: string;
+  correct_option_ids: string[];
+  explanation: string | null;
+  answered_count: number;
+  correct_count: number;
+  unanswered_count: number;
+  accuracy_pct: number;
+  avg_time_ms: number;
+  options: QuestionStatOption[];
+}
+
+export interface SessionStatistics {
+  session_id: string;
+  session_title: string;
+  group_name: string;
+  group_code: string;
+  quiz_title: string;
+  mode: SessionMode;
+  status: SessionStatus;
+  started_at: string | null;
+  finished_at: string | null;
+  show_who_voted: boolean;
+  summary: {
+    participant_count: number;
+    completed_count: number;
+    total_questions: number;
+    avg_correct: number;
+    avg_accuracy_pct: number;
+    avg_response_time_ms: number;
+    highest_correct: number;
+  };
+  leaderboard: LeaderboardRow[];
+  questions: QuestionStatRow[];
+}
+
+export interface AdminSessionMonitorData {
+  server_now: string;
+  session: QuizSession;
+  group: Group;
+  quiz: Quiz;
+  questions: Question[];
+  participants: Array<{
+    id: string;
+    display_name: string;
+    student_identifier: string | null;
+    is_ready: boolean;
+    self_paced_question_index: number;
+    self_paced_finished_at: string | null;
+    joined_at: string;
+    answered_current: boolean;
+  }>;
+  otps: OtpCode[];
+  current_question_votes: OptionVoteSummary[];
+  current_answered_count: number;
+}
+
+export interface AdminUser {
+  id: string;
+  email: string;
+}
+
+export interface GenerateOtpInput {
+  group_id: string;
+  session_id: string | null;
+  otp_type: OtpType;
+  count: number;
+  max_uses: number | null;
+  expires_at: string | null;
+  label: string | null;
+  entries?: Array<{ name: string; student_id?: string }>;
+}

@@ -1,0 +1,539 @@
+import { supabase } from '../lib/supabase';
+import type {
+  AdminSessionMonitorData,
+  AdminUser,
+  GenerateOtpInput,
+  Group,
+  JoinSessionResult,
+  OptionVoteSummary,
+  OtpCode,
+  Question,
+  QuestionDraft,
+  Quiz,
+  QuizSession,
+  SessionMode,
+  SessionStatistics,
+  StudentSessionState,
+} from '../types/quiz';
+import type { QuizService } from './quizService';
+
+function requireClient() {
+  if (!supabase) throw new Error('Supabase client is not configured.');
+  return supabase;
+}
+
+export const supabaseService: QuizService = {
+  isDemo: false,
+
+  async getAdminUser(): Promise<AdminUser | null> {
+    const client = requireClient();
+    const { data, error } = await client.auth.getUser();
+    if (error || !data.user) return null;
+    return { id: data.user.id, email: data.user.email ?? '' };
+  },
+
+  async signInAdmin(email: string, password: string): Promise<AdminUser> {
+    const client = requireClient();
+    const { data, error } = await client.auth.signInWithPassword({ email, password });
+    if (error || !data.user) {
+      throw new Error(error?.message ?? 'Authentication failed');
+    }
+    return { id: data.user.id, email: data.user.email ?? email };
+  },
+
+  async signOutAdmin(): Promise<void> {
+    const client = requireClient();
+    await client.auth.signOut();
+  },
+
+  onAuthChange(cb: (user: AdminUser | null) => void): () => void {
+    const client = requireClient();
+    const { data } = client.auth.onAuthStateChange((_event, session) => {
+      if (session?.user) {
+        cb({ id: session.user.id, email: session.user.email ?? '' });
+      } else {
+        cb(null);
+      }
+    });
+    return () => data.subscription.unsubscribe();
+  },
+
+  async joinWithOtp(code: string, displayName: string, studentIdentifier?: string): Promise<JoinSessionResult> {
+    const client = requireClient();
+    const { data, error } = await client.rpc('join_session_with_otp', {
+      p_code: code,
+      p_display_name: displayName,
+      p_student_identifier: studentIdentifier || null,
+    });
+    if (error) throw new Error(error.message);
+    return data as JoinSessionResult;
+  },
+
+  async getStudentSessionState(accessToken: string): Promise<StudentSessionState> {
+    const client = requireClient();
+    const { data, error } = await client.rpc('get_student_session_state', {
+      p_access_token: accessToken,
+    });
+    if (error) throw new Error(error.message);
+    return data as StudentSessionState;
+  },
+
+  async setParticipantReady(accessToken: string, ready: boolean): Promise<void> {
+    const client = requireClient();
+    const { error } = await client.rpc('set_participant_ready', {
+      p_access_token: accessToken,
+      p_ready: ready,
+    });
+    if (error) throw new Error(error.message);
+  },
+
+  async submitAnswer(accessToken: string, questionId: string, selectedOptionIds: string[]): Promise<void> {
+    const client = requireClient();
+    const { error } = await client.rpc('submit_answer', {
+      p_access_token: accessToken,
+      p_question_id: questionId,
+      p_selected_option_ids: selectedOptionIds,
+    });
+    if (error) throw new Error(error.message);
+  },
+
+  async advanceSelfPaced(accessToken: string, action: 'reveal' | 'next'): Promise<{ finished?: boolean }> {
+    const client = requireClient();
+    const { data, error } = await client.rpc('advance_self_paced_question', {
+      p_access_token: accessToken,
+      p_action: action,
+    });
+    if (error) throw new Error(error.message);
+    return (data as { finished?: boolean }) ?? {};
+  },
+
+  async getSessionStatistics(sessionId: string, accessToken?: string): Promise<SessionStatistics> {
+    const client = requireClient();
+    const { data, error } = await client.rpc('get_session_statistics', {
+      p_session_id: sessionId,
+      p_access_token: accessToken ?? null,
+    });
+    if (error) throw new Error(error.message);
+    return data as SessionStatistics;
+  },
+
+  subscribeSessionPulse(sessionId: string, onPulse: () => void): () => void {
+    const client = requireClient();
+    const channel = client
+      .channel(`pulse-${sessionId}-${Math.random().toString(36).slice(2, 8)}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'session_pulse',
+          filter: `session_id=eq.${sessionId}`,
+        },
+        () => {
+          onPulse();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      void client.removeChannel(channel);
+    };
+  },
+
+  async listGroups(): Promise<Group[]> {
+    const client = requireClient();
+    const { data, error } = await client
+      .from('groups')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (error) throw new Error(error.message);
+    return (data ?? []) as Group[];
+  },
+
+  async createGroup(input): Promise<Group> {
+    const client = requireClient();
+    const { data, error } = await client
+      .from('groups')
+      .insert({
+        name: input.name.trim(),
+        code: input.code.trim().toUpperCase(),
+        subject: input.subject.trim(),
+        description: input.description.trim(),
+      })
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+    return data as Group;
+  },
+
+  async updateGroup(id, input): Promise<Group> {
+    const client = requireClient();
+    const { data, error } = await client
+      .from('groups')
+      .update(input)
+      .eq('id', id)
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+    return data as Group;
+  },
+
+  async deleteGroup(id): Promise<void> {
+    const client = requireClient();
+    const { error } = await client.from('groups').delete().eq('id', id);
+    if (error) throw new Error(error.message);
+  },
+
+  async listQuizzes(): Promise<Quiz[]> {
+    const client = requireClient();
+    const { data, error } = await client
+      .from('quizzes')
+      .select('*, questions(count)')
+      .order('updated_at', { ascending: false });
+    if (error) throw new Error(error.message);
+    return ((data ?? []) as Array<Quiz & { questions?: Array<{ count: number }> }>).map((row) => ({
+      ...row,
+      question_count: row.questions?.[0]?.count ?? 0,
+    }));
+  },
+
+  async getQuizWithQuestions(quizId: string): Promise<{ quiz: Quiz; questions: Question[] }> {
+    const client = requireClient();
+    const [quizRes, qRes] = await Promise.all([
+      client.from('quizzes').select('*').eq('id', quizId).single(),
+      client.from('questions').select('*').eq('quiz_id', quizId).order('position', { ascending: true }),
+    ]);
+    if (quizRes.error) throw new Error(quizRes.error.message);
+    if (qRes.error) throw new Error(qRes.error.message);
+    return {
+      quiz: quizRes.data as Quiz,
+      questions: (qRes.data ?? []) as Question[],
+    };
+  },
+
+  async createQuiz(input): Promise<Quiz> {
+    const client = requireClient();
+    const { data, error } = await client
+      .from('quizzes')
+      .insert({
+        title: input.title.trim(),
+        description: (input.description ?? '').trim(),
+        subject: (input.subject ?? '').trim(),
+        show_who_voted: input.show_who_voted ?? true,
+        allow_multiple_answers: input.allow_multiple_answers ?? false,
+        allow_revoting: input.allow_revoting ?? false,
+        shuffle_options: input.shuffle_options ?? true,
+        shuffle_questions: input.shuffle_questions ?? false,
+        default_time_limit_sec: input.default_time_limit_sec ?? 30,
+        reveal_delay_sec: input.reveal_delay_sec ?? 6,
+        show_explanation_mode: input.show_explanation_mode ?? 'always',
+        auto_advance_when_all_voted: input.auto_advance_when_all_voted ?? true,
+      })
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+    return data as Quiz;
+  },
+
+  async updateQuiz(quizId, input): Promise<Quiz> {
+    const client = requireClient();
+    const { question_count: _ignored, ...clean } = input;
+    const { data, error } = await client
+      .from('quizzes')
+      .update(clean)
+      .eq('id', quizId)
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+    return data as Quiz;
+  },
+
+  async deleteQuiz(quizId): Promise<void> {
+    const client = requireClient();
+    const { error } = await client.from('quizzes').delete().eq('id', quizId);
+    if (error) throw new Error(error.message);
+  },
+
+  async saveQuizQuestions(quizId: string, drafts: QuestionDraft[]): Promise<Question[]> {
+    const client = requireClient();
+    // Fetch existing question IDs so we preserve IDs referenced by historical answers
+    const { data: existingRows, error: fetchErr } = await client
+      .from('questions')
+      .select('id')
+      .eq('quiz_id', quizId);
+    if (fetchErr) throw new Error(fetchErr.message);
+
+    const existingIds = new Set((existingRows ?? []).map((r: { id: string }) => r.id));
+    const keptIds = new Set(drafts.map((d) => d.id).filter((id): id is string => Boolean(id)));
+
+    const toDelete = [...existingIds].filter((id) => !keptIds.has(id));
+    if (toDelete.length > 0) {
+      const { error: delErr } = await client.from('questions').delete().in('id', toDelete);
+      if (delErr) throw new Error(delErr.message);
+    }
+
+    const toUpdate = drafts
+      .map((d, idx) => ({ d, idx }))
+      .filter(({ d }) => Boolean(d.id && existingIds.has(d.id)));
+    const toInsert = drafts
+      .map((d, idx) => ({ d, idx }))
+      .filter(({ d }) => !d.id || !existingIds.has(d.id));
+
+    for (const { d, idx } of toUpdate) {
+      const { error: updErr } = await client
+        .from('questions')
+        .update({
+          position: idx,
+          prompt: d.prompt.trim(),
+          image_url: d.image_url || null,
+          options: d.options,
+          correct_option_ids: d.correct_option_ids,
+          allow_multiple_override: d.allow_multiple_override,
+          time_limit_sec: d.time_limit_sec,
+          explanation: d.explanation || null,
+          explanation_attachment_url: d.explanation_attachment_url || null,
+          explanation_attachment_name: d.explanation_attachment_name || null,
+          points: d.points || 1,
+        })
+        .eq('id', d.id!);
+      if (updErr) throw new Error(updErr.message);
+    }
+
+    if (toInsert.length > 0) {
+      const payload = toInsert.map(({ d, idx }) => ({
+        quiz_id: quizId,
+        position: idx,
+        prompt: d.prompt.trim(),
+        image_url: d.image_url || null,
+        options: d.options,
+        correct_option_ids: d.correct_option_ids,
+        allow_multiple_override: d.allow_multiple_override,
+        time_limit_sec: d.time_limit_sec,
+        explanation: d.explanation || null,
+        explanation_attachment_url: d.explanation_attachment_url || null,
+        explanation_attachment_name: d.explanation_attachment_name || null,
+        points: d.points || 1,
+      }));
+      const { error: insErr } = await client.from('questions').insert(payload);
+      if (insErr) throw new Error(insErr.message);
+    }
+
+    const { data: finalRows, error: finalErr } = await client
+      .from('questions')
+      .select('*')
+      .eq('quiz_id', quizId)
+      .order('position', { ascending: true });
+    if (finalErr) throw new Error(finalErr.message);
+    return (finalRows ?? []) as Question[];
+  },
+
+  async uploadQuizAsset(file: File): Promise<{ url: string; name: string }> {
+    const client = requireClient();
+    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+    const path = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${safeName}`;
+    const { error } = await client.storage.from('quiz-assets').upload(path, file, {
+      cacheControl: '3600',
+      upsert: false,
+    });
+    if (error) throw new Error(error.message);
+    const { data } = client.storage.from('quiz-assets').getPublicUrl(path);
+    return { url: data.publicUrl, name: file.name };
+  },
+
+  async listSessions(groupId?: string): Promise<QuizSession[]> {
+    const client = requireClient();
+    let query = client
+      .from('quiz_sessions')
+      .select('*, groups(name), quizzes(title), session_participants(count)')
+      .order('created_at', { ascending: false });
+    if (groupId) {
+      query = query.eq('group_id', groupId);
+    }
+    const { data, error } = await query;
+    if (error) throw new Error(error.message);
+    return ((data ?? []) as Array<
+      QuizSession & {
+        groups?: { name: string } | null;
+        quizzes?: { title: string } | null;
+        session_participants?: Array<{ count: number }>;
+      }
+    >).map((row) => ({
+      ...row,
+      group_name: row.groups?.name,
+      quiz_title: row.quizzes?.title,
+      participant_count: row.session_participants?.[0]?.count ?? 0,
+    }));
+  },
+
+  async createSession(input: {
+    group_id: string;
+    quiz_id: string;
+    title: string;
+    mode: SessionMode;
+    closes_at: string | null;
+    allow_student_start: boolean;
+    min_ready_to_start: number;
+  }): Promise<QuizSession> {
+    const client = requireClient();
+    const { data, error } = await client.rpc('admin_create_session', {
+      p_group_id: input.group_id,
+      p_quiz_id: input.quiz_id,
+      p_title: input.title,
+      p_mode: input.mode,
+      p_closes_at: input.closes_at,
+      p_allow_student_start: input.allow_student_start,
+      p_min_ready_to_start: input.min_ready_to_start,
+    });
+    if (error) throw new Error(error.message);
+    return data as QuizSession;
+  },
+
+  async deleteSession(sessionId: string): Promise<void> {
+    const client = requireClient();
+    const { error } = await client.from('quiz_sessions').delete().eq('id', sessionId);
+    if (error) throw new Error(error.message);
+  },
+
+  async controlSession(sessionId, action): Promise<QuizSession> {
+    const client = requireClient();
+    const { data, error } = await client.rpc('admin_control_session', {
+      p_session_id: sessionId,
+      p_action: action,
+    });
+    if (error) throw new Error(error.message);
+    return data as QuizSession;
+  },
+
+  async getAdminSessionMonitor(sessionId: string): Promise<AdminSessionMonitorData> {
+    const client = requireClient();
+    // Advance sync state atomically on server first
+    const session = await this.controlSession(sessionId, 'tick');
+
+    const [groupRes, quizRes, qRes, partRes, otpRes] = await Promise.all([
+      client.from('groups').select('*').eq('id', session.group_id).single(),
+      client.from('quizzes').select('*').eq('id', session.quiz_id).single(),
+      client.from('questions').select('*').eq('quiz_id', session.quiz_id),
+      client
+        .from('session_participants')
+        .select('id, display_name, student_identifier, is_ready, self_paced_question_index, self_paced_finished_at, joined_at')
+        .eq('session_id', sessionId)
+        .order('joined_at', { ascending: true }),
+      client
+        .from('otp_codes')
+        .select('*')
+        .eq('group_id', session.group_id)
+        .or(`session_id.is.null,session_id.eq.${sessionId}`)
+        .eq('is_active', true)
+        .order('created_at', { ascending: false }),
+    ]);
+
+    if (groupRes.error) throw new Error(groupRes.error.message);
+    if (quizRes.error) throw new Error(quizRes.error.message);
+    if (qRes.error) throw new Error(qRes.error.message);
+    if (partRes.error) throw new Error(partRes.error.message);
+
+    const questionMap = new Map<string, Question>(
+      ((qRes.data ?? []) as Question[]).map((q) => [q.id, q])
+    );
+    const orderedQuestions = session.question_order
+      .map((id) => questionMap.get(id))
+      .filter((q): q is Question => Boolean(q));
+
+    const currentQ = orderedQuestions[session.current_question_index] ?? null;
+    let currentVotes: OptionVoteSummary[] = [];
+    const answeredParticipantIds = new Set<string>();
+
+    if (currentQ && session.mode === 'sync') {
+      const { data: ansData } = await client
+        .from('answers')
+        .select('participant_id, selected_option_ids')
+        .eq('session_id', sessionId)
+        .eq('question_id', currentQ.id);
+
+      const partNameMap = new Map(
+        (partRes.data ?? []).map((p: { id: string; display_name: string }) => [p.id, p.display_name])
+      );
+      const ansRows = (ansData ?? []) as Array<{ participant_id: string; selected_option_ids: string[] }>;
+      ansRows.forEach((a) => answeredParticipantIds.add(a.participant_id));
+
+      currentVotes = currentQ.options.map((opt) => {
+        const voters: string[] = [];
+        for (const a of ansRows) {
+          if (a.selected_option_ids.includes(opt.id)) {
+            voters.push(partNameMap.get(a.participant_id) ?? 'Student');
+          }
+        }
+        return { option_id: opt.id, count: voters.length, voters };
+      });
+    }
+
+    return {
+      server_now: new Date().toISOString(),
+      session,
+      group: groupRes.data as Group,
+      quiz: quizRes.data as Quiz,
+      questions: orderedQuestions,
+      participants: (partRes.data ?? []).map((p: {
+        id: string;
+        display_name: string;
+        student_identifier: string | null;
+        is_ready: boolean;
+        self_paced_question_index: number;
+        self_paced_finished_at: string | null;
+        joined_at: string;
+      }) => ({
+        ...p,
+        answered_current: answeredParticipantIds.has(p.id),
+      })),
+      otps: (otpRes.data ?? []) as OtpCode[],
+      current_question_votes: currentVotes,
+      current_answered_count: answeredParticipantIds.size,
+    };
+  },
+
+  async listOtps(groupId: string, sessionId?: string): Promise<OtpCode[]> {
+    const client = requireClient();
+    let query = client
+      .from('otp_codes')
+      .select('*')
+      .eq('group_id', groupId)
+      .order('created_at', { ascending: false });
+    if (sessionId) {
+      query = query.or(`session_id.is.null,session_id.eq.${sessionId}`);
+    }
+    const { data, error } = await query;
+    if (error) throw new Error(error.message);
+    return (data ?? []) as OtpCode[];
+  },
+
+  async generateOtps(input: GenerateOtpInput): Promise<OtpCode[]> {
+    const client = requireClient();
+    const { data, error } = await client.rpc('admin_generate_otps', {
+      p_group_id: input.group_id,
+      p_session_id: input.session_id,
+      p_otp_type: input.otp_type,
+      p_count: input.count,
+      p_max_uses: input.max_uses,
+      p_expires_at: input.expires_at,
+      p_label: input.label,
+      p_entries: input.entries && input.entries.length > 0 ? input.entries : null,
+    });
+    if (error) throw new Error(error.message);
+    return (data ?? []) as OtpCode[];
+  },
+
+  async toggleOtpActive(otpId: string, isActive: boolean): Promise<void> {
+    const client = requireClient();
+    const { error } = await client
+      .from('otp_codes')
+      .update({ is_active: isActive })
+      .eq('id', otpId);
+    if (error) throw new Error(error.message);
+  },
+
+  async deleteOtp(otpId: string): Promise<void> {
+    const client = requireClient();
+    const { error } = await client.from('otp_codes').delete().eq('id', otpId);
+    if (error) throw new Error(error.message);
+  },
+};

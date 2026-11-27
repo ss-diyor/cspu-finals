@@ -1,0 +1,1358 @@
+import type {
+  AdminSessionMonitorData,
+  AdminUser,
+  GenerateOtpInput,
+  Group,
+  JoinSessionResult,
+  OptionVoteSummary,
+  OtpCode,
+  Question,
+  QuestionDraft,
+  Quiz,
+  QuizSession,
+  SessionMode,
+  SessionStatistics,
+  StudentSessionState,
+} from '../types/quiz';
+import type { QuizService } from './quizService';
+
+const STORE_KEY = 'cspu_finals_demo_store_v1';
+const AUTH_KEY = 'cspu_finals_demo_admin';
+
+interface DemoParticipant {
+  id: string;
+  session_id: string;
+  group_id: string;
+  otp_code_id: string | null;
+  display_name: string;
+  student_identifier: string | null;
+  access_token: string;
+  is_ready: boolean;
+  self_paced_question_index: number;
+  self_paced_question_started_at: string | null;
+  self_paced_revealed_at: string | null;
+  self_paced_finished_at: string | null;
+  joined_at: string;
+}
+
+interface DemoAnswer {
+  id: string;
+  session_id: string;
+  question_id: string;
+  participant_id: string;
+  selected_option_ids: string[];
+  is_correct: boolean;
+  points_earned: number;
+  response_time_ms: number;
+  revision_count: number;
+  answered_at: string;
+}
+
+interface DemoStore {
+  groups: Group[];
+  quizzes: Quiz[];
+  questions: Question[];
+  sessions: QuizSession[];
+  otps: OtpCode[];
+  participants: DemoParticipant[];
+  answers: DemoAnswer[];
+}
+
+function uid(): string {
+  return crypto.randomUUID ? crypto.randomUUID() : `id-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+}
+
+function normalizeCode(raw: string): string {
+  return raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+function randomOtp(): string {
+  const chars = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+  let out = '';
+  for (let i = 0; i < 8; i++) {
+    out += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return `${out.slice(0, 4)}-${out.slice(4)}`;
+}
+
+function seedDemoStore(): DemoStore {
+  const now = new Date().toISOString();
+  const groupId = 'grp-demo-ped301';
+  const group2Id = 'grp-demo-eco204';
+  const quizId = 'quiz-demo-finals';
+  const syncSessionId = 'sess-demo-sync';
+  const selfSessionId = 'sess-demo-self';
+
+  const q1 = 'q-demo-1';
+  const q2 = 'q-demo-2';
+  const q3 = 'q-demo-3';
+  const q4 = 'q-demo-4';
+
+  const questions: Question[] = [
+    {
+      id: q1,
+      quiz_id: quizId,
+      position: 0,
+      prompt: 'Which assessment principle requires that final examination items directly reflect stated course learning outcomes?',
+      image_url: null,
+      options: [
+        { id: 'a', text: 'Constructive alignment' },
+        { id: 'b', text: 'Norm-referenced curvature' },
+        { id: 'c', text: 'Retroactive interference' },
+        { id: 'd', text: 'Random stratification' },
+      ],
+      correct_option_ids: ['a'],
+      allow_multiple_override: null,
+      time_limit_sec: 25,
+      explanation: 'Constructive alignment (Biggs) connects learning outcomes, teaching methods, and assessment tasks into one coherent framework.',
+      explanation_attachment_url: null,
+      explanation_attachment_name: null,
+      points: 1,
+      created_at: now,
+    },
+    {
+      id: q2,
+      quiz_id: quizId,
+      position: 1,
+      prompt: 'Select all higher-order cognitive categories in Bloom’s Revised Taxonomy.',
+      image_url: null,
+      options: [
+        { id: 'a', text: 'Analyzing' },
+        { id: 'b', text: 'Evaluating' },
+        { id: 'c', text: 'Creating' },
+        { id: 'd', text: 'Rote memorization' },
+      ],
+      correct_option_ids: ['a', 'b', 'c'],
+      allow_multiple_override: true,
+      time_limit_sec: 35,
+      explanation: 'Analyzing, Evaluating, and Creating constitute the three upper tiers of the cognitive process dimension.',
+      explanation_attachment_url: null,
+      explanation_attachment_name: null,
+      points: 2,
+      created_at: now,
+    },
+    {
+      id: q3,
+      quiz_id: quizId,
+      position: 2,
+      prompt: 'Which measure of central tendency remains most stable when a score distribution contains extreme outliers?',
+      image_url: null,
+      options: [
+        { id: 'a', text: 'Arithmetic mean' },
+        { id: 'b', text: 'Median' },
+        { id: 'c', text: 'Range' },
+        { id: 'd', text: 'Variance' },
+      ],
+      correct_option_ids: ['b'],
+      allow_multiple_override: null,
+      time_limit_sec: 20,
+      explanation: 'The median depends solely on the middle rank position, making it resistant to extreme values.',
+      explanation_attachment_url: null,
+      explanation_attachment_name: null,
+      points: 1,
+      created_at: now,
+    },
+    {
+      id: q4,
+      quiz_id: quizId,
+      position: 3,
+      prompt: 'In academic research methodology, Cronbach’s alpha is primarily computed to estimate which property of a test instrument?',
+      image_url: null,
+      options: [
+        { id: 'a', text: 'Internal consistency reliability' },
+        { id: 'b', text: 'External ecological validity' },
+        { id: 'c', text: 'Sample size sufficiency' },
+        { id: 'd', text: 'Causal directionality' },
+      ],
+      correct_option_ids: ['a'],
+      allow_multiple_override: null,
+      time_limit_sec: 25,
+      explanation: 'Cronbach’s alpha quantifies how closely related a set of items are as a coherent measurement scale.',
+      explanation_attachment_url: null,
+      explanation_attachment_name: null,
+      points: 1,
+      created_at: now,
+    },
+  ];
+
+  const demoPeers: DemoParticipant[] = [
+    {
+      id: 'peer-1',
+      session_id: syncSessionId,
+      group_id: groupId,
+      otp_code_id: 'otp-demo-sync',
+      display_name: 'Karimova Dilnoza',
+      student_identifier: 'PED-2026-014',
+      access_token: 'peer-token-1',
+      is_ready: true,
+      self_paced_question_index: 0,
+      self_paced_question_started_at: null,
+      self_paced_revealed_at: null,
+      self_paced_finished_at: null,
+      joined_at: now,
+    },
+    {
+      id: 'peer-2',
+      session_id: selfSessionId,
+      group_id: groupId,
+      otp_code_id: 'otp-demo-self',
+      display_name: 'Rahimov Sardor',
+      student_identifier: 'PED-2026-022',
+      access_token: 'peer-token-2',
+      is_ready: true,
+      self_paced_question_index: 4,
+      self_paced_question_started_at: now,
+      self_paced_revealed_at: null,
+      self_paced_finished_at: now,
+      joined_at: now,
+    },
+    {
+      id: 'peer-3',
+      session_id: selfSessionId,
+      group_id: groupId,
+      otp_code_id: 'otp-demo-self',
+      display_name: 'Tursunova Malika',
+      student_identifier: 'PED-2026-031',
+      access_token: 'peer-token-3',
+      is_ready: true,
+      self_paced_question_index: 4,
+      self_paced_question_started_at: now,
+      self_paced_revealed_at: null,
+      self_paced_finished_at: now,
+      joined_at: now,
+    },
+  ];
+
+  const demoAnswers: DemoAnswer[] = [
+    { id: 'ans-p2-1', session_id: selfSessionId, question_id: q1, participant_id: 'peer-2', selected_option_ids: ['a'], is_correct: true, points_earned: 1, response_time_ms: 6400, revision_count: 1, answered_at: now },
+    { id: 'ans-p2-2', session_id: selfSessionId, question_id: q2, participant_id: 'peer-2', selected_option_ids: ['a', 'b', 'c'], is_correct: true, points_earned: 2, response_time_ms: 14200, revision_count: 1, answered_at: now },
+    { id: 'ans-p2-3', session_id: selfSessionId, question_id: q3, participant_id: 'peer-2', selected_option_ids: ['b'], is_correct: true, points_earned: 1, response_time_ms: 5100, revision_count: 1, answered_at: now },
+    { id: 'ans-p2-4', session_id: selfSessionId, question_id: q4, participant_id: 'peer-2', selected_option_ids: ['b'], is_correct: false, points_earned: 0, response_time_ms: 11800, revision_count: 1, answered_at: now },
+
+    { id: 'ans-p3-1', session_id: selfSessionId, question_id: q1, participant_id: 'peer-3', selected_option_ids: ['a'], is_correct: true, points_earned: 1, response_time_ms: 5900, revision_count: 1, answered_at: now },
+    { id: 'ans-p3-2', session_id: selfSessionId, question_id: q2, participant_id: 'peer-3', selected_option_ids: ['a', 'b'], is_correct: false, points_earned: 0, response_time_ms: 16800, revision_count: 1, answered_at: now },
+    { id: 'ans-p3-3', session_id: selfSessionId, question_id: q3, participant_id: 'peer-3', selected_option_ids: ['b'], is_correct: true, points_earned: 1, response_time_ms: 4800, revision_count: 1, answered_at: now },
+    { id: 'ans-p3-4', session_id: selfSessionId, question_id: q4, participant_id: 'peer-3', selected_option_ids: ['a'], is_correct: true, points_earned: 1, response_time_ms: 9200, revision_count: 1, answered_at: now },
+  ];
+
+  return {
+    groups: [
+      {
+        id: groupId,
+        name: 'Pedagogy 301 — Final Seminar',
+        code: 'PED-301',
+        subject: 'Educational Assessment & Methodology',
+        description: 'Independent final exam preparation group for Cohort 301.',
+        is_archived: false,
+        created_at: now,
+        updated_at: now,
+      },
+      {
+        id: group2Id,
+        name: 'Applied Linguistics 204',
+        code: 'LIN-204',
+        subject: 'Research Methods in Linguistics',
+        description: 'Independent cohort for spring final assessment rehearsal.',
+        is_archived: false,
+        created_at: now,
+        updated_at: now,
+      },
+    ],
+    quizzes: [
+      {
+        id: quizId,
+        title: 'Final Examination Mock — Assessment & Research',
+        description: 'Four foundational items covering assessment alignment, taxonomy, statistics, and reliability.',
+        subject: 'Educational Methodology',
+        show_who_voted: true,
+        allow_multiple_answers: false,
+        allow_revoting: false,
+        shuffle_options: true,
+        shuffle_questions: false,
+        default_time_limit_sec: 30,
+        reveal_delay_sec: 6,
+        show_explanation_mode: 'always',
+        auto_advance_when_all_voted: true,
+        created_at: now,
+        updated_at: now,
+      },
+    ],
+    questions,
+    sessions: [
+      {
+        id: syncSessionId,
+        group_id: groupId,
+        quiz_id: quizId,
+        title: 'Live Group Rehearsal — Session A',
+        mode: 'sync',
+        status: 'lobby',
+        question_order: [q1, q2, q3, q4],
+        current_question_index: 0,
+        question_started_at: null,
+        question_ends_at: null,
+        reveal_ends_at: null,
+        paused_remaining_ms: null,
+        paused_from_status: null,
+        closes_at: null,
+        allow_student_start: true,
+        min_ready_to_start: 2,
+        started_at: null,
+        finished_at: null,
+        created_at: now,
+      },
+      {
+        id: selfSessionId,
+        group_id: groupId,
+        quiz_id: quizId,
+        title: 'Self-Paced Practice — Session B',
+        mode: 'self_paced',
+        status: 'active',
+        question_order: [q1, q2, q3, q4],
+        current_question_index: 0,
+        question_started_at: null,
+        question_ends_at: null,
+        reveal_ends_at: null,
+        paused_remaining_ms: null,
+        paused_from_status: null,
+        closes_at: null,
+        allow_student_start: false,
+        min_ready_to_start: 2,
+        started_at: now,
+        finished_at: null,
+        created_at: now,
+      },
+    ],
+    otps: [
+      {
+        id: 'otp-demo-sync',
+        group_id: groupId,
+        session_id: syncSessionId,
+        code: 'SYNC-2026',
+        otp_type: 'shared',
+        label: 'Live Synchronized Room',
+        assigned_student_name: null,
+        assigned_student_id: null,
+        max_uses: 50,
+        used_count: 1,
+        expires_at: null,
+        is_active: true,
+        created_at: now,
+      },
+      {
+        id: 'otp-demo-self',
+        group_id: groupId,
+        session_id: selfSessionId,
+        code: 'SELF-2026',
+        otp_type: 'shared',
+        label: 'Self-Paced Room',
+        assigned_student_name: null,
+        assigned_student_id: null,
+        max_uses: 100,
+        used_count: 2,
+        expires_at: null,
+        is_active: true,
+        created_at: now,
+      },
+    ],
+    participants: demoPeers,
+    answers: demoAnswers,
+  };
+}
+
+function loadStore(): DemoStore {
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (raw) return JSON.parse(raw) as DemoStore;
+  } catch {
+    // ignore corrupted local storage
+  }
+  const initial = seedDemoStore();
+  saveStore(initial);
+  return initial;
+}
+
+const pulseListeners = new Map<string, Set<() => void>>();
+
+function notifyPulse(sessionId: string): void {
+  const set = pulseListeners.get(sessionId);
+  if (set) {
+    set.forEach((fn) => fn());
+  }
+}
+
+function saveStore(store: DemoStore): void {
+  localStorage.setItem(STORE_KEY, JSON.stringify(store));
+}
+
+function advanceDemoSync(store: DemoStore, session: QuizSession): void {
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+
+  if (session.status !== 'finished' && session.closes_at && nowMs >= Date.parse(session.closes_at)) {
+    session.status = 'finished';
+    session.finished_at = nowIso;
+    session.question_ends_at = null;
+    session.reveal_ends_at = null;
+    return;
+  }
+
+  if (session.mode !== 'sync' || ['lobby', 'paused', 'finished'].includes(session.status)) return;
+  const quiz = store.quizzes.find((q) => q.id === session.quiz_id);
+  if (!quiz) return;
+
+  if (session.status === 'active' && session.question_ends_at && nowMs >= Date.parse(session.question_ends_at)) {
+    session.status = 'revealing';
+    session.reveal_ends_at = new Date(nowMs + quiz.reveal_delay_sec * 1000).toISOString();
+  }
+
+  if (session.status === 'revealing' && session.reveal_ends_at && nowMs >= Date.parse(session.reveal_ends_at)) {
+    const nextIdx = session.current_question_index + 1;
+    if (nextIdx >= session.question_order.length) {
+      session.status = 'finished';
+      session.finished_at = nowIso;
+      session.question_ends_at = null;
+      session.reveal_ends_at = null;
+    } else {
+      const nextQ = store.questions.find((q) => q.id === session.question_order[nextIdx]);
+      const limit = nextQ?.time_limit_sec ?? quiz.default_time_limit_sec;
+      session.status = 'active';
+      session.current_question_index = nextIdx;
+      session.question_started_at = nowIso;
+      session.question_ends_at = new Date(nowMs + limit * 1000).toISOString();
+      session.reveal_ends_at = null;
+    }
+  }
+}
+
+const authListeners = new Set<(user: AdminUser | null) => void>();
+
+export const demoService: QuizService = {
+  isDemo: true,
+
+  async getAdminUser(): Promise<AdminUser | null> {
+    const raw = localStorage.getItem(AUTH_KEY);
+    return raw ? (JSON.parse(raw) as AdminUser) : null;
+  },
+
+  async signInAdmin(email: string): Promise<AdminUser> {
+    const user: AdminUser = { id: 'demo-admin', email: email.trim() || 'admin@cspu.uz' };
+    localStorage.setItem(AUTH_KEY, JSON.stringify(user));
+    authListeners.forEach((cb) => cb(user));
+    return user;
+  },
+
+  async signOutAdmin(): Promise<void> {
+    localStorage.removeItem(AUTH_KEY);
+    authListeners.forEach((cb) => cb(null));
+  },
+
+  onAuthChange(cb): () => void {
+    authListeners.add(cb);
+    return () => authListeners.delete(cb);
+  },
+
+  async joinWithOtp(code, displayName, studentIdentifier): Promise<JoinSessionResult> {
+    const store = loadStore();
+    const norm = normalizeCode(code);
+    const otp = store.otps.find((o) => normalizeCode(o.code) === norm);
+    if (!otp) throw new Error('INVALID_OTP');
+    if (!otp.is_active) throw new Error('OTP_INACTIVE');
+    if (otp.expires_at && Date.now() >= Date.parse(otp.expires_at)) throw new Error('OTP_EXPIRED');
+    if (otp.max_uses !== null && otp.used_count >= otp.max_uses) throw new Error('OTP_EXHAUSTED');
+
+    const session = otp.session_id
+      ? store.sessions.find((s) => s.id === otp.session_id)
+      : store.sessions.find((s) => s.group_id === otp.group_id && s.status !== 'finished');
+
+    if (!session) throw new Error('NO_ACTIVE_SESSION');
+    if (session.status === 'finished') throw new Error('SESSION_CLOSED');
+
+    const finalName = (displayName.trim() || otp.assigned_student_name || '').trim();
+    if (finalName.length < 2) throw new Error('DISPLAY_NAME_REQUIRED');
+    const finalId = (studentIdentifier?.trim() || otp.assigned_student_id || '').trim() || null;
+
+    otp.used_count += 1;
+    if (otp.otp_type === 'single_use' || (otp.max_uses !== null && otp.used_count >= otp.max_uses)) {
+      otp.is_active = false;
+    }
+
+    const now = new Date().toISOString();
+    if (session.mode === 'self_paced' && session.status === 'lobby') {
+      session.status = 'active';
+      session.started_at = session.started_at ?? now;
+    }
+
+    const token = uid() + '-' + Math.random().toString(36).slice(2);
+    const participant: DemoParticipant = {
+      id: uid(),
+      session_id: session.id,
+      group_id: session.group_id,
+      otp_code_id: otp.id,
+      display_name: finalName,
+      student_identifier: finalId,
+      access_token: token,
+      is_ready: false,
+      self_paced_question_index: 0,
+      self_paced_question_started_at: session.mode === 'self_paced' ? now : null,
+      self_paced_revealed_at: null,
+      self_paced_finished_at: null,
+      joined_at: now,
+    };
+    store.participants.push(participant);
+    saveStore(store);
+    notifyPulse(session.id);
+
+    const group = store.groups.find((g) => g.id === session.group_id)!;
+    return {
+      participant_id: participant.id,
+      access_token: token,
+      session_id: session.id,
+      group_id: group.id,
+      group_name: group.name,
+      session_title: session.title,
+      mode: session.mode,
+      display_name: participant.display_name,
+      student_identifier: participant.student_identifier,
+    };
+  },
+
+  async getStudentSessionState(accessToken): Promise<StudentSessionState> {
+    const store = loadStore();
+    const p = store.participants.find((x) => x.access_token === accessToken);
+    if (!p) throw new Error('INVALID_TOKEN');
+
+    const session = store.sessions.find((s) => s.id === p.session_id)!;
+    advanceDemoSync(store, session);
+
+    const group = store.groups.find((g) => g.id === session.group_id)!;
+    const quiz = store.quizzes.find((q) => q.id === session.quiz_id)!;
+    const totalQ = session.question_order.length;
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+
+    const participants = store.participants.filter((x) => x.session_id === session.id);
+
+    let qIdx = 0;
+    let qId: string | null = null;
+    let qStartedAt: string | null = null;
+    let qEndsAt: string | null = null;
+    let selfPacedDone = false;
+
+    if (session.mode === 'sync') {
+      if (['active', 'revealing', 'paused'].includes(session.status) && totalQ > 0) {
+        qIdx = session.current_question_index;
+        qId = session.question_order[qIdx] ?? null;
+        qStartedAt = session.question_started_at;
+        qEndsAt = session.question_ends_at;
+      }
+    } else {
+      if (session.status === 'finished' || p.self_paced_finished_at || p.self_paced_question_index >= totalQ) {
+        selfPacedDone = true;
+      } else {
+        qIdx = p.self_paced_question_index;
+        qId = session.question_order[qIdx] ?? null;
+        if (!p.self_paced_question_started_at) p.self_paced_question_started_at = nowIso;
+        const qObj = store.questions.find((q) => q.id === qId);
+        const limit = qObj?.time_limit_sec ?? quiz.default_time_limit_sec;
+        qStartedAt = p.self_paced_question_started_at;
+        qEndsAt = new Date(Date.parse(qStartedAt) + limit * 1000).toISOString();
+        if (!p.self_paced_revealed_at && nowMs >= Date.parse(qEndsAt)) {
+          p.self_paced_revealed_at = nowIso;
+        }
+      }
+    }
+
+    saveStore(store);
+
+    let currentQuestion: StudentSessionState['current_question'] = null;
+    if (qId) {
+      const q = store.questions.find((x) => x.id === qId)!;
+      const qLimit = q.time_limit_sec ?? quiz.default_time_limit_sec;
+      const allowMulti = q.allow_multiple_override ?? quiz.allow_multiple_answers;
+      const qAnswers = store.answers.filter((a) => a.session_id === session.id && a.question_id === q.id);
+      const myAns = qAnswers.find((a) => a.participant_id === p.id) ?? null;
+
+      let isRevealed = false;
+      if (session.mode === 'sync') {
+        isRevealed = session.status === 'revealing' || (session.status === 'active' && Boolean(myAns) && !quiz.allow_revoting);
+      } else {
+        isRevealed = Boolean(p.self_paced_revealed_at) || (Boolean(myAns) && !quiz.allow_revoting);
+      }
+
+      let showExp = false;
+      if (isRevealed && (q.explanation || q.explanation_attachment_url)) {
+        if (quiz.show_explanation_mode === 'always') showExp = true;
+        else if (quiz.show_explanation_mode === 'on_wrong') showExp = !myAns || !myAns.is_correct;
+        else if (quiz.show_explanation_mode === 'after_close') {
+          showExp = (session.mode === 'sync' && session.status === 'revealing') || Boolean(p.self_paced_revealed_at);
+        }
+      }
+
+      const voteSummary: OptionVoteSummary[] | null = isRevealed
+        ? q.options.map((opt) => {
+            const matches = qAnswers.filter((a) => a.selected_option_ids.includes(opt.id));
+            return {
+              option_id: opt.id,
+              count: matches.length,
+              voters: quiz.show_who_voted
+                ? matches.map((a) => participants.find((sp) => sp.id === a.participant_id)?.display_name ?? 'Student')
+                : [],
+            };
+          })
+        : null;
+
+      currentQuestion = {
+        id: q.id,
+        index: qIdx,
+        total: totalQ,
+        prompt: q.prompt,
+        image_url: q.image_url,
+        options: q.options,
+        allow_multiple: allowMulti,
+        time_limit_sec: qLimit,
+        points: q.points,
+        started_at: qStartedAt,
+        ends_at: qEndsAt,
+        is_revealed: isRevealed,
+        answered_count: qAnswers.length,
+        my_answer: myAns
+          ? {
+              selected_option_ids: myAns.selected_option_ids,
+              is_correct: isRevealed ? myAns.is_correct : null,
+              points_earned: isRevealed ? myAns.points_earned : null,
+              response_time_ms: myAns.response_time_ms,
+              revision_count: myAns.revision_count,
+            }
+          : null,
+        correct_option_ids: isRevealed ? q.correct_option_ids : null,
+        explanation: showExp ? q.explanation : null,
+        explanation_attachment_url: showExp ? q.explanation_attachment_url : null,
+        explanation_attachment_name: showExp ? q.explanation_attachment_name : null,
+        vote_summary: voteSummary,
+      };
+    }
+
+    return {
+      server_now: nowIso,
+      session: {
+        id: session.id,
+        title: session.title,
+        group_id: group.id,
+        group_name: group.name,
+        group_code: group.code,
+        quiz_title: quiz.title,
+        quiz_subject: quiz.subject,
+        mode: session.mode,
+        status: session.status,
+        total_questions: totalQ,
+        current_question_index: session.current_question_index,
+        reveal_ends_at: session.reveal_ends_at,
+        paused_remaining_ms: session.paused_remaining_ms,
+        closes_at: session.closes_at,
+        allow_student_start: session.allow_student_start,
+        min_ready_to_start: session.min_ready_to_start,
+        settings: {
+          show_who_voted: quiz.show_who_voted,
+          allow_multiple_answers: quiz.allow_multiple_answers,
+          allow_revoting: quiz.allow_revoting,
+          shuffle_options: quiz.shuffle_options,
+          default_time_limit_sec: quiz.default_time_limit_sec,
+          reveal_delay_sec: quiz.reveal_delay_sec,
+          show_explanation_mode: quiz.show_explanation_mode,
+        },
+      },
+      participant: {
+        id: p.id,
+        display_name: p.display_name,
+        student_identifier: p.student_identifier,
+        is_ready: p.is_ready,
+        self_paced_done: selfPacedDone,
+        self_paced_revealed: Boolean(p.self_paced_revealed_at),
+      },
+      participants: participants.map((sp) => ({
+        id: sp.id,
+        display_name: sp.display_name,
+        student_identifier: sp.student_identifier,
+        is_ready: sp.is_ready,
+        is_me: sp.id === p.id,
+        finished: Boolean(sp.self_paced_finished_at),
+      })),
+      participant_count: participants.length,
+      current_question: currentQuestion,
+    };
+  },
+
+  async setParticipantReady(accessToken, ready): Promise<void> {
+    const store = loadStore();
+    const p = store.participants.find((x) => x.access_token === accessToken);
+    if (!p) throw new Error('INVALID_TOKEN');
+    p.is_ready = ready;
+
+    const session = store.sessions.find((s) => s.id === p.session_id)!;
+    if (session.mode === 'sync' && session.status === 'lobby' && session.allow_student_start) {
+      const readyCount = store.participants.filter((x) => x.session_id === session.id && x.is_ready).length;
+      if (readyCount >= session.min_ready_to_start && session.question_order.length > 0) {
+        const quiz = store.quizzes.find((q) => q.id === session.quiz_id)!;
+        const q = store.questions.find((x) => x.id === session.question_order[0])!;
+        const limit = q.time_limit_sec ?? quiz.default_time_limit_sec;
+        const now = new Date();
+        session.status = 'active';
+        session.current_question_index = 0;
+        session.started_at = now.toISOString();
+        session.question_started_at = now.toISOString();
+        session.question_ends_at = new Date(now.getTime() + limit * 1000).toISOString();
+      }
+    }
+    saveStore(store);
+    notifyPulse(session.id);
+  },
+
+  async submitAnswer(accessToken, questionId, selectedOptionIds): Promise<void> {
+    const store = loadStore();
+    const p = store.participants.find((x) => x.access_token === accessToken);
+    if (!p) throw new Error('INVALID_TOKEN');
+    const session = store.sessions.find((s) => s.id === p.session_id)!;
+    advanceDemoSync(store, session);
+    const quiz = store.quizzes.find((q) => q.id === session.quiz_id)!;
+    const q = store.questions.find((x) => x.id === questionId);
+    if (!q) throw new Error('QUESTION_NOT_FOUND');
+
+    const cleanSelected = Array.from(new Set(selectedOptionIds)).sort();
+    if (cleanSelected.length === 0) throw new Error('NO_OPTION_SELECTED');
+    const allowMulti = q.allow_multiple_override ?? quiz.allow_multiple_answers;
+    if (!allowMulti && cleanSelected.length > 1) throw new Error('MULTIPLE_NOT_ALLOWED');
+
+    const existing = store.answers.find(
+      (a) => a.session_id === session.id && a.question_id === q.id && a.participant_id === p.id
+    );
+    if (existing && !quiz.allow_revoting) throw new Error('REVOTING_NOT_ALLOWED');
+
+    const cleanCorrect = Array.from(new Set(q.correct_option_ids)).sort();
+    const isCorrect =
+      cleanSelected.length === cleanCorrect.length &&
+      cleanSelected.every((v, i) => v === cleanCorrect[i]);
+
+    const limit = q.time_limit_sec ?? quiz.default_time_limit_sec;
+    const startedMs =
+      session.mode === 'sync'
+        ? Date.parse(session.question_started_at ?? new Date().toISOString())
+        : Date.parse(p.self_paced_question_started_at ?? new Date().toISOString());
+    const elapsedMs = Math.max(0, Math.min(limit * 1000, Date.now() - startedMs));
+    const nowIso = new Date().toISOString();
+
+    if (existing) {
+      existing.selected_option_ids = cleanSelected;
+      existing.is_correct = isCorrect;
+      existing.points_earned = isCorrect ? q.points : 0;
+      existing.response_time_ms = elapsedMs;
+      existing.revision_count += 1;
+      existing.answered_at = nowIso;
+    } else {
+      store.answers.push({
+        id: uid(),
+        session_id: session.id,
+        question_id: q.id,
+        participant_id: p.id,
+        selected_option_ids: cleanSelected,
+        is_correct: isCorrect,
+        points_earned: isCorrect ? q.points : 0,
+        response_time_ms: elapsedMs,
+        revision_count: 1,
+        answered_at: nowIso,
+      });
+    }
+
+    if (session.mode === 'self_paced' && !quiz.allow_revoting) {
+      p.self_paced_revealed_at = nowIso;
+    }
+
+    if (session.mode === 'sync' && quiz.auto_advance_when_all_voted && !quiz.allow_revoting) {
+      const totalP = store.participants.filter((x) => x.session_id === session.id).length;
+      const ansCnt = store.answers.filter((a) => a.session_id === session.id && a.question_id === q.id).length;
+      if (totalP > 0 && ansCnt >= totalP) {
+        session.status = 'revealing';
+        session.reveal_ends_at = new Date(Date.now() + quiz.reveal_delay_sec * 1000).toISOString();
+      }
+    }
+
+    saveStore(store);
+    notifyPulse(session.id);
+  },
+
+  async advanceSelfPaced(accessToken, action): Promise<{ finished?: boolean }> {
+    const store = loadStore();
+    const p = store.participants.find((x) => x.access_token === accessToken);
+    if (!p) throw new Error('INVALID_TOKEN');
+    const session = store.sessions.find((s) => s.id === p.session_id)!;
+    const nowIso = new Date().toISOString();
+
+    if (action === 'reveal') {
+      p.self_paced_revealed_at = p.self_paced_revealed_at ?? nowIso;
+      saveStore(store);
+      return { finished: false };
+    }
+
+    const nextIdx = p.self_paced_question_index + 1;
+    if (nextIdx >= session.question_order.length) {
+      p.self_paced_question_index = session.question_order.length;
+      p.self_paced_revealed_at = null;
+      p.self_paced_finished_at = nowIso;
+      saveStore(store);
+      notifyPulse(session.id);
+      return { finished: true };
+    }
+
+    p.self_paced_question_index = nextIdx;
+    p.self_paced_question_started_at = nowIso;
+    p.self_paced_revealed_at = null;
+    saveStore(store);
+    return { finished: false };
+  },
+
+  async getSessionStatistics(sessionId, accessToken): Promise<SessionStatistics> {
+    const store = loadStore();
+    const session = store.sessions.find((s) => s.id === sessionId);
+    if (!session) throw new Error('SESSION_NOT_FOUND');
+    const group = store.groups.find((g) => g.id === session.group_id)!;
+    const quiz = store.quizzes.find((q) => q.id === session.quiz_id)!;
+    const isAdmin = Boolean(localStorage.getItem(AUTH_KEY)) && !accessToken;
+    const me = accessToken ? store.participants.find((p) => p.access_token === accessToken) : null;
+    const showVoters = isAdmin || quiz.show_who_voted;
+
+    const participants = store.participants.filter((p) => p.session_id === sessionId);
+    const totalQ = session.question_order.length;
+
+    const rawBoard = participants.map((sp) => {
+      const pAns = store.answers.filter((a) => a.session_id === sessionId && a.participant_id === sp.id);
+      const correctCount = pAns.filter((a) => a.is_correct).length;
+      const totalPoints = pAns.reduce((sum, a) => sum + a.points_earned, 0);
+      const totalTimeMs = pAns.reduce((sum, a) => sum + a.response_time_ms, 0);
+      const avgTimeMs = pAns.length > 0 ? Math.round(totalTimeMs / pAns.length) : 0;
+      return {
+        participant_id: sp.id,
+        display_name: sp.display_name,
+        student_identifier: sp.student_identifier,
+        answered_count: pAns.length,
+        correct_count: correctCount,
+        incorrect_count: Math.max(0, pAns.length - correctCount),
+        unanswered_count: Math.max(0, totalQ - pAns.length),
+        total_questions: totalQ,
+        accuracy_pct: totalQ > 0 ? Math.round((correctCount / totalQ) * 1000) / 10 : 0,
+        total_points: totalPoints,
+        total_time_ms: totalTimeMs,
+        avg_time_ms: avgTimeMs,
+        is_me: Boolean(me && me.id === sp.id),
+        joined_at: sp.joined_at,
+      };
+    });
+
+    rawBoard.sort(
+      (a, b) =>
+        b.correct_count - a.correct_count ||
+        b.total_points - a.total_points ||
+        a.total_time_ms - b.total_time_ms ||
+        a.joined_at.localeCompare(b.joined_at)
+    );
+
+    const leaderboard = rawBoard.map((row, idx) => ({ ...row, rank: idx + 1 }));
+
+    const questions = session.question_order
+      .map((qId, idx) => {
+        const q = store.questions.find((x) => x.id === qId);
+        if (!q) return null;
+        const qAns = store.answers.filter((a) => a.session_id === sessionId && a.question_id === q.id);
+        const correctCnt = qAns.filter((a) => a.is_correct).length;
+        const avgTime = qAns.length > 0 ? Math.round(qAns.reduce((s, a) => s + a.response_time_ms, 0) / qAns.length) : 0;
+        return {
+          question_id: q.id,
+          index: idx,
+          prompt: q.prompt,
+          correct_option_ids: q.correct_option_ids,
+          explanation: q.explanation,
+          answered_count: qAns.length,
+          correct_count: correctCnt,
+          unanswered_count: Math.max(0, participants.length - qAns.length),
+          accuracy_pct: participants.length > 0 ? Math.round((correctCnt / participants.length) * 1000) / 10 : 0,
+          avg_time_ms: avgTime,
+          options: q.options.map((opt) => {
+            const matches = qAns.filter((a) => a.selected_option_ids.includes(opt.id));
+            return {
+              id: opt.id,
+              text: opt.text,
+              is_correct: q.correct_option_ids.includes(opt.id),
+              vote_count: matches.length,
+              voters: showVoters
+                ? matches.map((a) => participants.find((sp) => sp.id === a.participant_id)?.display_name ?? 'Student')
+                : [],
+            };
+          }),
+        };
+      })
+      .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+    const allSessionAnswers = store.answers.filter((a) => a.session_id === sessionId);
+    const avgCorrect =
+      leaderboard.length > 0
+        ? Math.round((leaderboard.reduce((s, r) => s + r.correct_count, 0) / leaderboard.length) * 100) / 100
+        : 0;
+
+    return {
+      session_id: session.id,
+      session_title: session.title,
+      group_name: group.name,
+      group_code: group.code,
+      quiz_title: quiz.title,
+      mode: session.mode,
+      status: session.status,
+      started_at: session.started_at,
+      finished_at: session.finished_at,
+      show_who_voted: showVoters,
+      summary: {
+        participant_count: participants.length,
+        completed_count:
+          session.mode === 'self_paced'
+            ? participants.filter((p) => Boolean(p.self_paced_finished_at)).length
+            : participants.length,
+        total_questions: totalQ,
+        avg_correct: avgCorrect,
+        avg_accuracy_pct: totalQ > 0 ? Math.round((avgCorrect / totalQ) * 1000) / 10 : 0,
+        avg_response_time_ms:
+          allSessionAnswers.length > 0
+            ? Math.round(allSessionAnswers.reduce((s, a) => s + a.response_time_ms, 0) / allSessionAnswers.length)
+            : 0,
+        highest_correct: leaderboard.length > 0 ? Math.max(...leaderboard.map((r) => r.correct_count)) : 0,
+      },
+      leaderboard,
+      questions,
+    };
+  },
+
+  subscribeSessionPulse(sessionId, onPulse): () => void {
+    let set = pulseListeners.get(sessionId);
+    if (!set) {
+      set = new Set();
+      pulseListeners.set(sessionId, set);
+    }
+    set.add(onPulse);
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === STORE_KEY) onPulse();
+    };
+    window.addEventListener('storage', onStorage);
+    return () => {
+      set?.delete(onPulse);
+      window.removeEventListener('storage', onStorage);
+    };
+  },
+
+  async listGroups(): Promise<Group[]> {
+    return [...loadStore().groups].sort((a, b) => b.created_at.localeCompare(a.created_at));
+  },
+
+  async createGroup(input): Promise<Group> {
+    const store = loadStore();
+    const now = new Date().toISOString();
+    const grp: Group = {
+      id: uid(),
+      name: input.name.trim(),
+      code: input.code.trim().toUpperCase(),
+      subject: input.subject.trim(),
+      description: input.description.trim(),
+      is_archived: false,
+      created_at: now,
+      updated_at: now,
+    };
+    store.groups.unshift(grp);
+    saveStore(store);
+    return grp;
+  },
+
+  async updateGroup(id, input): Promise<Group> {
+    const store = loadStore();
+    const grp = store.groups.find((g) => g.id === id);
+    if (!grp) throw new Error('GROUP_NOT_FOUND');
+    Object.assign(grp, input, { updated_at: new Date().toISOString() });
+    saveStore(store);
+    return grp;
+  },
+
+  async deleteGroup(id): Promise<void> {
+    const store = loadStore();
+    store.groups = store.groups.filter((g) => g.id !== id);
+    const removedSessions = new Set(store.sessions.filter((s) => s.group_id === id).map((s) => s.id));
+    store.sessions = store.sessions.filter((s) => s.group_id !== id);
+    store.otps = store.otps.filter((o) => o.group_id !== id);
+    store.participants = store.participants.filter((p) => !removedSessions.has(p.session_id));
+    store.answers = store.answers.filter((a) => !removedSessions.has(a.session_id));
+    saveStore(store);
+  },
+
+  async listQuizzes(): Promise<Quiz[]> {
+    const store = loadStore();
+    return store.quizzes.map((q) => ({
+      ...q,
+      question_count: store.questions.filter((item) => item.quiz_id === q.id).length,
+    }));
+  },
+
+  async getQuizWithQuestions(quizId): Promise<{ quiz: Quiz; questions: Question[] }> {
+    const store = loadStore();
+    const quiz = store.quizzes.find((q) => q.id === quizId);
+    if (!quiz) throw new Error('QUIZ_NOT_FOUND');
+    const questions = store.questions
+      .filter((x) => x.quiz_id === quizId)
+      .sort((a, b) => a.position - b.position);
+    return { quiz, questions };
+  },
+
+  async createQuiz(input): Promise<Quiz> {
+    const store = loadStore();
+    const now = new Date().toISOString();
+    const quiz: Quiz = {
+      id: uid(),
+      title: input.title.trim(),
+      description: (input.description ?? '').trim(),
+      subject: (input.subject ?? '').trim(),
+      show_who_voted: input.show_who_voted ?? true,
+      allow_multiple_answers: input.allow_multiple_answers ?? false,
+      allow_revoting: input.allow_revoting ?? false,
+      shuffle_options: input.shuffle_options ?? true,
+      shuffle_questions: input.shuffle_questions ?? false,
+      default_time_limit_sec: input.default_time_limit_sec ?? 30,
+      reveal_delay_sec: input.reveal_delay_sec ?? 6,
+      show_explanation_mode: input.show_explanation_mode ?? 'always',
+      auto_advance_when_all_voted: input.auto_advance_when_all_voted ?? true,
+      created_at: now,
+      updated_at: now,
+    };
+    store.quizzes.unshift(quiz);
+    saveStore(store);
+    return quiz;
+  },
+
+  async updateQuiz(quizId, input): Promise<Quiz> {
+    const store = loadStore();
+    const quiz = store.quizzes.find((q) => q.id === quizId);
+    if (!quiz) throw new Error('QUIZ_NOT_FOUND');
+    const { question_count: _ignored, ...clean } = input;
+    Object.assign(quiz, clean, { updated_at: new Date().toISOString() });
+    saveStore(store);
+    return quiz;
+  },
+
+  async deleteQuiz(quizId): Promise<void> {
+    const store = loadStore();
+    store.quizzes = store.quizzes.filter((q) => q.id !== quizId);
+    store.questions = store.questions.filter((x) => x.quiz_id !== quizId);
+    saveStore(store);
+  },
+
+  async saveQuizQuestions(quizId, drafts: QuestionDraft[]): Promise<Question[]> {
+    const store = loadStore();
+    const remaining = store.questions.filter((q) => q.quiz_id !== quizId);
+    const saved: Question[] = drafts.map((d, idx) => ({
+      id: d.id ?? uid(),
+      quiz_id: quizId,
+      position: idx,
+      prompt: d.prompt.trim(),
+      image_url: d.image_url,
+      options: d.options,
+      correct_option_ids: d.correct_option_ids,
+      allow_multiple_override: d.allow_multiple_override,
+      time_limit_sec: d.time_limit_sec,
+      explanation: d.explanation,
+      explanation_attachment_url: d.explanation_attachment_url,
+      explanation_attachment_name: d.explanation_attachment_name,
+      points: d.points || 1,
+    }));
+    store.questions = [...remaining, ...saved];
+    saveStore(store);
+    return saved;
+  },
+
+  async uploadQuizAsset(file: File): Promise<{ url: string; name: string }> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve({ url: String(reader.result), name: file.name });
+      reader.onerror = () => reject(new Error('Failed to read file'));
+      reader.readAsDataURL(file);
+    });
+  },
+
+  async listSessions(groupId?: string): Promise<QuizSession[]> {
+    const store = loadStore();
+    return store.sessions
+      .filter((s) => (!groupId ? true : s.group_id === groupId))
+      .map((s) => ({
+        ...s,
+        group_name: store.groups.find((g) => g.id === s.group_id)?.name,
+        quiz_title: store.quizzes.find((q) => q.id === s.quiz_id)?.title,
+        participant_count: store.participants.filter((p) => p.session_id === s.id).length,
+      }))
+      .sort((a, b) => b.created_at.localeCompare(a.created_at));
+  },
+
+  async createSession(input: {
+    group_id: string;
+    quiz_id: string;
+    title: string;
+    mode: SessionMode;
+    closes_at: string | null;
+    allow_student_start: boolean;
+    min_ready_to_start: number;
+  }): Promise<QuizSession> {
+    const store = loadStore();
+    const quiz = store.quizzes.find((q) => q.id === input.quiz_id);
+    if (!quiz) throw new Error('QUIZ_NOT_FOUND');
+    let qs = store.questions
+      .filter((q) => q.quiz_id === quiz.id)
+      .sort((a, b) => a.position - b.position)
+      .map((q) => q.id);
+    if (qs.length === 0) throw new Error('QUIZ_HAS_NO_QUESTIONS');
+    if (quiz.shuffle_questions) {
+      qs = [...qs].sort(() => Math.random() - 0.5);
+    }
+    const now = new Date().toISOString();
+    const session: QuizSession = {
+      id: uid(),
+      group_id: input.group_id,
+      quiz_id: input.quiz_id,
+      title: input.title.trim(),
+      mode: input.mode,
+      status: input.mode === 'self_paced' ? 'active' : 'lobby',
+      question_order: qs,
+      current_question_index: 0,
+      question_started_at: null,
+      question_ends_at: null,
+      reveal_ends_at: null,
+      paused_remaining_ms: null,
+      paused_from_status: null,
+      closes_at: input.closes_at,
+      allow_student_start: input.allow_student_start,
+      min_ready_to_start: input.min_ready_to_start,
+      started_at: input.mode === 'self_paced' ? now : null,
+      finished_at: null,
+      created_at: now,
+    };
+    store.sessions.unshift(session);
+    saveStore(store);
+    return session;
+  },
+
+  async deleteSession(sessionId): Promise<void> {
+    const store = loadStore();
+    store.sessions = store.sessions.filter((s) => s.id !== sessionId);
+    store.participants = store.participants.filter((p) => p.session_id !== sessionId);
+    store.answers = store.answers.filter((a) => a.session_id !== sessionId);
+    saveStore(store);
+  },
+
+  async controlSession(sessionId, action): Promise<QuizSession> {
+    const store = loadStore();
+    const session = store.sessions.find((s) => s.id === sessionId);
+    if (!session) throw new Error('SESSION_NOT_FOUND');
+
+    if (action === 'tick') {
+      advanceDemoSync(store, session);
+      saveStore(store);
+      return session;
+    }
+
+    const quiz = store.quizzes.find((q) => q.id === session.quiz_id)!;
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+
+    if (action === 'start') {
+      const q = store.questions.find((x) => x.id === session.question_order[0]);
+      const limit = q?.time_limit_sec ?? quiz.default_time_limit_sec;
+      session.status = 'active';
+      session.current_question_index = 0;
+      session.started_at = session.started_at ?? nowIso;
+      session.finished_at = null;
+      session.question_started_at = session.mode === 'sync' ? nowIso : null;
+      session.question_ends_at = session.mode === 'sync' ? new Date(nowMs + limit * 1000).toISOString() : null;
+      session.reveal_ends_at = null;
+    } else if (action === 'reveal') {
+      session.status = 'revealing';
+      session.reveal_ends_at = new Date(nowMs + quiz.reveal_delay_sec * 1000).toISOString();
+    } else if (action === 'next') {
+      const nextIdx = session.current_question_index + 1;
+      if (nextIdx >= session.question_order.length) {
+        session.status = 'finished';
+        session.finished_at = nowIso;
+        session.question_ends_at = null;
+        session.reveal_ends_at = null;
+      } else {
+        const q = store.questions.find((x) => x.id === session.question_order[nextIdx]);
+        const limit = q?.time_limit_sec ?? quiz.default_time_limit_sec;
+        session.status = 'active';
+        session.current_question_index = nextIdx;
+        session.question_started_at = nowIso;
+        session.question_ends_at = new Date(nowMs + limit * 1000).toISOString();
+        session.reveal_ends_at = null;
+      }
+    } else if (action === 'pause') {
+      if (session.status === 'active' && session.question_ends_at) {
+        session.paused_remaining_ms = Math.max(1000, Date.parse(session.question_ends_at) - nowMs);
+        session.paused_from_status = 'active';
+        session.status = 'paused';
+        session.question_ends_at = null;
+      } else if (session.status === 'revealing' && session.reveal_ends_at) {
+        session.paused_remaining_ms = Math.max(1000, Date.parse(session.reveal_ends_at) - nowMs);
+        session.paused_from_status = 'revealing';
+        session.status = 'paused';
+        session.reveal_ends_at = null;
+      }
+    } else if (action === 'resume' && session.status === 'paused') {
+      const rem = session.paused_remaining_ms ?? 10000;
+      if (session.paused_from_status === 'revealing') {
+        session.status = 'revealing';
+        session.reveal_ends_at = new Date(nowMs + rem).toISOString();
+      } else {
+        session.status = 'active';
+        session.question_ends_at = new Date(nowMs + rem).toISOString();
+      }
+      session.paused_remaining_ms = null;
+      session.paused_from_status = null;
+    } else if (action === 'finish') {
+      session.status = 'finished';
+      session.finished_at = nowIso;
+      session.question_ends_at = null;
+      session.reveal_ends_at = null;
+    } else if (action === 'restart') {
+      store.answers = store.answers.filter((a) => a.session_id !== sessionId);
+      store.participants
+        .filter((p) => p.session_id === sessionId)
+        .forEach((p) => {
+          p.is_ready = false;
+          p.self_paced_question_index = 0;
+          p.self_paced_question_started_at = session.mode === 'self_paced' ? nowIso : null;
+          p.self_paced_revealed_at = null;
+          p.self_paced_finished_at = null;
+        });
+      session.status = session.mode === 'self_paced' ? 'active' : 'lobby';
+      session.current_question_index = 0;
+      session.started_at = session.mode === 'self_paced' ? nowIso : null;
+      session.finished_at = null;
+      session.question_started_at = null;
+      session.question_ends_at = null;
+      session.reveal_ends_at = null;
+    }
+
+    saveStore(store);
+    notifyPulse(sessionId);
+    return session;
+  },
+
+  async getAdminSessionMonitor(sessionId): Promise<AdminSessionMonitorData> {
+    const store = loadStore();
+    const session = store.sessions.find((s) => s.id === sessionId);
+    if (!session) throw new Error('SESSION_NOT_FOUND');
+    advanceDemoSync(store, session);
+    saveStore(store);
+
+    const group = store.groups.find((g) => g.id === session.group_id)!;
+    const quiz = store.quizzes.find((q) => q.id === session.quiz_id)!;
+    const questions = session.question_order
+      .map((id) => store.questions.find((q) => q.id === id))
+      .filter((q): q is Question => Boolean(q));
+    const participants = store.participants.filter((p) => p.session_id === sessionId);
+    const currentQ = questions[session.current_question_index];
+    const currentAnswers = currentQ
+      ? store.answers.filter((a) => a.session_id === sessionId && a.question_id === currentQ.id)
+      : [];
+    const answeredIds = new Set(currentAnswers.map((a) => a.participant_id));
+
+    const currentVotes: OptionVoteSummary[] = currentQ
+      ? currentQ.options.map((opt) => {
+          const matches = currentAnswers.filter((a) => a.selected_option_ids.includes(opt.id));
+          return {
+            option_id: opt.id,
+            count: matches.length,
+            voters: matches.map((a) => participants.find((p) => p.id === a.participant_id)?.display_name ?? 'Student'),
+          };
+        })
+      : [];
+
+    return {
+      server_now: new Date().toISOString(),
+      session,
+      group,
+      quiz,
+      questions,
+      participants: participants.map((p) => ({
+        id: p.id,
+        display_name: p.display_name,
+        student_identifier: p.student_identifier,
+        is_ready: p.is_ready,
+        self_paced_question_index: p.self_paced_question_index,
+        self_paced_finished_at: p.self_paced_finished_at,
+        joined_at: p.joined_at,
+        answered_current: answeredIds.has(p.id),
+      })),
+      otps: store.otps.filter(
+        (o) => o.group_id === session.group_id && o.is_active && (!o.session_id || o.session_id === sessionId)
+      ),
+      current_question_votes: currentVotes,
+      current_answered_count: answeredIds.size,
+    };
+  },
+
+  async listOtps(groupId, sessionId): Promise<OtpCode[]> {
+    const store = loadStore();
+    return store.otps
+      .filter((o) => o.group_id === groupId && (!sessionId || !o.session_id || o.session_id === sessionId))
+      .sort((a, b) => b.created_at.localeCompare(a.created_at));
+  },
+
+  async generateOtps(input: GenerateOtpInput): Promise<OtpCode[]> {
+    const store = loadStore();
+    const now = new Date().toISOString();
+    const created: OtpCode[] = [];
+    const count =
+      input.otp_type === 'single_use' && input.entries && input.entries.length > 0
+        ? input.entries.length
+        : Math.max(1, Math.min(200, input.count));
+
+    for (let i = 0; i < count; i++) {
+      const entry = input.otp_type === 'single_use' && input.entries ? input.entries[i] : undefined;
+      let code = randomOtp();
+      while (store.otps.some((o) => o.code === code)) {
+        code = randomOtp();
+      }
+      const otp: OtpCode = {
+        id: uid(),
+        group_id: input.group_id,
+        session_id: input.session_id,
+        code,
+        otp_type: input.otp_type,
+        label: input.label || null,
+        assigned_student_name: entry?.name?.trim() || null,
+        assigned_student_id: entry?.student_id?.trim() || null,
+        max_uses: input.otp_type === 'single_use' ? 1 : input.max_uses,
+        used_count: 0,
+        expires_at: input.expires_at,
+        is_active: true,
+        created_at: now,
+      };
+      store.otps.unshift(otp);
+      created.push(otp);
+    }
+    saveStore(store);
+    return created;
+  },
+
+  async toggleOtpActive(otpId, isActive): Promise<void> {
+    const store = loadStore();
+    const otp = store.otps.find((o) => o.id === otpId);
+    if (otp) {
+      otp.is_active = isActive;
+      saveStore(store);
+    }
+  },
+
+  async deleteOtp(otpId): Promise<void> {
+    const store = loadStore();
+    store.otps = store.otps.filter((o) => o.id !== otpId);
+    saveStore(store);
+  },
+};

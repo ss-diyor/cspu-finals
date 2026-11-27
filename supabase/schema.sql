@@ -1,0 +1,1668 @@
+-- ============================================================================
+-- CSPU Finals — Academic Group Examination Platform
+-- Complete Supabase Postgres Schema, RLS Policies, Realtime, Storage & RPCs
+-- Run this entire script once in Supabase Dashboard -> SQL Editor.
+-- ============================================================================
+
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
+-- ----------------------------------------------------------------------------
+-- 1. TABLES
+-- ----------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS public.admin_profiles (
+  user_id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  full_name text NOT NULL DEFAULT 'Administrator',
+  role text NOT NULL DEFAULT 'admin' CHECK (role IN ('super_admin', 'admin')),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.groups (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name text NOT NULL,
+  code text NOT NULL UNIQUE,
+  subject text NOT NULL DEFAULT '',
+  description text NOT NULL DEFAULT '',
+  is_archived boolean NOT NULL DEFAULT false,
+  created_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.quizzes (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  title text NOT NULL,
+  description text NOT NULL DEFAULT '',
+  subject text NOT NULL DEFAULT '',
+  show_who_voted boolean NOT NULL DEFAULT true,
+  allow_multiple_answers boolean NOT NULL DEFAULT false,
+  allow_revoting boolean NOT NULL DEFAULT false,
+  shuffle_options boolean NOT NULL DEFAULT true,
+  shuffle_questions boolean NOT NULL DEFAULT false,
+  default_time_limit_sec integer NOT NULL DEFAULT 30 CHECK (default_time_limit_sec BETWEEN 5 AND 600),
+  reveal_delay_sec integer NOT NULL DEFAULT 6 CHECK (reveal_delay_sec BETWEEN 2 AND 120),
+  show_explanation_mode text NOT NULL DEFAULT 'always' CHECK (show_explanation_mode IN ('always', 'on_wrong', 'after_close')),
+  auto_advance_when_all_voted boolean NOT NULL DEFAULT true,
+  created_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.questions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  quiz_id uuid NOT NULL REFERENCES public.quizzes(id) ON DELETE CASCADE,
+  position integer NOT NULL DEFAULT 0,
+  prompt text NOT NULL,
+  image_url text,
+  options jsonb NOT NULL,
+  correct_option_ids text[] NOT NULL,
+  allow_multiple_override boolean,
+  time_limit_sec integer CHECK (time_limit_sec IS NULL OR time_limit_sec BETWEEN 5 AND 600),
+  explanation text,
+  explanation_attachment_url text,
+  explanation_attachment_name text,
+  points integer NOT NULL DEFAULT 1 CHECK (points >= 1),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_questions_quiz_pos ON public.questions (quiz_id, position);
+
+CREATE TABLE IF NOT EXISTS public.quiz_sessions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  group_id uuid NOT NULL REFERENCES public.groups(id) ON DELETE CASCADE,
+  quiz_id uuid NOT NULL REFERENCES public.quizzes(id) ON DELETE CASCADE,
+  title text NOT NULL,
+  mode text NOT NULL CHECK (mode IN ('sync', 'self_paced')),
+  status text NOT NULL DEFAULT 'lobby' CHECK (status IN ('lobby', 'active', 'revealing', 'paused', 'finished')),
+  question_order uuid[] NOT NULL DEFAULT '{}',
+  current_question_index integer NOT NULL DEFAULT 0,
+  question_started_at timestamptz,
+  question_ends_at timestamptz,
+  reveal_ends_at timestamptz,
+  paused_remaining_ms integer,
+  paused_from_status text CHECK (paused_from_status IS NULL OR paused_from_status IN ('active', 'revealing')),
+  closes_at timestamptz,
+  allow_student_start boolean NOT NULL DEFAULT false,
+  min_ready_to_start integer NOT NULL DEFAULT 2 CHECK (min_ready_to_start >= 1),
+  started_at timestamptz,
+  finished_at timestamptz,
+  created_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_sessions_group ON public.quiz_sessions (group_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_sessions_quiz ON public.quiz_sessions (quiz_id);
+
+-- Public pulse table containing ZERO private data; powers instant Supabase Realtime sync.
+CREATE TABLE IF NOT EXISTS public.session_pulse (
+  session_id uuid PRIMARY KEY REFERENCES public.quiz_sessions(id) ON DELETE CASCADE,
+  version bigint NOT NULL DEFAULT 1,
+  last_event text NOT NULL DEFAULT 'created',
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.otp_codes (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  group_id uuid NOT NULL REFERENCES public.groups(id) ON DELETE CASCADE,
+  session_id uuid REFERENCES public.quiz_sessions(id) ON DELETE CASCADE,
+  code text NOT NULL UNIQUE,
+  otp_type text NOT NULL CHECK (otp_type IN ('shared', 'single_use')),
+  label text,
+  assigned_student_name text,
+  assigned_student_id text,
+  max_uses integer CHECK (max_uses IS NULL OR max_uses >= 1),
+  used_count integer NOT NULL DEFAULT 0 CHECK (used_count >= 0),
+  expires_at timestamptz,
+  is_active boolean NOT NULL DEFAULT true,
+  created_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_otp_group ON public.otp_codes (group_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_otp_session ON public.otp_codes (session_id);
+
+CREATE TABLE IF NOT EXISTS public.session_participants (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  session_id uuid NOT NULL REFERENCES public.quiz_sessions(id) ON DELETE CASCADE,
+  group_id uuid NOT NULL REFERENCES public.groups(id) ON DELETE CASCADE,
+  otp_code_id uuid REFERENCES public.otp_codes(id) ON DELETE SET NULL,
+  display_name text NOT NULL,
+  student_identifier text,
+  access_token text NOT NULL UNIQUE,
+  is_ready boolean NOT NULL DEFAULT false,
+  self_paced_question_index integer NOT NULL DEFAULT 0,
+  self_paced_question_started_at timestamptz,
+  self_paced_revealed_at timestamptz,
+  self_paced_finished_at timestamptz,
+  joined_at timestamptz NOT NULL DEFAULT now(),
+  last_seen_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_participants_session ON public.session_participants (session_id, joined_at);
+
+CREATE TABLE IF NOT EXISTS public.answers (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  session_id uuid NOT NULL REFERENCES public.quiz_sessions(id) ON DELETE CASCADE,
+  question_id uuid NOT NULL REFERENCES public.questions(id) ON DELETE CASCADE,
+  participant_id uuid NOT NULL REFERENCES public.session_participants(id) ON DELETE CASCADE,
+  selected_option_ids text[] NOT NULL,
+  is_correct boolean NOT NULL,
+  points_earned integer NOT NULL DEFAULT 0,
+  response_time_ms integer NOT NULL DEFAULT 0,
+  revision_count integer NOT NULL DEFAULT 1,
+  answered_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (session_id, question_id, participant_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_answers_session_q ON public.answers (session_id, question_id);
+CREATE INDEX IF NOT EXISTS idx_answers_participant ON public.answers (participant_id);
+
+-- ----------------------------------------------------------------------------
+-- 2. HELPER FUNCTIONS & TRIGGERS
+-- ----------------------------------------------------------------------------
+
+CREATE OR REPLACE FUNCTION public.is_admin()
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT auth.role() = 'authenticated'
+    AND (
+      NOT EXISTS (SELECT 1 FROM public.admin_profiles)
+      OR EXISTS (SELECT 1 FROM public.admin_profiles WHERE user_id = auth.uid())
+    );
+$$;
+
+CREATE OR REPLACE FUNCTION public.touch_updated_at()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  NEW.updated_at := now();
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_groups_updated ON public.groups;
+CREATE TRIGGER trg_groups_updated BEFORE UPDATE ON public.groups
+FOR EACH ROW EXECUTE FUNCTION public.touch_updated_at();
+
+DROP TRIGGER IF EXISTS trg_quizzes_updated ON public.quizzes;
+CREATE TRIGGER trg_quizzes_updated BEFORE UPDATE ON public.quizzes
+FOR EACH ROW EXECUTE FUNCTION public.touch_updated_at();
+
+DROP TRIGGER IF EXISTS trg_questions_updated ON public.questions;
+CREATE TRIGGER trg_questions_updated BEFORE UPDATE ON public.questions
+FOR EACH ROW EXECUTE FUNCTION public.touch_updated_at();
+
+CREATE OR REPLACE FUNCTION public.bump_session_pulse(p_session_id uuid, p_event text)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  INSERT INTO public.session_pulse (session_id, version, last_event, updated_at)
+  VALUES (p_session_id, 1, p_event, now())
+  ON CONFLICT (session_id) DO UPDATE
+    SET version = public.session_pulse.version + 1,
+        last_event = EXCLUDED.last_event,
+        updated_at = now();
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.init_session_pulse()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  INSERT INTO public.session_pulse (session_id, version, last_event, updated_at)
+  VALUES (NEW.id, 1, 'created', now())
+  ON CONFLICT (session_id) DO NOTHING;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_init_session_pulse ON public.quiz_sessions;
+CREATE TRIGGER trg_init_session_pulse AFTER INSERT ON public.quiz_sessions
+FOR EACH ROW EXECUTE FUNCTION public.init_session_pulse();
+
+CREATE OR REPLACE FUNCTION public.normalize_otp_code(p_raw text)
+RETURNS text
+LANGUAGE sql
+IMMUTABLE
+AS $$
+  SELECT upper(regexp_replace(coalesce(p_raw, ''), '[^A-Za-z0-9]', '', 'g'));
+$$;
+
+CREATE OR REPLACE FUNCTION public.generate_random_otp_code(p_len integer DEFAULT 8)
+RETURNS text
+LANGUAGE plpgsql
+SET search_path = public, extensions
+AS $$
+DECLARE
+  alphabet constant text := '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+  bytes bytea := gen_random_bytes(p_len);
+  result text := '';
+  i integer;
+BEGIN
+  FOR i IN 0..(p_len - 1) LOOP
+    result := result || substr(alphabet, (get_byte(bytes, i) % length(alphabet)) + 1, 1);
+  END LOOP;
+  IF p_len = 8 THEN
+    RETURN substr(result, 1, 4) || '-' || substr(result, 5, 4);
+  END IF;
+  RETURN result;
+END;
+$$;
+
+-- ----------------------------------------------------------------------------
+-- 3. INTERNAL SESSION STATE MACHINE (SYNC TIMER & AUTO-ADVANCE)
+-- ----------------------------------------------------------------------------
+
+CREATE OR REPLACE FUNCTION public.advance_sync_state_locked(p_session_id uuid)
+RETURNS public.quiz_sessions
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_session public.quiz_sessions;
+  v_quiz public.quizzes;
+  v_q public.questions;
+  v_next_idx integer;
+  v_total integer;
+  v_time_limit integer;
+  v_now timestamptz := now();
+  v_changed boolean := false;
+BEGIN
+  SELECT * INTO v_session FROM public.quiz_sessions WHERE id = p_session_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'SESSION_NOT_FOUND';
+  END IF;
+
+  -- Check global session deadline ("Limit Duration")
+  IF v_session.status <> 'finished' AND v_session.closes_at IS NOT NULL AND v_now >= v_session.closes_at THEN
+    UPDATE public.quiz_sessions
+    SET status = 'finished', finished_at = v_now, question_ends_at = NULL, reveal_ends_at = NULL
+    WHERE id = v_session.id
+    RETURNING * INTO v_session;
+    PERFORM public.bump_session_pulse(v_session.id, 'session_closed');
+    RETURN v_session;
+  END IF;
+
+  IF v_session.mode <> 'sync' OR v_session.status IN ('lobby', 'paused', 'finished') THEN
+    RETURN v_session;
+  END IF;
+
+  SELECT * INTO v_quiz FROM public.quizzes WHERE id = v_session.quiz_id;
+  v_total := coalesce(array_length(v_session.question_order, 1), 0);
+
+  IF v_total = 0 THEN
+    UPDATE public.quiz_sessions
+    SET status = 'finished', finished_at = v_now
+    WHERE id = v_session.id
+    RETURNING * INTO v_session;
+    PERFORM public.bump_session_pulse(v_session.id, 'finished');
+    RETURN v_session;
+  END IF;
+
+  -- Transition: active -> revealing when question timer finishes
+  IF v_session.status = 'active' AND v_session.question_ends_at IS NOT NULL AND v_now >= v_session.question_ends_at THEN
+    UPDATE public.quiz_sessions
+    SET status = 'revealing',
+        reveal_ends_at = v_now + make_interval(secs => v_quiz.reveal_delay_sec)
+    WHERE id = v_session.id
+    RETURNING * INTO v_session;
+    v_changed := true;
+  END IF;
+
+  -- Transition: revealing -> next active question OR finished
+  IF v_session.status = 'revealing' AND v_session.reveal_ends_at IS NOT NULL AND v_now >= v_session.reveal_ends_at THEN
+    v_next_idx := v_session.current_question_index + 1;
+    IF v_next_idx >= v_total THEN
+      UPDATE public.quiz_sessions
+      SET status = 'finished',
+          finished_at = v_now,
+          question_ends_at = NULL,
+          reveal_ends_at = NULL
+      WHERE id = v_session.id
+      RETURNING * INTO v_session;
+      v_changed := true;
+    ELSE
+      SELECT * INTO v_q FROM public.questions WHERE id = v_session.question_order[v_next_idx + 1];
+      v_time_limit := coalesce(v_q.time_limit_sec, v_quiz.default_time_limit_sec);
+      UPDATE public.quiz_sessions
+      SET status = 'active',
+          current_question_index = v_next_idx,
+          question_started_at = v_now,
+          question_ends_at = v_now + make_interval(secs => v_time_limit),
+          reveal_ends_at = NULL
+      WHERE id = v_session.id
+      RETURNING * INTO v_session;
+      v_changed := true;
+    END IF;
+  END IF;
+
+  IF v_changed THEN
+    PERFORM public.bump_session_pulse(v_session.id, 'state_change');
+  END IF;
+
+  RETURN v_session;
+END;
+$$;
+
+-- ----------------------------------------------------------------------------
+-- 4. STUDENT / PUBLIC SECURITY DEFINER RPCs
+-- ----------------------------------------------------------------------------
+
+CREATE OR REPLACE FUNCTION public.join_session_with_otp(
+  p_code text,
+  p_display_name text,
+  p_student_identifier text DEFAULT NULL
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, extensions
+AS $$
+DECLARE
+  v_norm text := public.normalize_otp_code(p_code);
+  v_otp public.otp_codes;
+  v_session public.quiz_sessions;
+  v_group public.groups;
+  v_quiz public.quizzes;
+  v_final_name text;
+  v_final_id text;
+  v_token text;
+  v_participant public.session_participants;
+  v_now timestamptz := now();
+BEGIN
+  IF length(v_norm) < 4 THEN
+    RAISE EXCEPTION 'INVALID_OTP';
+  END IF;
+
+  SELECT * INTO v_otp
+  FROM public.otp_codes
+  WHERE public.normalize_otp_code(code) = v_norm
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'INVALID_OTP';
+  END IF;
+
+  IF NOT v_otp.is_active THEN
+    RAISE EXCEPTION 'OTP_INACTIVE';
+  END IF;
+
+  IF v_otp.expires_at IS NOT NULL AND v_otp.expires_at <= v_now THEN
+    RAISE EXCEPTION 'OTP_EXPIRED';
+  END IF;
+
+  IF v_otp.max_uses IS NOT NULL AND v_otp.used_count >= v_otp.max_uses THEN
+    RAISE EXCEPTION 'OTP_EXHAUSTED';
+  END IF;
+
+  IF v_otp.session_id IS NOT NULL THEN
+    SELECT * INTO v_session FROM public.quiz_sessions WHERE id = v_otp.session_id FOR UPDATE;
+  ELSE
+    SELECT * INTO v_session
+    FROM public.quiz_sessions
+    WHERE group_id = v_otp.group_id
+      AND status <> 'finished'
+      AND (closes_at IS NULL OR closes_at > v_now)
+    ORDER BY created_at DESC
+    LIMIT 1
+    FOR UPDATE;
+  END IF;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'NO_ACTIVE_SESSION';
+  END IF;
+
+  IF v_session.status = 'finished' OR (v_session.closes_at IS NOT NULL AND v_session.closes_at <= v_now) THEN
+    RAISE EXCEPTION 'SESSION_CLOSED';
+  END IF;
+
+  v_final_name := trim(coalesce(nullif(trim(p_display_name), ''), v_otp.assigned_student_name, ''));
+  v_final_id := nullif(trim(coalesce(nullif(trim(p_student_identifier), ''), v_otp.assigned_student_id, '')), '');
+
+  IF length(v_final_name) < 2 THEN
+    RAISE EXCEPTION 'DISPLAY_NAME_REQUIRED';
+  END IF;
+
+  SELECT * INTO v_group FROM public.groups WHERE id = v_session.group_id;
+  SELECT * INTO v_quiz FROM public.quizzes WHERE id = v_session.quiz_id;
+
+  -- Activate self-paced session automatically on first join if still in lobby
+  IF v_session.mode = 'self_paced' AND v_session.status = 'lobby' THEN
+    UPDATE public.quiz_sessions
+    SET status = 'active', started_at = coalesce(started_at, v_now)
+    WHERE id = v_session.id
+    RETURNING * INTO v_session;
+  END IF;
+
+  -- Redeem OTP atomically
+  UPDATE public.otp_codes
+  SET used_count = used_count + 1,
+      is_active = CASE
+        WHEN otp_type = 'single_use' THEN false
+        WHEN max_uses IS NOT NULL AND used_count + 1 >= max_uses THEN false
+        ELSE is_active
+      END
+  WHERE id = v_otp.id;
+
+  v_token := encode(gen_random_bytes(24), 'hex');
+
+  INSERT INTO public.session_participants (
+    session_id,
+    group_id,
+    otp_code_id,
+    display_name,
+    student_identifier,
+    access_token,
+    is_ready,
+    self_paced_question_index,
+    self_paced_question_started_at
+  ) VALUES (
+    v_session.id,
+    v_session.group_id,
+    v_otp.id,
+    v_final_name,
+    v_final_id,
+    v_token,
+    false,
+    0,
+    CASE WHEN v_session.mode = 'self_paced' THEN v_now ELSE NULL END
+  )
+  RETURNING * INTO v_participant;
+
+  PERFORM public.bump_session_pulse(v_session.id, 'participant_joined');
+
+  RETURN jsonb_build_object(
+    'participant_id', v_participant.id,
+    'access_token', v_token,
+    'session_id', v_session.id,
+    'group_id', v_group.id,
+    'group_name', v_group.name,
+    'session_title', v_session.title,
+    'mode', v_session.mode,
+    'display_name', v_participant.display_name,
+    'student_identifier', v_participant.student_identifier
+  );
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.set_participant_ready(
+  p_access_token text,
+  p_ready boolean
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_p public.session_participants;
+  v_session public.quiz_sessions;
+  v_quiz public.quizzes;
+  v_q public.questions;
+  v_ready_count integer;
+  v_time_limit integer;
+  v_now timestamptz := now();
+BEGIN
+  SELECT * INTO v_p FROM public.session_participants WHERE access_token = p_access_token;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'INVALID_TOKEN';
+  END IF;
+
+  UPDATE public.session_participants
+  SET is_ready = p_ready, last_seen_at = v_now
+  WHERE id = v_p.id;
+
+  SELECT * INTO v_session FROM public.quiz_sessions WHERE id = v_p.session_id FOR UPDATE;
+  IF v_session.mode = 'sync' AND v_session.status = 'lobby' AND v_session.allow_student_start THEN
+    SELECT count(*) INTO v_ready_count
+    FROM public.session_participants
+    WHERE session_id = v_session.id AND is_ready = true;
+
+    IF v_ready_count >= v_session.min_ready_to_start AND coalesce(array_length(v_session.question_order, 1), 0) > 0 THEN
+      SELECT * INTO v_quiz FROM public.quizzes WHERE id = v_session.quiz_id;
+      SELECT * INTO v_q FROM public.questions WHERE id = v_session.question_order[1];
+      v_time_limit := coalesce(v_q.time_limit_sec, v_quiz.default_time_limit_sec);
+
+      UPDATE public.quiz_sessions
+      SET status = 'active',
+          current_question_index = 0,
+          started_at = coalesce(started_at, v_now),
+          question_started_at = v_now,
+          question_ends_at = v_now + make_interval(secs => v_time_limit),
+          reveal_ends_at = NULL
+      WHERE id = v_session.id;
+    END IF;
+  END IF;
+
+  PERFORM public.bump_session_pulse(v_p.session_id, 'ready_changed');
+  RETURN jsonb_build_object('ok', true, 'is_ready', p_ready);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.get_student_session_state(p_access_token text)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_p public.session_participants;
+  v_session public.quiz_sessions;
+  v_group public.groups;
+  v_quiz public.quizzes;
+  v_q public.questions;
+  v_my_answer public.answers;
+  v_total_q integer;
+  v_q_idx integer;
+  v_q_id uuid;
+  v_q_limit integer;
+  v_allow_multi boolean;
+  v_q_started_at timestamptz;
+  v_q_ends_at timestamptz;
+  v_is_revealed boolean := false;
+  v_show_explanation boolean := false;
+  v_now timestamptz := now();
+  v_participants jsonb;
+  v_vote_summary jsonb := NULL;
+  v_answered_count integer := 0;
+  v_total_participants integer := 0;
+  v_question_payload jsonb := NULL;
+  v_self_paced_done boolean := false;
+BEGIN
+  SELECT * INTO v_p FROM public.session_participants WHERE access_token = p_access_token FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'INVALID_TOKEN';
+  END IF;
+
+  UPDATE public.session_participants SET last_seen_at = v_now WHERE id = v_p.id;
+
+  v_session := public.advance_sync_state_locked(v_p.session_id);
+  SELECT * INTO v_group FROM public.groups WHERE id = v_session.group_id;
+  SELECT * INTO v_quiz FROM public.quizzes WHERE id = v_session.quiz_id;
+  v_total_q := coalesce(array_length(v_session.question_order, 1), 0);
+
+  SELECT count(*) INTO v_total_participants
+  FROM public.session_participants
+  WHERE session_id = v_session.id;
+
+  SELECT coalesce(jsonb_agg(
+    jsonb_build_object(
+      'id', sp.id,
+      'display_name', sp.display_name,
+      'student_identifier', sp.student_identifier,
+      'is_ready', sp.is_ready,
+      'is_me', (sp.id = v_p.id),
+      'finished', (sp.self_paced_finished_at IS NOT NULL)
+    ) ORDER BY sp.joined_at ASC
+  ), '[]'::jsonb)
+  INTO v_participants
+  FROM public.session_participants sp
+  WHERE sp.session_id = v_session.id;
+
+  -- Determine active question depending on mode
+  IF v_session.mode = 'sync' THEN
+    IF v_session.status IN ('active', 'revealing', 'paused') AND v_total_q > 0 THEN
+      v_q_idx := v_session.current_question_index;
+      v_q_id := v_session.question_order[v_q_idx + 1];
+      v_q_started_at := v_session.question_started_at;
+      v_q_ends_at := v_session.question_ends_at;
+    END IF;
+  ELSE
+    -- self_paced mode
+    IF v_session.status = 'finished' OR v_p.self_paced_finished_at IS NOT NULL OR v_p.self_paced_question_index >= v_total_q THEN
+      v_self_paced_done := true;
+    ELSE
+      v_q_idx := v_p.self_paced_question_index;
+      v_q_id := v_session.question_order[v_q_idx + 1];
+      IF v_p.self_paced_question_started_at IS NULL THEN
+        UPDATE public.session_participants
+        SET self_paced_question_started_at = v_now
+        WHERE id = v_p.id
+        RETURNING * INTO v_p;
+      END IF;
+      SELECT * INTO v_q FROM public.questions WHERE id = v_q_id;
+      v_q_limit := coalesce(v_q.time_limit_sec, v_quiz.default_time_limit_sec);
+      v_q_started_at := v_p.self_paced_question_started_at;
+      v_q_ends_at := v_q_started_at + make_interval(secs => v_q_limit);
+
+      -- Auto-reveal self-paced question once personal timer expires
+      IF v_p.self_paced_revealed_at IS NULL AND v_now >= v_q_ends_at THEN
+        UPDATE public.session_participants
+        SET self_paced_revealed_at = v_now
+        WHERE id = v_p.id
+        RETURNING * INTO v_p;
+      END IF;
+    END IF;
+  END IF;
+
+  IF v_q_id IS NOT NULL THEN
+    IF v_q.id IS NULL THEN
+      SELECT * INTO v_q FROM public.questions WHERE id = v_q_id;
+    END IF;
+
+    v_q_limit := coalesce(v_q.time_limit_sec, v_quiz.default_time_limit_sec);
+    v_allow_multi := coalesce(v_q.allow_multiple_override, v_quiz.allow_multiple_answers);
+
+    SELECT * INTO v_my_answer
+    FROM public.answers
+    WHERE session_id = v_session.id
+      AND question_id = v_q.id
+      AND participant_id = v_p.id;
+
+    SELECT count(*) INTO v_answered_count
+    FROM public.answers
+    WHERE session_id = v_session.id
+      AND question_id = v_q.id;
+
+    -- Determine whether correct answer can safely be revealed to this student
+    IF v_session.mode = 'sync' THEN
+      IF v_session.status = 'revealing' THEN
+        v_is_revealed := true;
+      ELSIF v_session.status = 'active' AND v_my_answer.id IS NOT NULL AND NOT v_quiz.allow_revoting THEN
+        v_is_revealed := true;
+      END IF;
+    ELSE
+      IF v_p.self_paced_revealed_at IS NOT NULL THEN
+        v_is_revealed := true;
+      ELSIF v_my_answer.id IS NOT NULL AND NOT v_quiz.allow_revoting THEN
+        v_is_revealed := true;
+      END IF;
+    END IF;
+
+    -- Determine explanation visibility per quiz.show_explanation_mode
+    IF v_is_revealed AND (nullif(trim(coalesce(v_q.explanation, '')), '') IS NOT NULL OR v_q.explanation_attachment_url IS NOT NULL) THEN
+      IF v_quiz.show_explanation_mode = 'always' THEN
+        v_show_explanation := true;
+      ELSIF v_quiz.show_explanation_mode = 'on_wrong' THEN
+        IF v_my_answer.id IS NULL OR NOT v_my_answer.is_correct THEN
+          v_show_explanation := true;
+        END IF;
+      ELSIF v_quiz.show_explanation_mode = 'after_close' THEN
+        IF (v_session.mode = 'sync' AND v_session.status = 'revealing')
+           OR (v_session.mode = 'self_paced' AND v_p.self_paced_revealed_at IS NOT NULL) THEN
+          v_show_explanation := true;
+        END IF;
+      END IF;
+    END IF;
+
+    -- Build per-option tally & voters when revealed (or when student already voted and revoting is off)
+    IF v_is_revealed THEN
+      SELECT coalesce(jsonb_agg(
+        jsonb_build_object(
+          'option_id', opt->>'id',
+          'count', (
+            SELECT count(*)
+            FROM public.answers a
+            WHERE a.session_id = v_session.id
+              AND a.question_id = v_q.id
+              AND (opt->>'id') = ANY(a.selected_option_ids)
+          ),
+          'voters', CASE
+            WHEN v_quiz.show_who_voted THEN (
+              SELECT coalesce(jsonb_agg(sp.display_name ORDER BY a.answered_at ASC), '[]'::jsonb)
+              FROM public.answers a
+              JOIN public.session_participants sp ON sp.id = a.participant_id
+              WHERE a.session_id = v_session.id
+                AND a.question_id = v_q.id
+                AND (opt->>'id') = ANY(a.selected_option_ids)
+            )
+            ELSE '[]'::jsonb
+          END
+        )
+      ), '[]'::jsonb)
+      INTO v_vote_summary
+      FROM jsonb_array_elements(v_q.options) AS opt;
+    END IF;
+
+    v_question_payload := jsonb_build_object(
+      'id', v_q.id,
+      'index', v_q_idx,
+      'total', v_total_q,
+      'prompt', v_q.prompt,
+      'image_url', v_q.image_url,
+      'options', v_q.options,
+      'allow_multiple', v_allow_multi,
+      'time_limit_sec', v_q_limit,
+      'points', v_q.points,
+      'started_at', v_q_started_at,
+      'ends_at', v_q_ends_at,
+      'is_revealed', v_is_revealed,
+      'answered_count', v_answered_count,
+      'my_answer', CASE
+        WHEN v_my_answer.id IS NOT NULL THEN jsonb_build_object(
+          'selected_option_ids', v_my_answer.selected_option_ids,
+          'is_correct', CASE WHEN v_is_revealed THEN v_my_answer.is_correct ELSE NULL END,
+          'points_earned', CASE WHEN v_is_revealed THEN v_my_answer.points_earned ELSE NULL END,
+          'response_time_ms', v_my_answer.response_time_ms,
+          'revision_count', v_my_answer.revision_count
+        )
+        ELSE NULL
+      END,
+      'correct_option_ids', CASE WHEN v_is_revealed THEN to_jsonb(v_q.correct_option_ids) ELSE NULL END,
+      'explanation', CASE WHEN v_show_explanation THEN v_q.explanation ELSE NULL END,
+      'explanation_attachment_url', CASE WHEN v_show_explanation THEN v_q.explanation_attachment_url ELSE NULL END,
+      'explanation_attachment_name', CASE WHEN v_show_explanation THEN v_q.explanation_attachment_name ELSE NULL END,
+      'vote_summary', v_vote_summary
+    );
+  END IF;
+
+  RETURN jsonb_build_object(
+    'server_now', v_now,
+    'session', jsonb_build_object(
+      'id', v_session.id,
+      'title', v_session.title,
+      'group_id', v_group.id,
+      'group_name', v_group.name,
+      'group_code', v_group.code,
+      'quiz_title', v_quiz.title,
+      'quiz_subject', v_quiz.subject,
+      'mode', v_session.mode,
+      'status', v_session.status,
+      'total_questions', v_total_q,
+      'current_question_index', v_session.current_question_index,
+      'reveal_ends_at', v_session.reveal_ends_at,
+      'paused_remaining_ms', v_session.paused_remaining_ms,
+      'closes_at', v_session.closes_at,
+      'allow_student_start', v_session.allow_student_start,
+      'min_ready_to_start', v_session.min_ready_to_start,
+      'settings', jsonb_build_object(
+        'show_who_voted', v_quiz.show_who_voted,
+        'allow_multiple_answers', v_quiz.allow_multiple_answers,
+        'allow_revoting', v_quiz.allow_revoting,
+        'shuffle_options', v_quiz.shuffle_options,
+        'default_time_limit_sec', v_quiz.default_time_limit_sec,
+        'reveal_delay_sec', v_quiz.reveal_delay_sec,
+        'show_explanation_mode', v_quiz.show_explanation_mode
+      )
+    ),
+    'participant', jsonb_build_object(
+      'id', v_p.id,
+      'display_name', v_p.display_name,
+      'student_identifier', v_p.student_identifier,
+      'is_ready', v_p.is_ready,
+      'self_paced_done', v_self_paced_done,
+      'self_paced_revealed', (v_p.self_paced_revealed_at IS NOT NULL)
+    ),
+    'participants', v_participants,
+    'participant_count', v_total_participants,
+    'current_question', v_question_payload
+  );
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.submit_answer(
+  p_access_token text,
+  p_question_id uuid,
+  p_selected_option_ids text[]
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_p public.session_participants;
+  v_session public.quiz_sessions;
+  v_quiz public.quizzes;
+  v_q public.questions;
+  v_existing public.answers;
+  v_now timestamptz := now();
+  v_allow_multi boolean;
+  v_q_limit integer;
+  v_q_started_at timestamptz;
+  v_q_ends_at timestamptz;
+  v_clean_selected text[];
+  v_clean_correct text[];
+  v_is_correct boolean;
+  v_elapsed_ms integer;
+  v_answered_count integer;
+  v_total_participants integer;
+BEGIN
+  SELECT * INTO v_p FROM public.session_participants WHERE access_token = p_access_token FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'INVALID_TOKEN';
+  END IF;
+
+  v_session := public.advance_sync_state_locked(v_p.session_id);
+  SELECT * INTO v_quiz FROM public.quizzes WHERE id = v_session.quiz_id;
+  SELECT * INTO v_q FROM public.questions WHERE id = p_question_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'QUESTION_NOT_FOUND';
+  END IF;
+
+  -- Validate current question and timing window
+  IF v_session.mode = 'sync' THEN
+    IF v_session.status <> 'active' THEN
+      RAISE EXCEPTION 'QUESTION_CLOSED';
+    END IF;
+    IF v_session.question_order[v_session.current_question_index + 1] <> p_question_id THEN
+      RAISE EXCEPTION 'WRONG_QUESTION';
+    END IF;
+    v_q_started_at := v_session.question_started_at;
+    v_q_ends_at := v_session.question_ends_at;
+  ELSE
+    IF v_session.status = 'finished' OR v_p.self_paced_finished_at IS NOT NULL THEN
+      RAISE EXCEPTION 'SESSION_CLOSED';
+    END IF;
+    IF v_session.question_order[v_p.self_paced_question_index + 1] <> p_question_id THEN
+      RAISE EXCEPTION 'WRONG_QUESTION';
+    END IF;
+    IF v_p.self_paced_revealed_at IS NOT NULL THEN
+      RAISE EXCEPTION 'QUESTION_CLOSED';
+    END IF;
+    v_q_limit := coalesce(v_q.time_limit_sec, v_quiz.default_time_limit_sec);
+    v_q_started_at := coalesce(v_p.self_paced_question_started_at, v_now);
+    v_q_ends_at := v_q_started_at + make_interval(secs => v_q_limit);
+  END IF;
+
+  -- 1500ms network grace window
+  IF v_q_ends_at IS NOT NULL AND v_now > (v_q_ends_at + interval '1500 milliseconds') THEN
+    RAISE EXCEPTION 'TIME_EXPIRED';
+  END IF;
+
+  v_allow_multi := coalesce(v_q.allow_multiple_override, v_quiz.allow_multiple_answers);
+
+  SELECT coalesce(array_agg(x ORDER BY x), '{}'::text[])
+  INTO v_clean_selected
+  FROM (SELECT DISTINCT unnest(coalesce(p_selected_option_ids, '{}'::text[])) AS x) s
+  WHERE x IS NOT NULL AND x <> '';
+
+  IF array_length(v_clean_selected, 1) IS NULL THEN
+    RAISE EXCEPTION 'NO_OPTION_SELECTED';
+  END IF;
+
+  IF NOT v_allow_multi AND array_length(v_clean_selected, 1) > 1 THEN
+    RAISE EXCEPTION 'MULTIPLE_NOT_ALLOWED';
+  END IF;
+
+  SELECT * INTO v_existing
+  FROM public.answers
+  WHERE session_id = v_session.id
+    AND question_id = v_q.id
+    AND participant_id = v_p.id;
+
+  IF FOUND AND NOT v_quiz.allow_revoting THEN
+    RAISE EXCEPTION 'REVOTING_NOT_ALLOWED';
+  END IF;
+
+  SELECT coalesce(array_agg(y ORDER BY y), '{}'::text[])
+  INTO v_clean_correct
+  FROM (SELECT DISTINCT unnest(v_q.correct_option_ids) AS y) c;
+
+  v_is_correct := (v_clean_selected = v_clean_correct);
+
+  v_q_limit := coalesce(v_q.time_limit_sec, v_quiz.default_time_limit_sec);
+  v_elapsed_ms := greatest(
+    0,
+    least(
+      v_q_limit * 1000,
+      floor(extract(epoch FROM (v_now - coalesce(v_q_started_at, v_now))) * 1000)::integer
+    )
+  );
+
+  INSERT INTO public.answers (
+    session_id,
+    question_id,
+    participant_id,
+    selected_option_ids,
+    is_correct,
+    points_earned,
+    response_time_ms,
+    revision_count,
+    answered_at
+  ) VALUES (
+    v_session.id,
+    v_q.id,
+    v_p.id,
+    v_clean_selected,
+    v_is_correct,
+    CASE WHEN v_is_correct THEN v_q.points ELSE 0 END,
+    v_elapsed_ms,
+    1,
+    v_now
+  )
+  ON CONFLICT (session_id, question_id, participant_id) DO UPDATE
+    SET selected_option_ids = EXCLUDED.selected_option_ids,
+        is_correct = EXCLUDED.is_correct,
+        points_earned = EXCLUDED.points_earned,
+        response_time_ms = EXCLUDED.response_time_ms,
+        revision_count = public.answers.revision_count + 1,
+        answered_at = v_now;
+
+  -- In self-paced mode with revoting disabled, immediately reveal the question feedback
+  IF v_session.mode = 'self_paced' AND NOT v_quiz.allow_revoting THEN
+    UPDATE public.session_participants
+    SET self_paced_revealed_at = v_now, last_seen_at = v_now
+    WHERE id = v_p.id;
+  END IF;
+
+  -- In sync mode, auto-reveal early if all participants have voted and revoting is off
+  IF v_session.mode = 'sync' AND v_quiz.auto_advance_when_all_voted AND NOT v_quiz.allow_revoting THEN
+    SELECT count(*) INTO v_total_participants
+    FROM public.session_participants
+    WHERE session_id = v_session.id;
+
+    SELECT count(*) INTO v_answered_count
+    FROM public.answers
+    WHERE session_id = v_session.id
+      AND question_id = v_q.id;
+
+    IF v_total_participants > 0 AND v_answered_count >= v_total_participants THEN
+      UPDATE public.quiz_sessions
+      SET status = 'revealing',
+          reveal_ends_at = v_now + make_interval(secs => v_quiz.reveal_delay_sec)
+      WHERE id = v_session.id AND status = 'active';
+    END IF;
+  END IF;
+
+  PERFORM public.bump_session_pulse(v_session.id, 'answer_submitted');
+
+  RETURN jsonb_build_object(
+    'ok', true,
+    'response_time_ms', v_elapsed_ms,
+    'revealed', (NOT v_quiz.allow_revoting)
+  );
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.advance_self_paced_question(
+  p_access_token text,
+  p_action text DEFAULT 'next' -- 'reveal' | 'next'
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_p public.session_participants;
+  v_session public.quiz_sessions;
+  v_total_q integer;
+  v_next_idx integer;
+  v_now timestamptz := now();
+BEGIN
+  SELECT * INTO v_p FROM public.session_participants WHERE access_token = p_access_token FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'INVALID_TOKEN';
+  END IF;
+
+  SELECT * INTO v_session FROM public.quiz_sessions WHERE id = v_p.session_id;
+  IF v_session.mode <> 'self_paced' THEN
+    RAISE EXCEPTION 'NOT_SELF_PACED';
+  END IF;
+
+  IF p_action = 'reveal' THEN
+    UPDATE public.session_participants
+    SET self_paced_revealed_at = coalesce(self_paced_revealed_at, v_now), last_seen_at = v_now
+    WHERE id = v_p.id;
+    RETURN jsonb_build_object('ok', true, 'action', 'revealed');
+  END IF;
+
+  v_total_q := coalesce(array_length(v_session.question_order, 1), 0);
+  v_next_idx := v_p.self_paced_question_index + 1;
+
+  IF v_next_idx >= v_total_q THEN
+    UPDATE public.session_participants
+    SET self_paced_question_index = v_total_q,
+        self_paced_revealed_at = NULL,
+        self_paced_finished_at = coalesce(self_paced_finished_at, v_now),
+        last_seen_at = v_now
+    WHERE id = v_p.id;
+    PERFORM public.bump_session_pulse(v_session.id, 'participant_finished');
+    RETURN jsonb_build_object('ok', true, 'finished', true);
+  ELSE
+    UPDATE public.session_participants
+    SET self_paced_question_index = v_next_idx,
+        self_paced_question_started_at = v_now,
+        self_paced_revealed_at = NULL,
+        last_seen_at = v_now
+    WHERE id = v_p.id;
+    RETURN jsonb_build_object('ok', true, 'finished', false, 'next_index', v_next_idx);
+  END IF;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.get_session_statistics(
+  p_session_id uuid,
+  p_access_token text DEFAULT NULL
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_is_admin boolean := public.is_admin();
+  v_p public.session_participants;
+  v_session public.quiz_sessions;
+  v_group public.groups;
+  v_quiz public.quizzes;
+  v_total_q integer;
+  v_show_voters boolean;
+  v_leaderboard jsonb;
+  v_questions jsonb;
+  v_summary jsonb;
+BEGIN
+  SELECT * INTO v_session FROM public.quiz_sessions WHERE id = p_session_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'SESSION_NOT_FOUND';
+  END IF;
+
+  IF NOT v_is_admin THEN
+    IF p_access_token IS NULL THEN
+      RAISE EXCEPTION 'UNAUTHORIZED';
+    END IF;
+    SELECT * INTO v_p
+    FROM public.session_participants
+    WHERE access_token = p_access_token AND session_id = p_session_id;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'UNAUTHORIZED';
+    END IF;
+    IF v_session.mode = 'sync' AND v_session.status <> 'finished' THEN
+      RAISE EXCEPTION 'STATISTICS_NOT_READY';
+    END IF;
+    IF v_session.mode = 'self_paced' AND v_session.status <> 'finished' AND v_p.self_paced_finished_at IS NULL THEN
+      RAISE EXCEPTION 'STATISTICS_NOT_READY';
+    END IF;
+  END IF;
+
+  SELECT * INTO v_group FROM public.groups WHERE id = v_session.group_id;
+  SELECT * INTO v_quiz FROM public.quizzes WHERE id = v_session.quiz_id;
+  v_total_q := coalesce(array_length(v_session.question_order, 1), 0);
+  v_show_voters := v_is_admin OR v_quiz.show_who_voted;
+
+  -- Leaderboard ranked @QuizBot style:
+  -- 1. correct_count DESC, 2. total_points DESC, 3. total_time_ms ASC, 4. joined_at ASC
+  WITH stats AS (
+    SELECT
+      sp.id AS participant_id,
+      sp.display_name,
+      sp.student_identifier,
+      sp.joined_at,
+      sp.self_paced_finished_at,
+      coalesce(count(a.id), 0)::integer AS answered_count,
+      coalesce(sum(CASE WHEN a.is_correct THEN 1 ELSE 0 END), 0)::integer AS correct_count,
+      coalesce(sum(a.points_earned), 0)::integer AS total_points,
+      coalesce(sum(a.response_time_ms), 0)::bigint AS total_time_ms,
+      coalesce(round(avg(a.response_time_ms))::integer, 0) AS avg_time_ms
+    FROM public.session_participants sp
+    LEFT JOIN public.answers a
+      ON a.participant_id = sp.id AND a.session_id = v_session.id
+    WHERE sp.session_id = v_session.id
+    GROUP BY sp.id
+  ),
+  ranked AS (
+    SELECT
+      row_number() OVER (
+        ORDER BY correct_count DESC, total_points DESC, total_time_ms ASC, joined_at ASC
+      )::integer AS rank,
+      *
+    FROM stats
+  )
+  SELECT coalesce(jsonb_agg(
+    jsonb_build_object(
+      'rank', r.rank,
+      'participant_id', r.participant_id,
+      'display_name', r.display_name,
+      'student_identifier', r.student_identifier,
+      'answered_count', r.answered_count,
+      'correct_count', r.correct_count,
+      'incorrect_count', greatest(0, r.answered_count - r.correct_count),
+      'unanswered_count', greatest(0, v_total_q - r.answered_count),
+      'total_questions', v_total_q,
+      'accuracy_pct', CASE WHEN v_total_q > 0 THEN round((r.correct_count::numeric / v_total_q) * 100, 1) ELSE 0 END,
+      'total_points', r.total_points,
+      'total_time_ms', r.total_time_ms,
+      'avg_time_ms', r.avg_time_ms,
+      'is_me', (v_p.id IS NOT NULL AND r.participant_id = v_p.id)
+    ) ORDER BY r.rank ASC
+  ), '[]'::jsonb)
+  INTO v_leaderboard
+  FROM ranked r;
+
+  -- Per-question statistics preserving session question_order
+  WITH ordered_q AS (
+    SELECT q.*, ord.idx - 1 AS q_index
+    FROM unnest(v_session.question_order) WITH ORDINALITY AS ord(q_id, idx)
+    JOIN public.questions q ON q.id = ord.q_id
+  ),
+  p_total AS (
+    SELECT count(*)::integer AS cnt FROM public.session_participants WHERE session_id = v_session.id
+  )
+  SELECT coalesce(jsonb_agg(
+    jsonb_build_object(
+      'question_id', oq.id,
+      'index', oq.q_index,
+      'prompt', oq.prompt,
+      'correct_option_ids', oq.correct_option_ids,
+      'explanation', oq.explanation,
+      'answered_count', (SELECT count(*) FROM public.answers a WHERE a.session_id = v_session.id AND a.question_id = oq.id),
+      'correct_count', (SELECT count(*) FROM public.answers a WHERE a.session_id = v_session.id AND a.question_id = oq.id AND a.is_correct),
+      'unanswered_count', greatest(0, (SELECT cnt FROM p_total) - (SELECT count(*) FROM public.answers a WHERE a.session_id = v_session.id AND a.question_id = oq.id)),
+      'accuracy_pct', CASE
+        WHEN (SELECT cnt FROM p_total) > 0 THEN
+          round(((SELECT count(*) FROM public.answers a WHERE a.session_id = v_session.id AND a.question_id = oq.id AND a.is_correct)::numeric / (SELECT cnt FROM p_total)) * 100, 1)
+        ELSE 0
+      END,
+      'avg_time_ms', coalesce((SELECT round(avg(a.response_time_ms))::integer FROM public.answers a WHERE a.session_id = v_session.id AND a.question_id = oq.id), 0),
+      'options', (
+        SELECT coalesce(jsonb_agg(
+          jsonb_build_object(
+            'id', opt->>'id',
+            'text', opt->>'text',
+            'is_correct', ((opt->>'id') = ANY(oq.correct_option_ids)),
+            'vote_count', (
+              SELECT count(*)
+              FROM public.answers a
+              WHERE a.session_id = v_session.id
+                AND a.question_id = oq.id
+                AND (opt->>'id') = ANY(a.selected_option_ids)
+            ),
+            'voters', CASE
+              WHEN v_show_voters THEN (
+                SELECT coalesce(jsonb_agg(sp.display_name ORDER BY a.answered_at ASC), '[]'::jsonb)
+                FROM public.answers a
+                JOIN public.session_participants sp ON sp.id = a.participant_id
+                WHERE a.session_id = v_session.id
+                  AND a.question_id = oq.id
+                  AND (opt->>'id') = ANY(a.selected_option_ids)
+              )
+              ELSE '[]'::jsonb
+            END
+          )
+        ), '[]'::jsonb)
+        FROM jsonb_array_elements(oq.options) AS opt
+      )
+    ) ORDER BY oq.q_index ASC
+  ), '[]'::jsonb)
+  INTO v_questions
+  FROM ordered_q oq;
+
+  -- Overall Summary KPIs
+  WITH p_scores AS (
+    SELECT
+      sp.id,
+      coalesce(sum(CASE WHEN a.is_correct THEN 1 ELSE 0 END), 0)::numeric AS correct_cnt,
+      coalesce(sum(a.response_time_ms), 0)::numeric AS total_ms,
+      coalesce(avg(a.response_time_ms), 0)::numeric AS avg_ms
+    FROM public.session_participants sp
+    LEFT JOIN public.answers a ON a.participant_id = sp.id AND a.session_id = v_session.id
+    WHERE sp.session_id = v_session.id
+    GROUP BY sp.id
+  )
+  SELECT jsonb_build_object(
+    'participant_count', (SELECT count(*) FROM public.session_participants WHERE session_id = v_session.id),
+    'completed_count', CASE
+      WHEN v_session.mode = 'self_paced' THEN (SELECT count(*) FROM public.session_participants WHERE session_id = v_session.id AND self_paced_finished_at IS NOT NULL)
+      ELSE (SELECT count(*) FROM public.session_participants WHERE session_id = v_session.id)
+    END,
+    'total_questions', v_total_q,
+    'avg_correct', coalesce((SELECT round(avg(correct_cnt), 2) FROM p_scores), 0),
+    'avg_accuracy_pct', CASE
+      WHEN v_total_q > 0 THEN coalesce((SELECT round(avg(correct_cnt / v_total_q) * 100, 1) FROM p_scores), 0)
+      ELSE 0
+    END,
+    'avg_response_time_ms', coalesce((SELECT round(avg(response_time_ms))::integer FROM public.answers WHERE session_id = v_session.id), 0),
+    'highest_correct', coalesce((SELECT max(correct_cnt)::integer FROM p_scores), 0)
+  ) INTO v_summary;
+
+  RETURN jsonb_build_object(
+    'session_id', v_session.id,
+    'session_title', v_session.title,
+    'group_name', v_group.name,
+    'group_code', v_group.code,
+    'quiz_title', v_quiz.title,
+    'mode', v_session.mode,
+    'status', v_session.status,
+    'started_at', v_session.started_at,
+    'finished_at', v_session.finished_at,
+    'show_who_voted', v_show_voters,
+    'summary', v_summary,
+    'leaderboard', v_leaderboard,
+    'questions', v_questions
+  );
+END;
+$$;
+
+-- ----------------------------------------------------------------------------
+-- 5. ADMIN SECURITY DEFINER RPCs
+-- ----------------------------------------------------------------------------
+
+CREATE OR REPLACE FUNCTION public.admin_create_session(
+  p_group_id uuid,
+  p_quiz_id uuid,
+  p_title text,
+  p_mode text,
+  p_closes_at timestamptz DEFAULT NULL,
+  p_allow_student_start boolean DEFAULT false,
+  p_min_ready_to_start integer DEFAULT 2
+)
+RETURNS public.quiz_sessions
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_quiz public.quizzes;
+  v_order uuid[];
+  v_session public.quiz_sessions;
+  v_now timestamptz := now();
+BEGIN
+  IF NOT public.is_admin() THEN
+    RAISE EXCEPTION 'FORBIDDEN';
+  END IF;
+
+  SELECT * INTO v_quiz FROM public.quizzes WHERE id = p_quiz_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'QUIZ_NOT_FOUND';
+  END IF;
+
+  IF v_quiz.shuffle_questions THEN
+    SELECT array_agg(id ORDER BY random()) INTO v_order
+    FROM public.questions WHERE quiz_id = p_quiz_id;
+  ELSE
+    SELECT array_agg(id ORDER BY position ASC, created_at ASC) INTO v_order
+    FROM public.questions WHERE quiz_id = p_quiz_id;
+  END IF;
+
+  IF v_order IS NULL OR array_length(v_order, 1) IS NULL THEN
+    RAISE EXCEPTION 'QUIZ_HAS_NO_QUESTIONS';
+  END IF;
+
+  INSERT INTO public.quiz_sessions (
+    group_id,
+    quiz_id,
+    title,
+    mode,
+    status,
+    question_order,
+    closes_at,
+    allow_student_start,
+    min_ready_to_start,
+    started_at,
+    created_by
+  ) VALUES (
+    p_group_id,
+    p_quiz_id,
+    trim(p_title),
+    p_mode,
+    CASE WHEN p_mode = 'self_paced' THEN 'active' ELSE 'lobby' END,
+    v_order,
+    p_closes_at,
+    p_allow_student_start,
+    greatest(1, coalesce(p_min_ready_to_start, 2)),
+    CASE WHEN p_mode = 'self_paced' THEN v_now ELSE NULL END,
+    auth.uid()
+  )
+  RETURNING * INTO v_session;
+
+  RETURN v_session;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.admin_control_session(
+  p_session_id uuid,
+  p_action text -- 'tick' | 'start' | 'reveal' | 'next' | 'pause' | 'resume' | 'finish' | 'restart'
+)
+RETURNS public.quiz_sessions
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_session public.quiz_sessions;
+  v_quiz public.quizzes;
+  v_q public.questions;
+  v_total integer;
+  v_next_idx integer;
+  v_time_limit integer;
+  v_now timestamptz := now();
+  v_rem_ms integer;
+BEGIN
+  IF NOT public.is_admin() THEN
+    RAISE EXCEPTION 'FORBIDDEN';
+  END IF;
+
+  IF p_action = 'tick' THEN
+    RETURN public.advance_sync_state_locked(p_session_id);
+  END IF;
+
+  SELECT * INTO v_session FROM public.quiz_sessions WHERE id = p_session_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'SESSION_NOT_FOUND';
+  END IF;
+
+  SELECT * INTO v_quiz FROM public.quizzes WHERE id = v_session.quiz_id;
+  v_total := coalesce(array_length(v_session.question_order, 1), 0);
+
+  IF p_action = 'start' THEN
+    IF v_total = 0 THEN
+      RAISE EXCEPTION 'QUIZ_HAS_NO_QUESTIONS';
+    END IF;
+    SELECT * INTO v_q FROM public.questions WHERE id = v_session.question_order[1];
+    v_time_limit := coalesce(v_q.time_limit_sec, v_quiz.default_time_limit_sec);
+
+    UPDATE public.quiz_sessions
+    SET status = 'active',
+        current_question_index = 0,
+        started_at = coalesce(started_at, v_now),
+        finished_at = NULL,
+        question_started_at = CASE WHEN mode = 'sync' THEN v_now ELSE NULL END,
+        question_ends_at = CASE WHEN mode = 'sync' THEN v_now + make_interval(secs => v_time_limit) ELSE NULL END,
+        reveal_ends_at = NULL,
+        paused_remaining_ms = NULL,
+        paused_from_status = NULL
+    WHERE id = v_session.id
+    RETURNING * INTO v_session;
+
+  ELSIF p_action = 'reveal' THEN
+    UPDATE public.quiz_sessions
+    SET status = 'revealing',
+        reveal_ends_at = v_now + make_interval(secs => v_quiz.reveal_delay_sec),
+        paused_remaining_ms = NULL,
+        paused_from_status = NULL
+    WHERE id = v_session.id
+    RETURNING * INTO v_session;
+
+  ELSIF p_action = 'next' THEN
+    v_next_idx := v_session.current_question_index + 1;
+    IF v_next_idx >= v_total THEN
+      UPDATE public.quiz_sessions
+      SET status = 'finished',
+          finished_at = v_now,
+          question_ends_at = NULL,
+          reveal_ends_at = NULL,
+          paused_remaining_ms = NULL,
+          paused_from_status = NULL
+      WHERE id = v_session.id
+      RETURNING * INTO v_session;
+    ELSE
+      SELECT * INTO v_q FROM public.questions WHERE id = v_session.question_order[v_next_idx + 1];
+      v_time_limit := coalesce(v_q.time_limit_sec, v_quiz.default_time_limit_sec);
+      UPDATE public.quiz_sessions
+      SET status = 'active',
+          current_question_index = v_next_idx,
+          question_started_at = v_now,
+          question_ends_at = v_now + make_interval(secs => v_time_limit),
+          reveal_ends_at = NULL,
+          paused_remaining_ms = NULL,
+          paused_from_status = NULL
+      WHERE id = v_session.id
+      RETURNING * INTO v_session;
+    END IF;
+
+  ELSIF p_action = 'pause' THEN
+    IF v_session.status = 'active' THEN
+      v_rem_ms := greatest(1000, floor(extract(epoch FROM (coalesce(v_session.question_ends_at, v_now) - v_now)) * 1000)::integer);
+      UPDATE public.quiz_sessions
+      SET status = 'paused',
+          paused_from_status = 'active',
+          paused_remaining_ms = v_rem_ms,
+          question_ends_at = NULL
+      WHERE id = v_session.id
+      RETURNING * INTO v_session;
+    ELSIF v_session.status = 'revealing' THEN
+      v_rem_ms := greatest(1000, floor(extract(epoch FROM (coalesce(v_session.reveal_ends_at, v_now) - v_now)) * 1000)::integer);
+      UPDATE public.quiz_sessions
+      SET status = 'paused',
+          paused_from_status = 'revealing',
+          paused_remaining_ms = v_rem_ms,
+          reveal_ends_at = NULL
+      WHERE id = v_session.id
+      RETURNING * INTO v_session;
+    END IF;
+
+  ELSIF p_action = 'resume' THEN
+    IF v_session.status = 'paused' THEN
+      v_rem_ms := greatest(1000, coalesce(v_session.paused_remaining_ms, 10000));
+      IF coalesce(v_session.paused_from_status, 'active') = 'revealing' THEN
+        UPDATE public.quiz_sessions
+        SET status = 'revealing',
+            reveal_ends_at = v_now + (v_rem_ms || ' milliseconds')::interval,
+            paused_remaining_ms = NULL,
+            paused_from_status = NULL
+        WHERE id = v_session.id
+        RETURNING * INTO v_session;
+      ELSE
+        UPDATE public.quiz_sessions
+        SET status = 'active',
+            question_ends_at = v_now + (v_rem_ms || ' milliseconds')::interval,
+            paused_remaining_ms = NULL,
+            paused_from_status = NULL
+        WHERE id = v_session.id
+        RETURNING * INTO v_session;
+      END IF;
+    END IF;
+
+  ELSIF p_action = 'finish' THEN
+    UPDATE public.quiz_sessions
+    SET status = 'finished',
+        finished_at = v_now,
+        question_ends_at = NULL,
+        reveal_ends_at = NULL,
+        paused_remaining_ms = NULL,
+        paused_from_status = NULL
+    WHERE id = v_session.id
+    RETURNING * INTO v_session;
+
+  ELSIF p_action = 'restart' THEN
+    DELETE FROM public.answers WHERE session_id = v_session.id;
+    UPDATE public.session_participants
+    SET is_ready = false,
+        self_paced_question_index = 0,
+        self_paced_question_started_at = CASE WHEN v_session.mode = 'self_paced' THEN v_now ELSE NULL END,
+        self_paced_revealed_at = NULL,
+        self_paced_finished_at = NULL
+    WHERE session_id = v_session.id;
+
+    UPDATE public.quiz_sessions
+    SET status = CASE WHEN mode = 'self_paced' THEN 'active' ELSE 'lobby' END,
+        current_question_index = 0,
+        started_at = CASE WHEN mode = 'self_paced' THEN v_now ELSE NULL END,
+        finished_at = NULL,
+        question_started_at = NULL,
+        question_ends_at = NULL,
+        reveal_ends_at = NULL,
+        paused_remaining_ms = NULL,
+        paused_from_status = NULL
+    WHERE id = v_session.id
+    RETURNING * INTO v_session;
+  END IF;
+
+  PERFORM public.bump_session_pulse(v_session.id, 'admin_' || p_action);
+  RETURN v_session;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.admin_generate_otps(
+  p_group_id uuid,
+  p_session_id uuid DEFAULT NULL,
+  p_otp_type text DEFAULT 'shared',
+  p_count integer DEFAULT 1,
+  p_max_uses integer DEFAULT NULL,
+  p_expires_at timestamptz DEFAULT NULL,
+  p_label text DEFAULT NULL,
+  p_entries jsonb DEFAULT NULL -- optional array of {"name": "...", "student_id": "..."} for single_use batch
+)
+RETURNS SETOF public.otp_codes
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, extensions
+AS $$
+DECLARE
+  v_total integer;
+  v_i integer;
+  v_code text;
+  v_entry jsonb;
+  v_inserted public.otp_codes;
+  v_attempts integer;
+BEGIN
+  IF NOT public.is_admin() THEN
+    RAISE EXCEPTION 'FORBIDDEN';
+  END IF;
+
+  IF p_otp_type = 'single_use' AND p_entries IS NOT NULL AND jsonb_typeof(p_entries) = 'array' AND jsonb_array_length(p_entries) > 0 THEN
+    v_total := least(500, jsonb_array_length(p_entries));
+  ELSE
+    v_total := greatest(1, least(500, coalesce(p_count, 1)));
+  END IF;
+
+  FOR v_i IN 0..(v_total - 1) LOOP
+    v_entry := CASE
+      WHEN p_otp_type = 'single_use' AND p_entries IS NOT NULL AND jsonb_typeof(p_entries) = 'array'
+        THEN p_entries->v_i
+      ELSE NULL
+    END;
+
+    v_attempts := 0;
+    LOOP
+      v_attempts := v_attempts + 1;
+      v_code := public.generate_random_otp_code(8);
+      EXIT WHEN NOT EXISTS (SELECT 1 FROM public.otp_codes WHERE code = v_code) OR v_attempts > 15;
+    END LOOP;
+
+    INSERT INTO public.otp_codes (
+      group_id,
+      session_id,
+      code,
+      otp_type,
+      label,
+      assigned_student_name,
+      assigned_student_id,
+      max_uses,
+      expires_at,
+      is_active,
+      created_by
+    ) VALUES (
+      p_group_id,
+      p_session_id,
+      v_code,
+      p_otp_type,
+      nullif(trim(coalesce(p_label, '')), ''),
+      nullif(trim(coalesce(v_entry->>'name', '')), ''),
+      nullif(trim(coalesce(v_entry->>'student_id', '')), ''),
+      CASE WHEN p_otp_type = 'single_use' THEN 1 ELSE p_max_uses END,
+      p_expires_at,
+      true,
+      auth.uid()
+    )
+    RETURNING * INTO v_inserted;
+
+    RETURN NEXT v_inserted;
+  END LOOP;
+END;
+$$;
+
+-- ----------------------------------------------------------------------------
+-- 6. ROW LEVEL SECURITY (RLS)
+-- ----------------------------------------------------------------------------
+
+ALTER TABLE public.admin_profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.groups ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.quizzes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.questions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.quiz_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.session_pulse ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.otp_codes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.session_participants ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.answers ENABLE ROW LEVEL SECURITY;
+
+-- Admin full access policies
+DROP POLICY IF EXISTS admin_all_admin_profiles ON public.admin_profiles;
+CREATE POLICY admin_all_admin_profiles ON public.admin_profiles
+  FOR ALL TO authenticated USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+DROP POLICY IF EXISTS admin_all_groups ON public.groups;
+CREATE POLICY admin_all_groups ON public.groups
+  FOR ALL TO authenticated USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+DROP POLICY IF EXISTS admin_all_quizzes ON public.quizzes;
+CREATE POLICY admin_all_quizzes ON public.quizzes
+  FOR ALL TO authenticated USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+DROP POLICY IF EXISTS admin_all_questions ON public.questions;
+CREATE POLICY admin_all_questions ON public.questions
+  FOR ALL TO authenticated USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+DROP POLICY IF EXISTS admin_all_sessions ON public.quiz_sessions;
+CREATE POLICY admin_all_sessions ON public.quiz_sessions
+  FOR ALL TO authenticated USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+DROP POLICY IF EXISTS admin_all_otps ON public.otp_codes;
+CREATE POLICY admin_all_otps ON public.otp_codes
+  FOR ALL TO authenticated USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+DROP POLICY IF EXISTS admin_all_participants ON public.session_participants;
+CREATE POLICY admin_all_participants ON public.session_participants
+  FOR ALL TO authenticated USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+DROP POLICY IF EXISTS admin_all_answers ON public.answers;
+CREATE POLICY admin_all_answers ON public.answers
+  FOR ALL TO authenticated USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+-- Public read-only access ONLY to session_pulse (contains no private info; enables Realtime)
+DROP POLICY IF EXISTS public_read_pulse ON public.session_pulse;
+CREATE POLICY public_read_pulse ON public.session_pulse
+  FOR SELECT TO anon, authenticated USING (true);
+
+DROP POLICY IF EXISTS admin_write_pulse ON public.session_pulse;
+CREATE POLICY admin_write_pulse ON public.session_pulse
+  FOR ALL TO authenticated USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+-- Explicit EXECUTE grants for RPC functions
+GRANT EXECUTE ON FUNCTION public.join_session_with_otp(text, text, text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.set_participant_ready(text, boolean) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.get_student_session_state(text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.submit_answer(text, uuid, text[]) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.advance_self_paced_question(text, text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.get_session_statistics(uuid, text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.admin_create_session(uuid, uuid, text, text, timestamptz, boolean, integer) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.admin_control_session(uuid, text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.admin_generate_otps(uuid, uuid, text, integer, integer, timestamptz, text, jsonb) TO authenticated;
+
+-- ----------------------------------------------------------------------------
+-- 7. REALTIME PUBLICATION
+-- ----------------------------------------------------------------------------
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables
+    WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'session_pulse'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.session_pulse;
+  END IF;
+END $$;
+
+-- ----------------------------------------------------------------------------
+-- 8. STORAGE BUCKET FOR QUESTION & EXPLANATION ATTACHMENTS
+-- ----------------------------------------------------------------------------
+
+INSERT INTO storage.buckets (id, name, public)
+VALUES ('quiz-assets', 'quiz-assets', true)
+ON CONFLICT (id) DO NOTHING;
+
+DROP POLICY IF EXISTS quiz_assets_public_read ON storage.objects;
+CREATE POLICY quiz_assets_public_read ON storage.objects
+  FOR SELECT TO public USING (bucket_id = 'quiz-assets');
+
+DROP POLICY IF EXISTS quiz_assets_admin_write ON storage.objects;
+CREATE POLICY quiz_assets_admin_write ON storage.objects
+  FOR INSERT TO authenticated WITH CHECK (bucket_id = 'quiz-assets' AND public.is_admin());
+
+DROP POLICY IF EXISTS quiz_assets_admin_delete ON storage.objects;
+CREATE POLICY quiz_assets_admin_delete ON storage.objects
+  FOR DELETE TO authenticated USING (bucket_id = 'quiz-assets' AND public.is_admin());

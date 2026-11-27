@@ -1,0 +1,108 @@
+import React, { useState } from 'react';
+import { useI18n } from '../../i18n';
+import type { Group } from '../../types/quiz';
+import { GroupsTab } from './GroupsTab';
+import { GroupDetailView } from './GroupDetailView';
+import { QuizzesTab } from './QuizzesTab';
+import { QuizEditorView } from './QuizEditorView';
+import { SessionsTab } from './SessionsTab';
+import { SessionMonitorView } from './SessionMonitorView';
+
+type AdminView =
+  | { tab: 'groups' }
+  | { tab: 'group_detail'; group: Group }
+  | { tab: 'quizzes' }
+  | { tab: 'quiz_editor'; quizId: string }
+  | { tab: 'sessions' }
+  | { tab: 'session_monitor'; sessionId: string; returnGroup?: Group };
+
+export const AdminLayout: React.FC = () => {
+  const { t } = useI18n();
+  const [view, setView] = useState<AdminView>({ tab: 'groups' });
+
+  const activeNav: 'groups' | 'quizzes' | 'sessions' =
+    view.tab === 'groups' || view.tab === 'group_detail'
+      ? 'groups'
+      : view.tab === 'quizzes' || view.tab === 'quiz_editor'
+        ? 'quizzes'
+        : 'sessions';
+
+  return (
+    <main className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 space-y-6">
+      <nav className="inline-flex bg-[#EFEDE6] p-1 rounded-md gap-1">
+        <button
+          type="button"
+          onClick={() => setView({ tab: 'groups' })}
+          className={`px-4 py-2 rounded text-sm font-medium cursor-pointer transition-colors ${
+            activeNav === 'groups'
+              ? 'bg-[#FFFFFF] text-[#181A1F]'
+              : 'bg-transparent text-[#4E5563] hover:text-[#181A1F]'
+          }`}
+        >
+          {t.admin.navGroups}
+        </button>
+        <button
+          type="button"
+          onClick={() => setView({ tab: 'quizzes' })}
+          className={`px-4 py-2 rounded text-sm font-medium cursor-pointer transition-colors ${
+            activeNav === 'quizzes'
+              ? 'bg-[#FFFFFF] text-[#181A1F]'
+              : 'bg-transparent text-[#4E5563] hover:text-[#181A1F]'
+          }`}
+        >
+          {t.admin.navQuizzes}
+        </button>
+        <button
+          type="button"
+          onClick={() => setView({ tab: 'sessions' })}
+          className={`px-4 py-2 rounded text-sm font-medium cursor-pointer transition-colors ${
+            activeNav === 'sessions'
+              ? 'bg-[#FFFFFF] text-[#181A1F]'
+              : 'bg-transparent text-[#4E5563] hover:text-[#181A1F]'
+          }`}
+        >
+          {t.admin.navSessions}
+        </button>
+      </nav>
+
+      {view.tab === 'groups' && (
+        <GroupsTab onSelectGroup={(group) => setView({ tab: 'group_detail', group })} />
+      )}
+
+      {view.tab === 'group_detail' && (
+        <GroupDetailView
+          group={view.group}
+          onBack={() => setView({ tab: 'groups' })}
+          onOpenMonitor={(sessionId) =>
+            setView({ tab: 'session_monitor', sessionId, returnGroup: view.group })
+          }
+        />
+      )}
+
+      {view.tab === 'quizzes' && (
+        <QuizzesTab onEditQuiz={(quizId) => setView({ tab: 'quiz_editor', quizId })} />
+      )}
+
+      {view.tab === 'quiz_editor' && (
+        <QuizEditorView quizId={view.quizId} onBack={() => setView({ tab: 'quizzes' })} />
+      )}
+
+      {view.tab === 'sessions' && (
+        <SessionsTab
+          onOpenMonitor={(sessionId) => setView({ tab: 'session_monitor', sessionId })}
+        />
+      )}
+
+      {view.tab === 'session_monitor' && (
+        <SessionMonitorView
+          sessionId={view.sessionId}
+          onBack={() =>
+            view.returnGroup
+              ? setView({ tab: 'group_detail', group: view.returnGroup })
+              : setView({ tab: 'sessions' })
+          }
+        />
+      )}
+    </main>
+  );
+};

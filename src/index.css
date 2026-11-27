@@ -1,0 +1,204 @@
+@import "tailwindcss";
+
+:root {
+  --bg-canvas: #f6f5f0;
+  --bg-sheet: #ffffff;
+  --bg-subtle: #efede6;
+  --bg-hover: #e5e2d9;
+  --bg-inset: #f2f0ea;
+
+  --ink-primary: #181a1f;
+  --ink-secondary: #4e5563;
+  --ink-muted: #767d8a;
+
+  --accent: #1d3557;
+  --accent-hover: #142742;
+  --accent-wash: #e7eef6;
+  --accent-wash-strong: #d5e2f0;
+
+  --correct: #1f6b48;
+  --correct-wash: #e5f2ec;
+
+  --incorrect: #9e2a2b;
+  --incorrect-wash: #f8e8e8;
+
+  --warning: #9a6316;
+  --warning-wash: #f7efe1;
+}
+
+@layer base {
+  html {
+    font-family: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background-color: var(--bg-canvas);
+    color: var(--ink-primary);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3, .font-academic {
+    font-family: 'Source Serif 4', Georgia, Cambria, serif;
+    letter-spacing: -0.015em;
+  }
+
+  code, pre, .font-mono-tabular {
+    font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  button, input, textarea, select {
+    border: none;
+    outline: none;
+  }
+
+  button:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible,
+  a:focus-visible {
+    box-shadow: 0 0 0 2px var(--accent);
+  }
+
+  select {
+    appearance: none;
+    -webkit-appearance: none;
+    -moz-appearance: none;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Elevated academic sheet without any borderlines or gradients */
+.sheet {
+  background-color: var(--bg-sheet);
+  box-shadow: 0 1px 3px rgba(24, 26, 31, 0.04), 0 8px 24px rgba(24, 26, 31, 0.03);
+}
+
+.sheet-flat {
+  background-color: var(--bg-sheet);
+}
+
+.surface-subtle {
+  background-color: var(--bg-subtle);
+}
+
+.surface-inset {
+  background-color: var(--bg-inset);
+}
+
+.field-input {
+  width: 100%;
+  background-color: var(--bg-subtle);
+  color: var(--ink-primary);
+  border-radius: 6px;
+  padding: 0.6875rem 0.875rem;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  transition: background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.field-input::placeholder {
+  color: var(--ink-muted);
+}
+
+.field-input:hover {
+  background-color: var(--bg-hover);
+}
+
+.field-input:focus {
+  background-color: var(--bg-sheet);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  background-color: var(--accent);
+  color: #ffffff;
+  font-weight: 500;
+  font-size: 0.9375rem;
+  padding: 0.65rem 1.25rem;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 140ms ease, opacity 140ms ease;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background-color: var(--accent-hover);
+}
+
+.btn-primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  background-color: var(--bg-subtle);
+  color: var(--ink-primary);
+  font-weight: 500;
+  font-size: 0.9375rem;
+  padding: 0.65rem 1.15rem;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 140ms ease, opacity 140ms ease;
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background-color: var(--bg-hover);
+}
+
+.btn-secondary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn-danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  background-color: var(--incorrect-wash);
+  color: var(--incorrect);
+  font-weight: 500;
+  font-size: 0.9375rem;
+  padding: 0.65rem 1.15rem;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 140ms ease, opacity 140ms ease;
+}
+
+.btn-danger:hover:not(:disabled) {
+  background-color: #f0d5d5;
+}
+
+.btn-danger:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  background-color: transparent;
+  color: var(--ink-secondary);
+  font-weight: 500;
+  font-size: 0.875rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.btn-ghost:hover:not(:disabled) {
+  background-color: var(--bg-subtle);
+  color: var(--ink-primary);
+}
