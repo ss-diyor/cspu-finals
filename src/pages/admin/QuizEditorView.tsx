@@ -449,6 +449,12 @@ export const QuizEditorView: React.FC<QuizEditorViewProps> = ({ quizId, onBack }
         {/* Right: Poll / Quiz Behavior Switches */}
         <div className="lg:col-span-7 sheet rounded-lg p-6 space-y-1">
           <ToggleSwitch
+            checked={Boolean(quiz.is_public)}
+            onChange={(v) => updateQuizField('is_public', v)}
+            label={t.admin.settingIsPublic}
+            description={t.admin.settingIsPublicDesc}
+          />
+          <ToggleSwitch
             checked={quiz.show_who_voted}
             onChange={(v) => updateQuizField('show_who_voted', v)}
             label={t.admin.settingShowWhoVoted}

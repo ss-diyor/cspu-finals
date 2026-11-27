@@ -64,17 +64,17 @@ export const TimerBar: React.FC<TimerBarProps> = ({
   const ratio = Math.max(0, Math.min(1, remainingMs / totalMs));
   const remSec = remainingMs / 1000;
 
-  let barColor = '#1D3557';
-  let textColor = '#181A1F';
+  let barColor = 'var(--accent)';
+  let textColor = 'var(--ink-primary)';
   if (isPaused) {
-    barColor = '#767D8A';
-    textColor = '#4E5563';
+    barColor = 'var(--ink-muted)';
+    textColor = 'var(--ink-secondary)';
   } else if (ratio <= 0.15 || remSec <= 5) {
-    barColor = '#9E2A2B';
-    textColor = '#9E2A2B';
+    barColor = 'var(--incorrect)';
+    textColor = 'var(--incorrect)';
   } else if (ratio <= 0.35 || remSec <= 10) {
-    barColor = '#9A6316';
-    textColor = '#9A6316';
+    barColor = 'var(--warning)';
+    textColor = 'var(--warning)';
   }
 
   return (

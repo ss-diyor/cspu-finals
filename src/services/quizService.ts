@@ -5,6 +5,8 @@ import type {
   Group,
   JoinSessionResult,
   OtpCode,
+  PublicQuizPracticeBundle,
+  PublicQuizSummary,
   Question,
   QuestionDraft,
   QuestionSelectionMode,
@@ -35,6 +37,10 @@ export interface QuizService {
   advanceSelfPaced(accessToken: string, action: 'reveal' | 'next'): Promise<{ finished?: boolean }>;
   getSessionStatistics(sessionId: string, accessToken?: string): Promise<SessionStatistics>;
   subscribeSessionPulse(sessionId: string, onPulse: () => void): () => void;
+
+  // Open Practice (Public Quizzes without OTP)
+  listPublicQuizzes(): Promise<PublicQuizSummary[]>;
+  getPublicQuizPractice(quizId: string): Promise<PublicQuizPracticeBundle>;
 
   // Admin Groups
   listGroups(): Promise<Group[]>;

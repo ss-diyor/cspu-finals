@@ -1,18 +1,23 @@
 import React, { useEffect, useState } from 'react';
 import { I18nProvider } from './i18n';
+import { ThemeProvider } from './lib/theme';
 import type { AdminUser, JoinSessionResult } from './types/quiz';
 import { quizService } from './services/quizService';
-import { AppHeader } from './components/AppHeader';
+import { AppHeader, type AppRoute } from './components/AppHeader';
 import { ScrollToTopButton } from './components/ScrollToTopButton';
 import { JoinPage } from './pages/JoinPage';
+import { PracticePage } from './pages/PracticePage';
 import { SessionRoomPage } from './pages/SessionRoomPage';
 import { AdminLoginPage } from './pages/AdminLoginPage';
 import { AdminLayout } from './pages/admin/AdminLayout';
 
 const SAVED_SESSION_KEY = 'cspu_finals_student_session';
 
-function readInitialRoute(): 'student' | 'admin' {
-  return window.location.pathname.startsWith('/admin') ? 'admin' : 'student';
+function readInitialRoute(): AppRoute {
+  const p = window.location.pathname;
+  if (p.startsWith('/admin')) return 'admin';
+  if (p.startsWith('/practice')) return 'practice';
+  return 'student';
 }
 
 function readSavedStudentSession(): JoinSessionResult | null {
@@ -25,12 +30,14 @@ function readSavedStudentSession(): JoinSessionResult | null {
 }
 
 const AppShell: React.FC = () => {
-  const [route, setRoute] = useState<'student' | 'admin'>(readInitialRoute);
+  const [route, setRoute] = useState<AppRoute>(readInitialRoute);
   const [adminUser, setAdminUser] = useState<AdminUser | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
 
   const [savedSession, setSavedSession] = useState<JoinSessionResult | null>(readSavedStudentSession);
   const [activeStudentSession, setActiveStudentSession] = useState<JoinSessionResult | null>(null);
+  const [selectedPracticeQuizId, setSelectedPracticeQuizId] = useState<string | null>(null);
+  const [hasBottomDock, setHasBottomDock] = useState(false);
 
   useEffect(() => {
     const onPop = () => setRoute(readInitialRoute());
@@ -56,12 +63,27 @@ const AppShell: React.FC = () => {
     };
   }, []);
 
-  const navigate = (target: 'student' | 'admin') => {
+  const navigate = (target: AppRoute) => {
+    if (target !== 'practice') {
+      setSelectedPracticeQuizId(null);
+    }
+    if (target === 'practice') {
+      setActiveStudentSession(null);
+    }
     setRoute(target);
-    const nextPath = target === 'admin' ? '/admin' : '/';
+    const nextPath = target === 'admin' ? '/admin' : target === 'practice' ? '/practice' : '/';
     if (window.location.pathname !== nextPath) {
       window.history.pushState({}, '', nextPath);
     }
+  };
+
+  const handleOpenPracticeQuiz = (quizId: string) => {
+    setSelectedPracticeQuizId(quizId);
+    setRoute('practice');
+    if (window.location.pathname !== '/practice') {
+      window.history.pushState({}, '', '/practice');
+    }
+    window.scrollTo(0, 0);
   };
 
   const handleJoined = (result: JoinSessionResult) => {
@@ -72,6 +94,7 @@ const AppShell: React.FC = () => {
 
   const handleLeaveRoom = () => {
     setActiveStudentSession(null);
+    setHasBottomDock(false);
   };
 
   const handleClearSaved = () => {
@@ -96,7 +119,11 @@ const AppShell: React.FC = () => {
 
       {route === 'student' ? (
         activeStudentSession ? (
-          <SessionRoomPage sessionInfo={activeStudentSession} onLeave={handleLeaveRoom} />
+          <SessionRoomPage
+            sessionInfo={activeStudentSession}
+            onLeave={handleLeaveRoom}
+            onActiveDockChange={setHasBottomDock}
+          />
         ) : (
           <JoinPage
             savedSession={savedSession}
@@ -105,8 +132,16 @@ const AppShell: React.FC = () => {
             }}
             onClearSaved={handleClearSaved}
             onJoined={handleJoined}
+            onOpenPracticeQuiz={handleOpenPracticeQuiz}
+            onOpenAllPractice={() => navigate('practice')}
           />
         )
+      ) : route === 'practice' ? (
+        <PracticePage
+          initialQuizId={selectedPracticeQuizId}
+          onClearInitialQuiz={() => setSelectedPracticeQuizId(null)}
+          onActiveDockChange={setHasBottomDock}
+        />
       ) : !authChecked ? (
         <div className="max-w-md mx-auto py-20 text-center text-sm text-[#767D8A]">...</div>
       ) : adminUser ? (
@@ -115,15 +150,17 @@ const AppShell: React.FC = () => {
         <AdminLoginPage onSignedIn={(user) => setAdminUser(user)} />
       )}
 
-      <ScrollToTopButton />
+      <ScrollToTopButton hasBottomDock={hasBottomDock} />
     </div>
   );
 };
 
 export const App: React.FC = () => (
-  <I18nProvider>
-    <AppShell />
-  </I18nProvider>
+  <ThemeProvider>
+    <I18nProvider>
+      <AppShell />
+    </I18nProvider>
+  </ThemeProvider>
 );
 
 export default App;

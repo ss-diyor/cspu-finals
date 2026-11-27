@@ -6,6 +6,8 @@ import type {
   JoinSessionResult,
   OptionVoteSummary,
   OtpCode,
+  PublicQuizPracticeBundle,
+  PublicQuizSummary,
   Question,
   QuestionDraft,
   QuestionSelectionMode,
@@ -268,6 +270,7 @@ function seedDemoStore(): DemoStore {
         title: 'Final Examination Mock — Assessment & Research',
         description: 'Four foundational items covering assessment alignment, taxonomy, statistics, and reliability.',
         subject: 'Educational Methodology',
+        is_public: true,
         show_who_voted: true,
         allow_multiple_answers: false,
         allow_revoting: false,
@@ -1099,6 +1102,7 @@ export const demoService: QuizService = {
       title: input.title.trim(),
       description: (input.description ?? '').trim(),
       subject: (input.subject ?? '').trim(),
+      is_public: input.is_public ?? false,
       show_who_voted: input.show_who_voted ?? true,
       allow_multiple_answers: input.allow_multiple_answers ?? false,
       allow_revoting: input.allow_revoting ?? false,
@@ -1505,5 +1509,47 @@ export const demoService: QuizService = {
     const store = loadStore();
     store.otps = store.otps.filter((o) => o.id !== otpId);
     saveStore(store);
+  },
+
+  async listPublicQuizzes(): Promise<PublicQuizSummary[]> {
+    const store = loadStore();
+    return store.quizzes
+      .filter((qz) => Boolean(qz.is_public))
+      .map((qz) => {
+        const qs = store.questions
+          .filter((q) => q.quiz_id === qz.id)
+          .sort((a, b) => a.position - b.position);
+        const variantCounts: Record<string, number> = {};
+        for (const item of qs) {
+          const v = item.variant?.trim();
+          if (v) variantCounts[v] = (variantCounts[v] ?? 0) + 1;
+        }
+        return {
+          id: qz.id,
+          title: qz.title,
+          description: qz.description,
+          subject: qz.subject,
+          is_public: true,
+          allow_multiple_answers: qz.allow_multiple_answers,
+          shuffle_options: qz.shuffle_options,
+          default_time_limit_sec: qz.default_time_limit_sec,
+          show_explanation_mode: qz.show_explanation_mode,
+          question_count: qs.length,
+          variant_counts: variantCounts,
+          updated_at: qz.updated_at,
+        };
+      })
+      .filter((item) => item.question_count > 0)
+      .sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+  },
+
+  async getPublicQuizPractice(quizId: string): Promise<PublicQuizPracticeBundle> {
+    const store = loadStore();
+    const quiz = store.quizzes.find((q) => q.id === quizId && Boolean(q.is_public));
+    if (!quiz) throw new Error('QUIZ_NOT_PUBLIC');
+    const questions = store.questions
+      .filter((q) => q.quiz_id === quizId)
+      .sort((a, b) => a.position - b.position);
+    return { quiz, questions };
   },
 };

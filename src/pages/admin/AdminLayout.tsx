@@ -28,7 +28,7 @@ export const AdminLayout: React.FC = () => {
         : 'sessions';
 
   return (
-    <main className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 space-y-6">
+    <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 space-y-6">
       <nav className="inline-flex bg-[#EFEDE6] p-1 rounded-md gap-1">
         <button
           type="button"

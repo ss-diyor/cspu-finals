@@ -27,6 +27,7 @@ export interface Quiz {
   title: string;
   description: string;
   subject: string;
+  is_public?: boolean;
   show_who_voted: boolean;
   allow_multiple_answers: boolean;
   allow_revoting: boolean;
@@ -40,6 +41,26 @@ export interface Quiz {
   updated_at: string;
   question_count?: number;
   variant_counts?: Record<string, number>;
+}
+
+export interface PublicQuizSummary {
+  id: string;
+  title: string;
+  description: string;
+  subject: string;
+  is_public: boolean;
+  allow_multiple_answers: boolean;
+  shuffle_options: boolean;
+  default_time_limit_sec: number;
+  show_explanation_mode: ExplanationMode;
+  question_count: number;
+  variant_counts: Record<string, number>;
+  updated_at: string;
+}
+
+export interface PublicQuizPracticeBundle {
+  quiz: Quiz;
+  questions: Question[];
 }
 
 export interface Question {

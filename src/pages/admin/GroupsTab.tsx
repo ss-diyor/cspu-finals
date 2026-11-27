@@ -100,7 +100,7 @@ export const GroupsTab: React.FC<GroupsTabProps> = ({ onSelectGroup }) => {
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {groups.map((grp) => (
             <div key={grp.id} className="sheet rounded-lg p-6 flex flex-col justify-between gap-5">
               <div>

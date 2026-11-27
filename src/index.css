@@ -6,6 +6,10 @@
   --bg-subtle: #efede6;
   --bg-hover: #e5e2d9;
   --bg-inset: #f2f0ea;
+  --bg-soft-blue: #f3f7fc;
+  --bg-soft-paper: #f8f7f3;
+  --bg-chip-muted: #e3e0d6;
+  --bg-track-off: #cfcbc0;
 
   --ink-primary: #181a1f;
   --ink-secondary: #4e5563;
@@ -13,17 +17,61 @@
 
   --accent: #1d3557;
   --accent-hover: #142742;
+  --accent-text: #1d3557;
   --accent-wash: #e7eef6;
   --accent-wash-strong: #d5e2f0;
+  --accent-soft: #c9d6e8;
 
   --correct: #1f6b48;
   --correct-wash: #e5f2ec;
 
   --incorrect: #9e2a2b;
   --incorrect-wash: #f8e8e8;
+  --incorrect-hover: #f0d5d5;
 
   --warning: #9a6316;
   --warning-wash: #f7efe1;
+
+  --sheet-shadow: 0 1px 3px rgba(24, 26, 31, 0.04), 0 8px 24px rgba(24, 26, 31, 0.03);
+  --dock-shadow: 0 -4px 20px rgba(24, 26, 31, 0.08);
+  --fab-shadow: 0 4px 16px rgba(24, 26, 31, 0.16);
+}
+
+html.dark {
+  --bg-canvas: #11141a;
+  --bg-sheet: #191e27;
+  --bg-subtle: #232a37;
+  --bg-hover: #2c3546;
+  --bg-inset: #1f2632;
+  --bg-soft-blue: #1a2434;
+  --bg-soft-paper: #1d232e;
+  --bg-chip-muted: #2a3242;
+  --bg-track-off: #3c4659;
+
+  --ink-primary: #f1efe9;
+  --ink-secondary: #b5becc;
+  --ink-muted: #8490a3;
+
+  --accent: #3b699e;
+  --accent-hover: #497ab3;
+  --accent-text: #8ebbf0;
+  --accent-wash: #1e2d42;
+  --accent-wash-strong: #273b57;
+  --accent-soft: #6f94bf;
+
+  --correct: #4ec48d;
+  --correct-wash: #162e24;
+
+  --incorrect: #f0747b;
+  --incorrect-wash: #341b20;
+  --incorrect-hover: #45232a;
+
+  --warning: #eab45c;
+  --warning-wash: #322616;
+
+  --sheet-shadow: 0 2px 6px rgba(0, 0, 0, 0.28), 0 12px 28px rgba(0, 0, 0, 0.22);
+  --dock-shadow: 0 -6px 24px rgba(0, 0, 0, 0.42);
+  --fab-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
 }
 
 @layer base {
@@ -33,6 +81,12 @@
     color: var(--ink-primary);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    transition: background-color 160ms ease, color 160ms ease;
+  }
+
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--ink-primary);
   }
 
   h1, h2, h3, .font-academic {
@@ -72,7 +126,7 @@
 /* Elevated academic sheet without any borderlines or gradients */
 .sheet {
   background-color: var(--bg-sheet);
-  box-shadow: 0 1px 3px rgba(24, 26, 31, 0.04), 0 8px 24px rgba(24, 26, 31, 0.03);
+  box-shadow: var(--sheet-shadow);
 }
 
 .sheet-flat {
@@ -85,6 +139,11 @@
 
 .surface-inset {
   background-color: var(--bg-inset);
+}
+
+.quiz-action-dock {
+  background-color: var(--bg-sheet);
+  box-shadow: var(--dock-shadow);
 }
 
 .field-input {
@@ -175,7 +234,7 @@
 }
 
 .btn-danger:hover:not(:disabled) {
-  background-color: #f0d5d5;
+  background-color: var(--incorrect-hover);
 }
 
 .btn-danger:disabled {
@@ -201,4 +260,56 @@
 .btn-ghost:hover:not(:disabled) {
   background-color: var(--bg-subtle);
   color: var(--ink-primary);
+}
+
+/* ============================================================================
+   Dark Theme Tonal Surface & Ink Overrides
+   Maps our curated flat academic palette cleanly without introducing any
+   borderlines or gradients.
+   ============================================================================ */
+
+html.dark .bg-\[\#F6F5F0\] { background-color: var(--bg-canvas); }
+html.dark .bg-\[\#FFFFFF\] { background-color: var(--bg-sheet); }
+html.dark .bg-\[\#FFFFFF\]\/80 { background-color: rgba(25, 30, 39, 0.82); }
+html.dark .bg-\[\#FFFFFF\]\/90 { background-color: rgba(25, 30, 39, 0.92); }
+html.dark .bg-\[\#EFEDE6\] { background-color: var(--bg-subtle); }
+html.dark .bg-\[\#F2F0EA\] { background-color: var(--bg-inset); }
+html.dark .bg-\[\#E5E2D9\] { background-color: var(--bg-hover); }
+html.dark .bg-\[\#E3E0D6\] { background-color: var(--bg-chip-muted); }
+html.dark .bg-\[\#CFCBC0\] { background-color: var(--bg-track-off); }
+html.dark .bg-\[\#F3F7FC\] { background-color: var(--bg-soft-blue); }
+html.dark .bg-\[\#F8F7F3\] { background-color: var(--bg-soft-paper); }
+html.dark .bg-\[\#E7EEF6\] { background-color: var(--accent-wash); }
+html.dark .bg-\[\#C9D6E8\] { background-color: var(--accent-soft); }
+html.dark .bg-\[\#1D3557\] { background-color: var(--accent); }
+html.dark .bg-\[\#1F6B48\] { background-color: #248a5c; }
+html.dark .bg-\[\#9E2A2B\] { background-color: #b93840; }
+html.dark .bg-\[\#E5F2EC\] { background-color: var(--correct-wash); }
+html.dark .bg-\[\#F8E8E8\] { background-color: var(--incorrect-wash); }
+html.dark .bg-\[\#F7EFE1\] { background-color: var(--warning-wash); }
+html.dark .bg-\[\#181A1F\]\/45 { background-color: rgba(5, 8, 12, 0.72); }
+
+html.dark .hover\:bg-\[\#142742\]:hover { background-color: var(--accent-hover); }
+html.dark .hover\:bg-\[\#D5E2F0\]:hover { background-color: var(--accent-wash-strong); }
+html.dark .hover\:bg-\[\#E5E2D9\]:hover { background-color: var(--bg-hover); }
+html.dark .hover\:bg-\[\#E7E4DC\]:hover { background-color: var(--bg-hover); }
+html.dark .hover\:bg-\[\#E7EEF6\]:hover { background-color: var(--accent-wash); }
+html.dark .hover\:bg-\[\#EFEDE6\]:hover { background-color: var(--bg-subtle); }
+html.dark .hover\:bg-\[\#F6F5F0\]:hover { background-color: var(--bg-inset); }
+html.dark .hover\:bg-\[\#F8E8E8\]:hover { background-color: var(--incorrect-wash); }
+
+html.dark .text-\[\#181A1F\] { color: var(--ink-primary); }
+html.dark .text-\[\#4E5563\] { color: var(--ink-secondary); }
+html.dark .text-\[\#767D8A\] { color: var(--ink-muted); }
+html.dark .text-\[\#1D3557\] { color: var(--accent-text); }
+html.dark .text-\[\#1F6B48\] { color: var(--correct); }
+html.dark .text-\[\#9E2A2B\] { color: var(--incorrect); }
+html.dark .text-\[\#9A6316\] { color: var(--warning); }
+
+html.dark .hover\:text-\[\#181A1F\]:hover { color: var(--ink-primary); }
+html.dark .hover\:text-\[\#9E2A2B\]:hover { color: var(--incorrect); }
+
+html.dark ::selection {
+  background-color: #273b57;
+  color: #f1efe9;
 }

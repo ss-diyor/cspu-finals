@@ -7,6 +7,8 @@ import type {
   JoinSessionResult,
   OptionVoteSummary,
   OtpCode,
+  PublicQuizPracticeBundle,
+  PublicQuizSummary,
   Question,
   QuestionDraft,
   QuestionSelectionMode,
@@ -141,6 +143,22 @@ export const supabaseService: QuizService = {
     };
   },
 
+  async listPublicQuizzes(): Promise<PublicQuizSummary[]> {
+    const client = requireClient();
+    const { data, error } = await client.rpc('list_public_quizzes');
+    if (error) throw new Error(error.message);
+    return (Array.isArray(data) ? data : []) as PublicQuizSummary[];
+  },
+
+  async getPublicQuizPractice(quizId: string): Promise<PublicQuizPracticeBundle> {
+    const client = requireClient();
+    const { data, error } = await client.rpc('get_public_quiz_practice', {
+      p_quiz_id: quizId,
+    });
+    if (error) throw new Error(error.message);
+    return data as PublicQuizPracticeBundle;
+  },
+
   async listGroups(): Promise<Group[]> {
     const client = requireClient();
     const { data, error } = await client
@@ -232,6 +250,7 @@ export const supabaseService: QuizService = {
         title: input.title.trim(),
         description: (input.description ?? '').trim(),
         subject: (input.subject ?? '').trim(),
+        is_public: input.is_public ?? false,
         show_who_voted: input.show_who_voted ?? true,
         allow_multiple_answers: input.allow_multiple_answers ?? false,
         allow_revoting: input.allow_revoting ?? false,

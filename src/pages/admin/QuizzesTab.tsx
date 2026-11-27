@@ -3,6 +3,7 @@ import { useI18n } from '../../i18n';
 import type { Quiz } from '../../types/quiz';
 import { quizService } from '../../services/quizService';
 import { Modal } from '../../components/Modal';
+import { ToggleSwitch } from '../../components/ToggleSwitch';
 
 interface QuizzesTabProps {
   onEditQuiz: (quizId: string) => void;
@@ -14,10 +15,12 @@ export const QuizzesTab: React.FC<QuizzesTabProps> = ({ onEditQuiz }) => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
 
   const [title, setTitle] = useState('');
   const [subject, setSubject] = useState('');
   const [description, setDescription] = useState('');
+  const [isPublic, setIsPublic] = useState(false);
   const [creating, setCreating] = useState(false);
 
   const load = useCallback(async () => {
@@ -41,16 +44,37 @@ export const QuizzesTab: React.FC<QuizzesTabProps> = ({ onEditQuiz }) => {
     if (!title.trim()) return;
     setCreating(true);
     try {
-      const created = await quizService.createQuiz({ title, subject, description });
+      const created = await quizService.createQuiz({
+        title,
+        subject,
+        description,
+        is_public: isPublic,
+      });
       setModalOpen(false);
       setTitle('');
       setSubject('');
       setDescription('');
+      setIsPublic(false);
       onEditQuiz(created.id);
     } catch (err) {
       setError(errorText(err));
     } finally {
       setCreating(false);
+    }
+  };
+
+  const handleTogglePublic = async (quiz: Quiz) => {
+    setTogglingId(quiz.id);
+    setError(null);
+    try {
+      await quizService.updateQuiz(quiz.id, { is_public: !quiz.is_public });
+      setQuizzes((prev) =>
+        prev.map((q) => (q.id === quiz.id ? { ...q, is_public: !q.is_public } : q))
+      );
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setTogglingId(null);
     }
   };
 
@@ -96,14 +120,23 @@ export const QuizzesTab: React.FC<QuizzesTabProps> = ({ onEditQuiz }) => {
           </button>
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
           {quizzes.map((q) => (
             <div
               key={q.id}
-              className="sheet rounded-lg p-6 flex flex-wrap items-center justify-between gap-4"
+              className="sheet rounded-lg p-6 flex flex-col justify-between gap-5"
             >
-              <div className="space-y-2 max-w-2xl">
+              <div className="space-y-2.5">
                 <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span
+                    className={`px-2.5 py-0.5 rounded font-medium ${
+                      q.is_public
+                        ? 'bg-[#E5F2EC] text-[#1F6B48]'
+                        : 'bg-[#EFEDE6] text-[#767D8A]'
+                    }`}
+                  >
+                    {q.is_public ? t.admin.publicBadge : t.admin.privateBadge}
+                  </span>
                   {q.subject && (
                     <span className="px-2.5 py-0.5 rounded bg-[#E7EEF6] text-[#1D3557] font-medium">
                       {q.subject}
@@ -150,14 +183,28 @@ export const QuizzesTab: React.FC<QuizzesTabProps> = ({ onEditQuiz }) => {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => onEditQuiz(q.id)}
-                  className="btn-primary text-sm py-2 px-4"
-                >
-                  {t.app.edit}
-                </button>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onEditQuiz(q.id)}
+                    className="btn-primary text-sm py-2 px-4"
+                  >
+                    {t.app.edit}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={togglingId === q.id}
+                    onClick={() => void handleTogglePublic(q)}
+                    className={`text-xs font-medium py-2 px-3 rounded-md cursor-pointer transition-colors ${
+                      q.is_public
+                        ? 'bg-[#EFEDE6] text-[#4E5563] hover:bg-[#E5E2D9]'
+                        : 'bg-[#E5F2EC] text-[#1F6B48] hover:bg-[#EFEDE6]'
+                    }`}
+                  >
+                    {q.is_public ? t.admin.makePrivate : t.admin.makePublic}
+                  </button>
+                </div>
                 <button
                   type="button"
                   onClick={() => void handleDelete(q)}
@@ -207,6 +254,12 @@ export const QuizzesTab: React.FC<QuizzesTabProps> = ({ onEditQuiz }) => {
               className="field-input resize-y"
             />
           </div>
+          <ToggleSwitch
+            checked={isPublic}
+            onChange={setIsPublic}
+            label={t.admin.settingIsPublic}
+            description={t.admin.settingIsPublicDesc}
+          />
           <div className="flex items-center justify-end gap-3 pt-2">
             <button type="button" onClick={() => setModalOpen(false)} className="btn-secondary">
               {t.app.cancel}
