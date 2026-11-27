@@ -1,10 +1,13 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '../../i18n';
 import type { ExplanationMode, QuestionDraft, Quiz } from '../../types/quiz';
 import { quizService } from '../../services/quizService';
 import { optionLetter } from '../../lib/format';
+import { filterQuestionsByQuery } from '../../lib/questionSearch';
 import { ToggleSwitch } from '../../components/ToggleSwitch';
 import { BulkImportModal } from '../../components/BulkImportModal';
+
+const PAGE_SIZE = 25;
 
 interface QuizEditorViewProps {
   quizId: string;
@@ -40,6 +43,82 @@ export const QuizEditorView: React.FC<QuizEditorViewProps> = ({ quizId, onBack }
   const [savedNotice, setSavedNotice] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [bulkOpen, setBulkOpen] = useState(false);
+
+  // Search, Jump & Pagination state for large question banks (200-1000+ items)
+  const [searchQuery, setSearchQuery] = useState('');
+  const [jumpInput, setJumpInput] = useState('');
+  const [page, setPage] = useState<number>(0); // 0-based page, or -1 for Show All
+  const [highlightedIdx, setHighlightedIdx] = useState<number | null>(null);
+  const pendingScrollIdxRef = useRef<number | null>(null);
+  const highlightTimerRef = useRef<number | null>(null);
+
+  const isSearching = searchQuery.trim().length > 0;
+
+  const { matches: filteredMatches, exactNumber } = useMemo(
+    () => filterQuestionsByQuery(questions, searchQuery),
+    [questions, searchQuery]
+  );
+
+  const totalPages = Math.max(1, Math.ceil(questions.length / PAGE_SIZE));
+  const safePage = page === -1 ? -1 : Math.min(page, totalPages - 1);
+
+  const visibleItems = useMemo(() => {
+    if (isSearching) return filteredMatches;
+    if (safePage === -1 || questions.length <= PAGE_SIZE) return filteredMatches;
+    const start = safePage * PAGE_SIZE;
+    return filteredMatches.slice(start, start + PAGE_SIZE);
+  }, [filteredMatches, isSearching, safePage, questions.length]);
+
+  const jumpToQuestionNumber = useCallback(
+    (rawNum: number, clearFilter = true) => {
+      if (questions.length === 0 || !Number.isFinite(rawNum)) return;
+      const targetIdx = Math.max(0, Math.min(questions.length - 1, Math.round(rawNum) - 1));
+      if (clearFilter) setSearchQuery('');
+      if (page !== -1 && questions.length > PAGE_SIZE) {
+        setPage(Math.floor(targetIdx / PAGE_SIZE));
+      }
+      pendingScrollIdxRef.current = targetIdx;
+      setHighlightedIdx(targetIdx);
+      if (highlightTimerRef.current) window.clearTimeout(highlightTimerRef.current);
+      highlightTimerRef.current = window.setTimeout(() => {
+        setHighlightedIdx((curr) => (curr === targetIdx ? null : curr));
+      }, 2400);
+    },
+    [questions.length, page]
+  );
+
+  useEffect(() => {
+    const targetIdx = pendingScrollIdxRef.current;
+    if (targetIdx === null) return;
+    pendingScrollIdxRef.current = null;
+    window.requestAnimationFrame(() => {
+      const el = document.getElementById(`editor-question-${targetIdx}`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    });
+  }, [visibleItems, safePage, searchQuery, questions.length]);
+
+  const handleAddQuestion = () => {
+    const nextNum = questions.length + 1;
+    setQuestions((prev) => [...prev, emptyQuestion()]);
+    setSearchQuery('');
+    if (page !== -1 && nextNum > PAGE_SIZE) {
+      setPage(Math.floor((nextNum - 1) / PAGE_SIZE));
+    }
+    pendingScrollIdxRef.current = nextNum - 1;
+    setHighlightedIdx(nextNum - 1);
+  };
+
+  const formatMatchBadge = (field: string): string => {
+    if (field === 'number') return t.admin.matchFieldNumber;
+    if (field === 'prompt') return t.admin.matchFieldPrompt;
+    if (field === 'explanation') return t.admin.matchFieldExplanation;
+    if (field.startsWith('option:')) {
+      return t.admin.matchFieldOption.replace('{letter}', field.slice(7));
+    }
+    return field;
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -392,7 +471,7 @@ export const QuizEditorView: React.FC<QuizEditorViewProps> = ({ quizId, onBack }
             </button>
             <button
               type="button"
-              onClick={() => setQuestions((prev) => [...prev, emptyQuestion()])}
+              onClick={handleAddQuestion}
               className="btn-primary text-sm"
             >
               {t.admin.addQuestion}
@@ -400,13 +479,142 @@ export const QuizEditorView: React.FC<QuizEditorViewProps> = ({ quizId, onBack }
           </div>
         </div>
 
+        {/* Sticky Global Question Search & Number Jump Bar */}
+        {questions.length > 0 && (
+          <div className="sticky top-3 z-20 sheet rounded-lg p-4 space-y-3">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+              <div className="flex-1 flex items-center gap-2">
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (
+                      e.key === 'Enter' &&
+                      exactNumber !== null &&
+                      exactNumber >= 1 &&
+                      exactNumber <= questions.length
+                    ) {
+                      e.preventDefault();
+                      jumpToQuestionNumber(exactNumber, true);
+                    }
+                  }}
+                  placeholder={t.admin.searchQuestionsPlaceholder}
+                  className="field-input py-2.5 text-sm"
+                />
+                {isSearching && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    className="btn-secondary text-xs py-2.5 px-3 shrink-0"
+                  >
+                    {t.admin.clearSearch}
+                  </button>
+                )}
+              </div>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const num = Number(jumpInput.replace(/[^0-9]/g, ''));
+                  if (num >= 1 && num <= questions.length) {
+                    jumpToQuestionNumber(num, true);
+                    setJumpInput('');
+                  }
+                }}
+                className="flex items-center gap-2 shrink-0"
+              >
+                <input
+                  type="number"
+                  min={1}
+                  max={questions.length}
+                  value={jumpInput}
+                  onChange={(e) => setJumpInput(e.target.value)}
+                  placeholder={t.admin.jumpNumberPlaceholder.replace(
+                    '{max}',
+                    String(questions.length)
+                  )}
+                  className="field-input font-mono-tabular py-2.5 text-sm w-36"
+                />
+                <button
+                  type="submit"
+                  disabled={
+                    !jumpInput.trim() ||
+                    Number(jumpInput) < 1 ||
+                    Number(jumpInput) > questions.length
+                  }
+                  className="btn-secondary text-sm py-2.5 px-4 shrink-0"
+                >
+                  {t.admin.jumpToQuestion}
+                </button>
+              </form>
+            </div>
+
+            {/* Search Status OR Compact Range Selector */}
+            {isSearching ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-mono-tabular font-medium text-[#4E5563]">
+                  {t.admin.searchFoundCount
+                    .replace('{found}', String(filteredMatches.length))
+                    .replace('{total}', String(questions.length))}
+                </span>
+                {exactNumber !== null &&
+                  exactNumber >= 1 &&
+                  exactNumber <= questions.length && (
+                    <button
+                      type="button"
+                      onClick={() => jumpToQuestionNumber(exactNumber, true)}
+                      className="px-2.5 py-1 rounded bg-[#E7EEF6] text-[#1D3557] font-medium cursor-pointer hover:bg-[#D5E2F0]"
+                    >
+                      {t.admin.jumpToExact.replace('{num}', String(exactNumber))}
+                    </button>
+                  )}
+              </div>
+            ) : (
+              questions.length > PAGE_SIZE && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {Array.from({ length: totalPages }, (_, pIdx) => {
+                    const start = pIdx * PAGE_SIZE + 1;
+                    const end = Math.min(questions.length, (pIdx + 1) * PAGE_SIZE);
+                    return (
+                      <button
+                        key={pIdx}
+                        type="button"
+                        onClick={() => setPage(pIdx)}
+                        className={`px-2.5 py-1 rounded text-xs font-mono-tabular font-medium cursor-pointer transition-colors ${
+                          safePage === pIdx
+                            ? 'bg-[#1D3557] text-[#FFFFFF]'
+                            : 'bg-[#EFEDE6] text-[#4E5563] hover:bg-[#E5E2D9]'
+                        }`}
+                      >
+                        {start}–{end}
+                      </button>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    onClick={() => setPage(-1)}
+                    className={`px-2.5 py-1 rounded text-xs font-medium cursor-pointer transition-colors ${
+                      safePage === -1
+                        ? 'bg-[#1D3557] text-[#FFFFFF]'
+                        : 'bg-[#EFEDE6] text-[#4E5563] hover:bg-[#E5E2D9]'
+                    }`}
+                  >
+                    {t.admin.showAllQuestions} ({questions.length})
+                  </button>
+                </div>
+              )
+            )}
+          </div>
+        )}
+
         {questions.length === 0 ? (
           <div className="sheet rounded-lg p-10 text-center space-y-4">
             <p className="text-sm text-[#4E5563]">{t.app.noData}</p>
             <div className="flex justify-center gap-3">
               <button
                 type="button"
-                onClick={() => setQuestions([emptyQuestion()])}
+                onClick={handleAddQuestion}
                 className="btn-primary text-sm"
               >
                 {t.admin.addQuestion}
@@ -416,17 +624,49 @@ export const QuizEditorView: React.FC<QuizEditorViewProps> = ({ quizId, onBack }
               </button>
             </div>
           </div>
+        ) : visibleItems.length === 0 ? (
+          <div className="sheet rounded-lg p-10 text-center space-y-3">
+            <p className="text-sm text-[#4E5563]">{t.admin.noSearchMatches}</p>
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              className="btn-secondary text-sm"
+            >
+              {t.admin.clearSearch}
+            </button>
+          </div>
         ) : (
           <div className="space-y-4">
-            {questions.map((q, qIdx) => {
+            {visibleItems.map(({ question: q, originalIndex: qIdx, matchedFields }) => {
               const effectiveMultiple = q.allow_multiple_override ?? quiz.allow_multiple_answers;
+              const isHighlighted = highlightedIdx === qIdx;
 
               return (
-                <div key={q.id ?? `draft-${qIdx}`} className="sheet rounded-lg p-6 space-y-5">
+                <div
+                  key={q.id ?? `draft-${qIdx}`}
+                  id={`editor-question-${qIdx}`}
+                  className={`relative sheet rounded-lg p-6 space-y-5 overflow-hidden transition-colors ${
+                    isHighlighted ? 'bg-[#F3F7FC]' : ''
+                  }`}
+                >
+                  {isHighlighted && (
+                    <span className="absolute left-0 top-0 bottom-0 w-1.5 bg-[#1D3557]" />
+                  )}
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-mono-tabular text-xs font-semibold px-2.5 py-1 rounded bg-[#E7EEF6] text-[#1D3557]">
-                      {t.room.questionOf} {qIdx + 1}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono-tabular text-xs font-semibold px-2.5 py-1 rounded bg-[#E7EEF6] text-[#1D3557]">
+                        {t.room.questionOf} {qIdx + 1}
+                      </span>
+                      {isSearching &&
+                        matchedFields.map((field) => (
+                          <span
+                            key={field}
+                            className="text-xs px-2 py-0.5 rounded bg-[#F7EFE1] text-[#9A6316] font-medium"
+                          >
+                            {formatMatchBadge(field)}
+                          </span>
+                        ))}
+                    </div>
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
@@ -732,7 +972,7 @@ export const QuizEditorView: React.FC<QuizEditorViewProps> = ({ quizId, onBack }
           <div className="flex items-center justify-between pt-2">
             <button
               type="button"
-              onClick={() => setQuestions((prev) => [...prev, emptyQuestion()])}
+              onClick={handleAddQuestion}
               className="btn-secondary"
             >
               {t.admin.addQuestion}
