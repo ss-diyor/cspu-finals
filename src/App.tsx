@@ -7,16 +7,24 @@ import { AppHeader, type AppRoute } from './components/AppHeader';
 import { ScrollToTopButton } from './components/ScrollToTopButton';
 import { JoinPage } from './pages/JoinPage';
 import { PracticePage } from './pages/PracticePage';
+import { LivePlayPage } from './pages/LivePlayPage';
+import { LiveDisplayPage } from './pages/LiveDisplayPage';
 import { SessionRoomPage } from './pages/SessionRoomPage';
 import { AdminLoginPage } from './pages/AdminLoginPage';
 import { AdminLayout } from './pages/admin/AdminLayout';
 
 const SAVED_SESSION_KEY = 'cspu_finals_student_session';
 
+function readDisplayPinFromPath(pathname: string): string | null {
+  const m = pathname.match(/^\/live\/display\/(\d{6})\/?$/);
+  return m ? m[1] : null;
+}
+
 function readInitialRoute(): AppRoute {
   const p = window.location.pathname;
   if (p.startsWith('/admin')) return 'admin';
   if (p.startsWith('/practice')) return 'practice';
+  if (p.startsWith('/live')) return 'live';
   return 'student';
 }
 
@@ -31,6 +39,9 @@ function readSavedStudentSession(): JoinSessionResult | null {
 
 const AppShell: React.FC = () => {
   const [route, setRoute] = useState<AppRoute>(readInitialRoute);
+  const [displayPin, setDisplayPin] = useState<string | null>(() =>
+    readDisplayPinFromPath(window.location.pathname)
+  );
   const [adminUser, setAdminUser] = useState<AdminUser | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
 
@@ -38,9 +49,13 @@ const AppShell: React.FC = () => {
   const [activeStudentSession, setActiveStudentSession] = useState<JoinSessionResult | null>(null);
   const [selectedPracticeQuizId, setSelectedPracticeQuizId] = useState<string | null>(null);
   const [hasBottomDock, setHasBottomDock] = useState(false);
+  const [liveFullScreen, setLiveFullScreen] = useState(false);
 
   useEffect(() => {
-    const onPop = () => setRoute(readInitialRoute());
+    const onPop = () => {
+      setDisplayPin(readDisplayPinFromPath(window.location.pathname));
+      setRoute(readInitialRoute());
+    };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
@@ -64,18 +79,37 @@ const AppShell: React.FC = () => {
   }, []);
 
   const navigate = (target: AppRoute) => {
+    setDisplayPin(null);
+    setLiveFullScreen(false);
     if (target !== 'practice') {
       setSelectedPracticeQuizId(null);
     }
-    if (target === 'practice') {
+    if (target !== 'student') {
       setActiveStudentSession(null);
     }
     setRoute(target);
-    const nextPath = target === 'admin' ? '/admin' : target === 'practice' ? '/practice' : '/';
+    const nextPath =
+      target === 'admin'
+        ? '/admin'
+        : target === 'practice'
+          ? '/practice'
+          : target === 'live'
+            ? '/live'
+            : '/';
     if (window.location.pathname !== nextPath) {
       window.history.pushState({}, '', nextPath);
     }
   };
+
+  // Dedicated full-screen projector display route (/live/display/:pin)
+  if (displayPin) {
+    return (
+      <LiveDisplayPage
+        pin={displayPin}
+        onExit={() => navigate('admin')}
+      />
+    );
+  }
 
   const handleOpenPracticeQuiz = (quizId: string) => {
     setSelectedPracticeQuizId(quizId);
@@ -108,14 +142,18 @@ const AppShell: React.FC = () => {
     setAdminUser(null);
   };
 
+  const hideChrome = route === 'live' && liveFullScreen;
+
   return (
     <div className="min-h-screen bg-[#F6F5F0] text-[#181A1F]">
-      <AppHeader
-        route={route}
-        onNavigate={navigate}
-        adminUser={adminUser}
-        onAdminSignOut={() => void handleAdminSignOut()}
-      />
+      {!hideChrome && (
+        <AppHeader
+          route={route}
+          onNavigate={navigate}
+          adminUser={adminUser}
+          onAdminSignOut={() => void handleAdminSignOut()}
+        />
+      )}
 
       {route === 'student' ? (
         activeStudentSession ? (
@@ -142,6 +180,8 @@ const AppShell: React.FC = () => {
           onClearInitialQuiz={() => setSelectedPracticeQuizId(null)}
           onActiveDockChange={setHasBottomDock}
         />
+      ) : route === 'live' ? (
+        <LivePlayPage onFullScreenModeChange={setLiveFullScreen} />
       ) : !authChecked ? (
         <div className="max-w-md mx-auto py-20 text-center text-sm text-[#767D8A]">...</div>
       ) : adminUser ? (
@@ -150,7 +190,7 @@ const AppShell: React.FC = () => {
         <AdminLoginPage onSignedIn={(user) => setAdminUser(user)} />
       )}
 
-      <ScrollToTopButton hasBottomDock={hasBottomDock} />
+      {!hideChrome && <ScrollToTopButton hasBottomDock={hasBottomDock} />}
     </div>
   );
 };

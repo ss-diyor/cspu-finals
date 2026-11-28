@@ -1,0 +1,525 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useI18n } from '../i18n';
+import type { LiveGameView, LiveJoinResult } from '../types/quiz';
+import { quizService } from '../services/quizService';
+import { TimerBar } from '../components/TimerBar';
+import {
+  LIVE_AVATAR_COUNT,
+  LiveAvatar,
+  LiveOptionShape,
+} from '../components/live/LiveAvatars';
+import { LiveBoard } from '../components/live/LiveBoard';
+
+const SAVED_LIVE_PLAYER_KEY = 'cspu_finals_live_player';
+const SAVED_LIVE_AVATAR_KEY = 'cspu_finals_live_avatar';
+const OPTION_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+
+interface LivePlayPageProps {
+  onFullScreenModeChange?: (fullScreen: boolean) => void;
+}
+
+function readSavedPlayer(): LiveJoinResult | null {
+  try {
+    const raw = localStorage.getItem(SAVED_LIVE_PLAYER_KEY);
+    return raw ? (JSON.parse(raw) as LiveJoinResult) : null;
+  } catch {
+    return null;
+  }
+}
+
+function readSavedAvatar(): number {
+  try {
+    const raw = localStorage.getItem(SAVED_LIVE_AVATAR_KEY);
+    if (raw !== null) {
+      const n = Number(raw);
+      if (Number.isInteger(n) && n >= 0 && n < LIVE_AVATAR_COUNT) return n;
+    }
+  } catch {
+    // ignore
+  }
+  return Math.floor(Math.random() * LIVE_AVATAR_COUNT);
+}
+
+const RollingPoints: React.FC<{ value: number }> = ({ value }) => {
+  const [shown, setShown] = useState(0);
+
+  useEffect(() => {
+    if (value <= 0) {
+      setShown(0);
+      return;
+    }
+    const t0 = performance.now();
+    let raf = 0;
+    const tick = (now: number) => {
+      const p = Math.min(1, (now - t0) / 850);
+      const eased = 1 - Math.pow(1 - p, 3);
+      setShown(Math.round(value * eased));
+      if (p < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [value]);
+
+  return (
+    <div className="font-mono-tabular text-6xl sm:text-8xl font-bold tracking-tight">
+      +{shown}
+    </div>
+  );
+};
+
+export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChange }) => {
+  const { t, errorText } = useI18n();
+
+  const initialPinFromUrl = new URLSearchParams(window.location.search).get('pin') ?? '';
+  const [pinInput, setPinInput] = useState(initialPinFromUrl.replace(/[^0-9]/g, '').slice(0, 6));
+  const [nickname, setNickname] = useState('');
+  const [avatar, setAvatar] = useState<number>(readSavedAvatar);
+  const [joining, setJoining] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const [player, setPlayer] = useState<LiveJoinResult | null>(readSavedPlayer);
+  const [view, setView] = useState<LiveGameView | null>(null);
+  const [serverOffsetMs, setServerOffsetMs] = useState(0);
+
+  const isFocusedActive = Boolean(
+    player && view && (view.phase === 'lobby' || view.phase === 'question' || view.phase === 'reveal')
+  );
+
+  useEffect(() => {
+    onFullScreenModeChange?.(isFocusedActive);
+    return () => onFullScreenModeChange?.(false);
+  }, [isFocusedActive, onFullScreenModeChange]);
+
+  const leaveGame = useCallback(() => {
+    localStorage.removeItem(SAVED_LIVE_PLAYER_KEY);
+    setPlayer(null);
+    setView(null);
+    setError(null);
+  }, []);
+
+  const fetchView = useCallback(async () => {
+    if (!player) return;
+    try {
+      const next = await quizService.liveGetView(player.pin, 'player', player.player_token);
+      setServerOffsetMs(Date.parse(next.server_now) - Date.now());
+      if (!next.me) {
+        leaveGame();
+        return;
+      }
+      setView(next);
+      setError(null);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (msg.includes('LIVE_GAME_NOT_FOUND')) {
+        leaveGame();
+        setError(t.live.gameNotFound);
+      } else {
+        setError(errorText(err));
+      }
+    }
+  }, [player, leaveGame, t.live.gameNotFound, errorText]);
+
+  useEffect(() => {
+    if (!player) return;
+    void fetchView();
+    const unsub = quizService.subscribeLiveGamePulse(player.pin, () => {
+      void fetchView();
+    });
+    const poll = window.setInterval(() => {
+      void fetchView();
+    }, 3500);
+    return () => {
+      unsub();
+      window.clearInterval(poll);
+    };
+  }, [player, fetchView]);
+
+  const handleJoin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanPin = pinInput.replace(/[^0-9]/g, '').slice(0, 6);
+    if (cleanPin.length !== 6) {
+      setError(t.errors.LIVE_GAME_NOT_FOUND);
+      return;
+    }
+    setJoining(true);
+    setError(null);
+    try {
+      localStorage.setItem(SAVED_LIVE_AVATAR_KEY, String(avatar));
+      const res = await quizService.liveJoinPlayer(cleanPin, nickname, avatar, null);
+      localStorage.setItem(SAVED_LIVE_PLAYER_KEY, JSON.stringify(res));
+      setPlayer(res);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setJoining(false);
+    }
+  };
+
+  const handlePickOption = async (optionId: string) => {
+    if (!player || submitting) return;
+    setSubmitting(true);
+    try {
+      const next = await quizService.liveSubmitAnswer(player.player_token, optionId);
+      setServerOffsetMs(Date.parse(next.server_now) - Date.now());
+      setView(next);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const revealKeyRef = useRef<string>('');
+  const currentPhaseKey = view ? `${view.phase}:${view.question_index}` : '';
+  if (currentPhaseKey !== revealKeyRef.current) {
+    revealKeyRef.current = currentPhaseKey;
+  }
+
+  // ============================================================================
+  // VIEW 1: JOIN SCREEN (6-DIGIT PIN + NICKNAME + 8-CHARACTER AVATAR PICKER)
+  // ============================================================================
+  if (!player) {
+    return (
+      <main className="max-w-lg mx-auto px-4 sm:px-6 pt-6 pb-16 space-y-5">
+        <div className="sheet rounded-xl p-6 sm:p-8 space-y-6">
+          <div>
+            <div className="text-xs uppercase tracking-wider font-semibold text-[#1D3557] mb-1">
+              {t.live.brandTag}
+            </div>
+            <h1 className="font-academic text-2xl sm:text-3xl font-semibold text-[#181A1F]">
+              {t.live.joinHeading}
+            </h1>
+            <p className="text-sm text-[#4E5563] mt-1.5 leading-relaxed">{t.live.joinLead}</p>
+          </div>
+
+          <form onSubmit={handleJoin} className="space-y-5">
+            <div>
+              <label
+                htmlFor="live-pin"
+                className="block text-xs font-medium uppercase tracking-wider text-[#4E5563] mb-2"
+              >
+                {t.live.pinLabel}
+              </label>
+              <input
+                id="live-pin"
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                required
+                value={pinInput}
+                onChange={(e) => setPinInput(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
+                placeholder={t.live.pinPlaceholder}
+                className="field-input font-mono-tabular text-3xl sm:text-4xl font-bold text-center tracking-[0.22em] py-3.5"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="live-nick"
+                className="block text-xs font-medium uppercase tracking-wider text-[#4E5563] mb-2"
+              >
+                {t.live.nicknameLabel}
+              </label>
+              <input
+                id="live-nick"
+                type="text"
+                maxLength={20}
+                required
+                value={nickname}
+                onChange={(e) => setNickname(e.target.value)}
+                placeholder={t.live.nicknamePlaceholder}
+                className="field-input text-base"
+              />
+            </div>
+
+            <div className="space-y-2.5">
+              <div className="text-xs font-medium uppercase tracking-wider text-[#4E5563]">
+                {t.live.pickAvatar}
+              </div>
+              <div className="grid grid-cols-4 gap-3">
+                {Array.from({ length: LIVE_AVATAR_COUNT }, (_, idx) => {
+                  const selected = avatar === idx;
+                  return (
+                    <button
+                      key={`av-${idx}`}
+                      type="button"
+                      aria-label={`Character ${idx + 1}`}
+                      aria-pressed={selected}
+                      onClick={() => {
+                        setAvatar(idx);
+                        localStorage.setItem(SAVED_LIVE_AVATAR_KEY, String(idx));
+                      }}
+                      className={`p-2 rounded-full aspect-square flex items-center justify-center cursor-pointer transition-transform ${
+                        selected
+                          ? 'bg-[#E7EEF6] scale-105'
+                          : 'bg-[#F2F0EA] hover:bg-[#E5E2D9]'
+                      }`}
+                      style={
+                        selected ? { boxShadow: '0 0 0 3px var(--accent)' } : undefined
+                      }
+                    >
+                      <LiveAvatar avatar={idx} className="w-full h-full" />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {error && (
+              <div role="alert" className="rounded-md bg-[#F8E8E8] text-[#9E2A2B] px-4 py-3 text-sm">
+                {error}
+              </div>
+            )}
+
+            <button type="submit" disabled={joining} className="btn-primary w-full py-3.5 text-base">
+              {joining ? t.live.joining : t.live.joinButton}
+            </button>
+          </form>
+        </div>
+
+        <p className="text-xs text-center text-[#767D8A]">{t.live.joinFootNote}</p>
+      </main>
+    );
+  }
+
+  // Loading connected game view
+  if (!view || !view.me) {
+    return (
+      <div className="min-h-[60vh] flex flex-col items-center justify-center gap-4 px-4">
+        <div className="text-sm text-[#4E5563]">{t.app.loading}</div>
+        <button type="button" onClick={leaveGame} className="btn-secondary text-xs">
+          {t.live.leaveGame}
+        </button>
+      </div>
+    );
+  }
+
+  const me = view.me;
+  const q = view.question;
+
+  // ============================================================================
+  // VIEW 2: FULL-SCREEN LOBBY WAITING SCREEN
+  // ============================================================================
+  if (view.phase === 'lobby') {
+    return (
+      <div className="buzz-full-idle min-h-dvh flex flex-col items-center justify-center text-center px-6 py-10 gap-5">
+        <div className="p-1.5 rounded-full bg-white/95">
+          <LiveAvatar avatar={me.avatar} className="w-28 h-28 sm:w-32 sm:h-32" />
+        </div>
+        <h1 className="buzz-anim-rise font-academic text-4xl sm:text-5xl font-bold">
+          {t.live.youAreIn}
+        </h1>
+        <p className="buzz-anim-rise text-base sm:text-lg opacity-90 max-w-md">
+          <span className="font-semibold">{me.nickname}</span> — {t.live.watchMainScreen}
+        </p>
+        <div className="font-mono-tabular text-xs uppercase tracking-widest opacity-70 pt-2">
+          PIN {view.pin} · {view.title}
+        </div>
+        <button
+          type="button"
+          onClick={leaveGame}
+          className="mt-4 px-4 py-2 rounded-md bg-white/15 hover:bg-white/25 text-white text-xs font-medium cursor-pointer transition-colors"
+        >
+          {t.live.leaveGame}
+        </button>
+      </div>
+    );
+  }
+
+  // ============================================================================
+  // VIEW 3: ACTIVE QUESTION — BUZZIN TACTILE COLOR-SHAPE CONTROLLER (OR HYBRID)
+  // ============================================================================
+  if (view.phase === 'question' && q) {
+    // 3a. Answer already locked
+    if (me.picked_option_id) {
+      const pickedIdx = Math.max(
+        0,
+        q.options.findIndex((o) => o.id === me.picked_option_id)
+      );
+      return (
+        <div className="buzz-full-idle min-h-dvh flex flex-col items-center justify-center text-center px-6 py-10 gap-6">
+          <div
+            className={`buzz-tile buzz-anim-pop buzz-c${pickedIdx % 6} w-32 h-32 sm:w-36 sm:h-36 rounded-2xl flex flex-col items-center justify-center gap-1`}
+          >
+            <LiveOptionShape index={pickedIdx} className="w-16 h-16" />
+            <span className="font-mono-tabular font-bold text-xl">
+              {OPTION_LETTERS[pickedIdx] ?? pickedIdx + 1}
+            </span>
+          </div>
+          <h1 className="buzz-anim-rise font-academic text-3xl sm:text-5xl font-bold">
+            {t.live.answerLocked}
+          </h1>
+          <p className="text-base opacity-85">{t.live.waitingOthers}</p>
+        </div>
+      );
+    }
+
+    // 3b. Active buzzer tiles (Classic giant 2x2 controller OR Hybrid full-text tiles)
+    const showText = Boolean(view.show_question_on_player && q.text);
+
+    return (
+      <div className="min-h-dvh flex flex-col bg-[#F6F5F0] text-[#181A1F] p-3.5 sm:p-5 max-w-4xl mx-auto">
+        <div className="flex items-center justify-between gap-3 mb-2.5">
+          <div className="flex items-center gap-2">
+            <span className="font-mono-tabular text-xs sm:text-sm font-bold px-2.5 py-1 rounded bg-[#EFEDE6] text-[#181A1F]">
+              {t.room.questionOf} {q.index + 1} / {view.total_questions}
+            </span>
+            {q.is_double_points && (
+              <span className="buzz-c2 font-mono-tabular text-xs font-bold px-2 py-1 rounded">
+                {t.live.doublePointsBadge}
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-2 text-xs sm:text-sm font-medium text-[#4E5563]">
+            <LiveAvatar avatar={me.avatar} className="w-6 h-6" />
+            <span className="truncate max-w-[130px]">{me.nickname}</span>
+          </div>
+        </div>
+
+        <TimerBar
+          endsAt={q.ends_at}
+          totalSeconds={q.time_sec}
+          serverOffsetMs={serverOffsetMs}
+          label={t.room.timeRemaining}
+          onExpire={() => void fetchView()}
+        />
+
+        {showText && (
+          <div className="sheet rounded-xl p-4 sm:p-5 mt-3.5 space-y-3">
+            <h2 className="font-academic text-lg sm:text-2xl font-semibold text-[#181A1F] leading-snug whitespace-pre-line">
+              {q.text}
+            </h2>
+            {q.image_url && (
+              <img
+                src={q.image_url}
+                alt=""
+                className="max-h-52 w-auto mx-auto rounded object-contain"
+              />
+            )}
+          </div>
+        )}
+
+        {/* Giant Full-Viewport Tactile Kahoot Tiles */}
+        <div
+          className={`flex-1 grid gap-3 sm:gap-4 mt-3.5 pb-2 ${
+            q.options.length === 2
+              ? 'grid-cols-1'
+              : showText
+                ? 'grid-cols-1 sm:grid-cols-2'
+                : 'grid-cols-2'
+          }`}
+        >
+          {q.options.map((opt, idx) => {
+            const spanFull = !showText && q.options.length === 3 && idx === 2;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                disabled={submitting}
+                aria-label={`Answer ${OPTION_LETTERS[idx] ?? idx + 1}`}
+                onClick={() => void handlePickOption(opt.id)}
+                className={`buzz-tile buzz-anim-pop buzz-c${idx % 6} rounded-2xl cursor-pointer flex ${
+                  showText
+                    ? 'flex-row items-center justify-start gap-4 px-5 py-4 text-left min-h-[84px]'
+                    : 'flex-col items-center justify-center gap-2 min-h-[140px]'
+                } ${spanFull ? 'col-span-2' : ''}`}
+                style={{ animationDelay: `${idx * 55}ms` }}
+              >
+                <LiveOptionShape
+                  index={idx}
+                  className={showText ? 'w-9 h-9 shrink-0' : 'w-14 h-14 sm:w-16 sm:h-16'}
+                />
+                <span
+                  className={`font-mono-tabular font-bold ${
+                    showText ? 'text-xl shrink-0' : 'text-3xl sm:text-4xl'
+                  }`}
+                >
+                  {OPTION_LETTERS[idx] ?? idx + 1}
+                </span>
+                {showText && opt.text && (
+                  <span className="text-sm sm:text-base font-semibold leading-snug">
+                    {opt.text}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
+  // ============================================================================
+  // VIEW 4: FULL-SCREEN INSTANT RESULT & ROLLING POINTS REVEAL
+  // ============================================================================
+  if (view.phase === 'reveal') {
+    const timedOut = !me.picked_option_id;
+    const isOk = Boolean(me.last_ok);
+    const bgCls = isOk ? 'buzz-full-ok' : timedOut ? 'buzz-full-time' : 'buzz-full-no';
+    const heading = isOk
+      ? t.live.correctTitle
+      : timedOut
+        ? t.live.timeUpTitle
+        : t.live.incorrectTitle;
+
+    return (
+      <div
+        key={`rev-${view.question_index}`}
+        className={`${bgCls} min-h-dvh flex flex-col items-center justify-center text-center px-6 py-10 gap-4`}
+      >
+        <h1 className="buzz-anim-rise font-academic text-4xl sm:text-6xl font-bold">{heading}</h1>
+        <RollingPoints value={me.last_pts} />
+
+        {me.streak > 1 && (
+          <div className="buzz-anim-pop px-4 py-1.5 rounded-full bg-black/20 text-sm sm:text-base font-semibold">
+            {t.live.streakNote.replace('{count}', String(me.streak))}
+          </div>
+        )}
+
+        <p className="text-base sm:text-xl font-medium opacity-95 mt-1">
+          {t.live.rankScoreLine
+            .replace('{rank}', String(me.rank))
+            .replace('{score}', String(me.score))}
+        </p>
+
+        {q?.explanation && (
+          <div className="mt-4 max-w-xl rounded-xl bg-black/20 px-5 py-4 text-left text-sm leading-relaxed">
+            <div className="text-xs uppercase tracking-wider font-bold opacity-80 mb-1">
+              {t.room.explanationHeading}
+            </div>
+            <p className="whitespace-pre-line">{q.explanation}</p>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // ============================================================================
+  // VIEW 5: FINAL PODIUM + PERSONAL RANK CARD
+  // ============================================================================
+  return (
+    <main className="max-w-4xl mx-auto px-4 sm:px-6 pt-6 pb-16 space-y-5">
+      <div className="sheet rounded-xl p-6 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-4">
+          <LiveAvatar avatar={me.avatar} className="w-16 h-16" />
+          <div>
+            <div className="font-academic text-2xl font-semibold text-[#181A1F]">
+              {t.live.finalRankLine.replace('{rank}', String(me.rank))}
+            </div>
+            <div className="text-sm text-[#4E5563] font-mono-tabular mt-0.5">
+              {me.nickname} · {me.score} {t.live.pointsUnit}
+            </div>
+          </div>
+        </div>
+        <button type="button" onClick={leaveGame} className="btn-secondary text-sm">
+          {t.live.joinAnother}
+        </button>
+      </div>
+
+      <div className="sheet rounded-xl p-6 sm:p-8">
+        <LiveBoard view={view} serverOffsetMs={serverOffsetMs} />
+      </div>
+    </main>
+  );
+};

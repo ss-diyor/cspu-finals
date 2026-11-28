@@ -4,7 +4,7 @@ import { useTheme } from '../lib/theme';
 import type { AdminUser, Locale } from '../types/quiz';
 import { quizService } from '../services/quizService';
 
-export type AppRoute = 'student' | 'practice' | 'admin';
+export type AppRoute = 'student' | 'practice' | 'live' | 'admin';
 
 interface AppHeaderProps {
   route: AppRoute;
@@ -82,6 +82,17 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
               }`}
             >
               {t.app.openPractice}
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('live')}
+              className={`px-2.5 sm:px-3 py-1.5 rounded text-xs sm:text-sm font-medium cursor-pointer transition-colors ${
+                route === 'live'
+                  ? 'bg-[#FFFFFF] text-[#181A1F]'
+                  : 'bg-transparent text-[#4E5563] hover:text-[#181A1F]'
+              }`}
+            >
+              {t.app.liveArena}
             </button>
             <button
               type="button"

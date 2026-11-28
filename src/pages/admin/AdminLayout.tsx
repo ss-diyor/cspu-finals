@@ -7,6 +7,7 @@ import { QuizzesTab } from './QuizzesTab';
 import { QuizEditorView } from './QuizEditorView';
 import { SessionsTab } from './SessionsTab';
 import { SessionMonitorView } from './SessionMonitorView';
+import { LiveArenaTab } from './LiveArenaTab';
 
 type AdminView =
   | { tab: 'groups' }
@@ -14,22 +15,25 @@ type AdminView =
   | { tab: 'quizzes' }
   | { tab: 'quiz_editor'; quizId: string }
   | { tab: 'sessions' }
-  | { tab: 'session_monitor'; sessionId: string; returnGroup?: Group };
+  | { tab: 'session_monitor'; sessionId: string; returnGroup?: Group }
+  | { tab: 'live' };
 
 export const AdminLayout: React.FC = () => {
   const { t } = useI18n();
   const [view, setView] = useState<AdminView>({ tab: 'groups' });
 
-  const activeNav: 'groups' | 'quizzes' | 'sessions' =
+  const activeNav: 'groups' | 'quizzes' | 'sessions' | 'live' =
     view.tab === 'groups' || view.tab === 'group_detail'
       ? 'groups'
       : view.tab === 'quizzes' || view.tab === 'quiz_editor'
         ? 'quizzes'
-        : 'sessions';
+        : view.tab === 'live'
+          ? 'live'
+          : 'sessions';
 
   return (
     <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 space-y-6">
-      <nav className="inline-flex bg-[#EFEDE6] p-1 rounded-md gap-1">
+      <nav className="inline-flex flex-wrap bg-[#EFEDE6] p-1 rounded-md gap-1">
         <button
           type="button"
           onClick={() => setView({ tab: 'groups' })}
@@ -62,6 +66,17 @@ export const AdminLayout: React.FC = () => {
           }`}
         >
           {t.admin.navSessions}
+        </button>
+        <button
+          type="button"
+          onClick={() => setView({ tab: 'live' })}
+          className={`px-4 py-2 rounded text-sm font-medium cursor-pointer transition-colors ${
+            activeNav === 'live'
+              ? 'bg-[#FFFFFF] text-[#181A1F]'
+              : 'bg-transparent text-[#4E5563] hover:text-[#181A1F]'
+          }`}
+        >
+          {t.admin.navLive}
         </button>
       </nav>
 
@@ -103,6 +118,8 @@ export const AdminLayout: React.FC = () => {
           }
         />
       )}
+
+      {view.tab === 'live' && <LiveArenaTab />}
     </main>
   );
 };

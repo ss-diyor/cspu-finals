@@ -313,3 +313,113 @@ html.dark ::selection {
   background-color: #273b57;
   color: #f1efe9;
 }
+
+/* ============================================================================
+   Live Kahoot Arena (Buzzin Tactile Tiles, PIN Keys, Podium & Confetti)
+   Flat solid colors + ambient 3D key shadows; zero borderlines or gradients.
+   ============================================================================ */
+
+.buzz-tile {
+  box-shadow: 0 6px 0 rgba(24, 26, 31, 0.24);
+  transition: transform 90ms ease, box-shadow 90ms ease, opacity 180ms ease;
+}
+
+.buzz-tile:active:not(:disabled) {
+  transform: translateY(4px);
+  box-shadow: 0 2px 0 rgba(24, 26, 31, 0.24);
+}
+
+.buzz-tile-dim {
+  opacity: 0.28;
+  box-shadow: none;
+}
+
+.buzz-dg {
+  background-color: var(--bg-sheet);
+  box-shadow: 0 6px 0 var(--bg-hover), var(--sheet-shadow);
+  font-variant-numeric: tabular-nums;
+}
+
+.buzz-c0 { background-color: #e8453c; color: #ffffff; }
+.buzz-c1 { background-color: #2e5bff; color: #ffffff; }
+.buzz-c2 { background-color: #f5b21b; color: #181a1f; }
+.buzz-c3 { background-color: #17a673; color: #ffffff; }
+.buzz-c4 { background-color: #7c4dff; color: #ffffff; }
+.buzz-c5 { background-color: #0e9aa7; color: #ffffff; }
+
+.buzz-dg-0 { color: #e8453c; }
+.buzz-dg-1 { color: #2e5bff; }
+.buzz-dg-2 { color: #d99a0b; }
+.buzz-dg-3 { color: #17a673; }
+html.dark .buzz-dg-1 { color: #6c8eff; }
+html.dark .buzz-dg-2 { color: #f5b21b; }
+
+.buzz-full-idle { background-color: #1a2338; color: #ffffff; }
+.buzz-full-ok { background-color: #17a673; color: #ffffff; }
+.buzz-full-no { background-color: #e8453c; color: #ffffff; }
+.buzz-full-time { background-color: #b57316; color: #ffffff; }
+
+.buzz-pod-1 { background-color: #f5b21b; color: #181a1f; }
+.buzz-pod-2 { background-color: #2e5bff; color: #ffffff; }
+.buzz-pod-3 { background-color: #e8453c; color: #ffffff; }
+
+.buzz-cf {
+  position: fixed;
+  top: -18px;
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  pointer-events: none;
+  z-index: 45;
+  animation: buzz-fall linear forwards;
+}
+
+@keyframes buzz-pop {
+  from {
+    transform: scale(0.65);
+    opacity: 0;
+  }
+}
+
+@keyframes buzz-drop {
+  from {
+    transform: translateY(-44px) rotate(-6deg);
+    opacity: 0;
+  }
+}
+
+@keyframes buzz-grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes buzz-rise {
+  from {
+    transform: translateY(36px);
+    opacity: 0;
+  }
+}
+
+@keyframes buzz-fall {
+  to {
+    transform: translateY(110vh) rotate(540deg);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .buzz-anim-pop {
+    animation: buzz-pop 0.45s cubic-bezier(0.3, 1.5, 0.5, 1) backwards;
+  }
+  .buzz-anim-drop {
+    animation: buzz-drop 0.55s cubic-bezier(0.3, 1.4, 0.5, 1) backwards;
+  }
+  .buzz-anim-grow {
+    transform-origin: bottom;
+    animation: buzz-grow 0.75s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+  .buzz-anim-rise {
+    animation: buzz-rise 0.75s cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards;
+  }
+}
+

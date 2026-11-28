@@ -63,6 +63,116 @@ export interface PublicQuizPracticeBundle {
   questions: Question[];
 }
 
+// ============================================================================
+// Live Kahoot Arena (Buzzin-style 6-digit PIN Live Games)
+// ============================================================================
+
+export type LiveGamePhase = 'lobby' | 'question' | 'reveal' | 'final';
+
+export interface LiveGameSummary {
+  id: string;
+  pin: string;
+  quiz_id: string;
+  title: string;
+  phase: LiveGamePhase;
+  question_index: number;
+  total_questions: number;
+  player_count: number;
+  show_question_on_player: boolean;
+  question_time_sec: number;
+  double_points_every: number;
+  created_at: string;
+}
+
+export interface LivePlayerChip {
+  id: string;
+  nickname: string;
+  avatar: number;
+  score: number;
+}
+
+export interface LiveLeaderboardEntry {
+  id: string;
+  nickname: string;
+  avatar: number;
+  score: number;
+  streak: number;
+  rank: number;
+}
+
+export interface LiveOptionDist {
+  option_id: string;
+  count: number;
+}
+
+export interface LiveQuestionPayload {
+  id: string;
+  index: number;
+  bank_number?: number | null;
+  variant?: string | null;
+  text: string | null;
+  image_url: string | null;
+  options: QuestionOption[];
+  option_count: number;
+  answered_count: number;
+  time_sec: number;
+  started_at: string | null;
+  ends_at: string | null;
+  is_double_points: boolean;
+  correct_option_ids: string[] | null;
+  explanation: string | null;
+  dist: LiveOptionDist[] | null;
+}
+
+export interface LiveMeState {
+  id: string;
+  nickname: string;
+  avatar: number;
+  score: number;
+  streak: number;
+  rank: number;
+  picked_option_id: string | null;
+  last_ok: boolean | null;
+  last_pts: number;
+}
+
+export interface LiveGameView {
+  server_now: string;
+  id: string;
+  pin: string;
+  title: string;
+  phase: LiveGamePhase;
+  question_index: number;
+  total_questions: number;
+  player_count: number;
+  show_question_on_player: boolean;
+  double_points_every: number;
+  question_time_sec: number;
+  players: LivePlayerChip[];
+  question: LiveQuestionPayload | null;
+  top: LiveLeaderboardEntry[];
+  me: LiveMeState | null;
+}
+
+export interface LiveJoinResult {
+  player_id: string;
+  player_token: string;
+  pin: string;
+  nickname: string;
+  avatar: number;
+}
+
+export interface CreateLiveGameInput {
+  quiz_id: string;
+  title?: string;
+  question_count: number | null;
+  selection_mode: QuestionSelectionMode;
+  selected_variants: string[] | null;
+  time_per_question: number;
+  show_question_on_player: boolean;
+  double_points_every: number;
+}
+
 export interface Question {
   id: string;
   quiz_id: string;

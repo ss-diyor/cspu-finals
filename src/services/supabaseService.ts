@@ -2,9 +2,13 @@ import { supabase } from '../lib/supabase';
 import type {
   AdminSessionMonitorData,
   AdminUser,
+  CreateLiveGameInput,
   GenerateOtpInput,
   Group,
   JoinSessionResult,
+  LiveGameSummary,
+  LiveGameView,
+  LiveJoinResult,
   OptionVoteSummary,
   OtpCode,
   PublicQuizPracticeBundle,
@@ -580,5 +584,113 @@ export const supabaseService: QuizService = {
     const client = requireClient();
     const { error } = await client.from('otp_codes').delete().eq('id', otpId);
     if (error) throw new Error(error.message);
+  },
+
+  // Live Kahoot Arena
+  async listLiveGames(): Promise<LiveGameSummary[]> {
+    const client = requireClient();
+    const { data, error } = await client.rpc('live_list_games');
+    if (error) throw new Error(error.message);
+    return (Array.isArray(data) ? data : []) as LiveGameSummary[];
+  },
+
+  async createLiveGame(
+    input: CreateLiveGameInput
+  ): Promise<{ id: string; pin: string; title: string; total_questions: number }> {
+    const client = requireClient();
+    const { data, error } = await client.rpc('live_create_game', {
+      p_quiz_id: input.quiz_id,
+      p_title: input.title?.trim() || null,
+      p_question_count: input.question_count,
+      p_selection_mode: input.selection_mode,
+      p_selected_variants:
+        input.selected_variants && input.selected_variants.length > 0
+          ? input.selected_variants
+          : null,
+      p_time_per_question: input.time_per_question,
+      p_show_question_on_player: input.show_question_on_player,
+      p_double_points_every: input.double_points_every,
+    });
+    if (error) throw new Error(error.message);
+    return data as { id: string; pin: string; title: string; total_questions: number };
+  },
+
+  async deleteLiveGame(pin: string): Promise<void> {
+    const client = requireClient();
+    const { error } = await client.from('live_games').delete().eq('pin', pin);
+    if (error) throw new Error(error.message);
+  },
+
+  async liveHostNext(pin: string): Promise<LiveGameView> {
+    const client = requireClient();
+    const { data, error } = await client.rpc('live_host_next', { p_pin: pin });
+    if (error) throw new Error(error.message);
+    return data as LiveGameView;
+  },
+
+  async liveJoinPlayer(
+    pin: string,
+    nickname: string,
+    avatar: number,
+    existingToken?: string | null
+  ): Promise<LiveJoinResult> {
+    const client = requireClient();
+    const { data, error } = await client.rpc('live_join_player', {
+      p_pin: pin,
+      p_nickname: nickname,
+      p_avatar: avatar,
+      p_existing_token: existingToken ?? null,
+    });
+    if (error) throw new Error(error.message);
+    return data as LiveJoinResult;
+  },
+
+  async liveSubmitAnswer(playerToken: string, optionId: string): Promise<LiveGameView> {
+    const client = requireClient();
+    const { data, error } = await client.rpc('live_submit_answer', {
+      p_player_token: playerToken,
+      p_option_id: optionId,
+    });
+    if (error) throw new Error(error.message);
+    return data as LiveGameView;
+  },
+
+  async liveGetView(
+    pin: string,
+    role: 'host' | 'display' | 'player',
+    playerToken?: string | null
+  ): Promise<LiveGameView> {
+    const client = requireClient();
+    const { data, error } = await client.rpc('live_get_view', {
+      p_pin: pin,
+      p_role: role,
+      p_player_token: playerToken ?? null,
+    });
+    if (error) throw new Error(error.message);
+    return data as LiveGameView;
+  },
+
+  subscribeLiveGamePulse(pin: string, onPulse: () => void): () => void {
+    const client = requireClient();
+    const cleanPin = pin.replace(/[^0-9]/g, '');
+    const channel = client
+      .channel(`live-pulse-${cleanPin}-${Math.random().toString(36).slice(2, 8)}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'live_game_pulse',
+          filter: `pin=eq.${cleanPin}`,
+        },
+        () => {
+          onPulse();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      void client.removeChannel(channel);
+    };
   },
 };

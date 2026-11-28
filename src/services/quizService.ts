@@ -1,9 +1,13 @@
 import type {
   AdminSessionMonitorData,
   AdminUser,
+  CreateLiveGameInput,
   GenerateOtpInput,
   Group,
   JoinSessionResult,
+  LiveGameSummary,
+  LiveGameView,
+  LiveJoinResult,
   OtpCode,
   PublicQuizPracticeBundle,
   PublicQuizSummary,
@@ -41,6 +45,16 @@ export interface QuizService {
   // Open Practice (Public Quizzes without OTP)
   listPublicQuizzes(): Promise<PublicQuizSummary[]>;
   getPublicQuizPractice(quizId: string): Promise<PublicQuizPracticeBundle>;
+
+  // Live Kahoot Arena (Buzzin 6-digit PIN Live Games)
+  listLiveGames(): Promise<LiveGameSummary[]>;
+  createLiveGame(input: CreateLiveGameInput): Promise<{ id: string; pin: string; title: string; total_questions: number }>;
+  deleteLiveGame(pin: string): Promise<void>;
+  liveHostNext(pin: string): Promise<LiveGameView>;
+  liveJoinPlayer(pin: string, nickname: string, avatar: number, existingToken?: string | null): Promise<LiveJoinResult>;
+  liveSubmitAnswer(playerToken: string, optionId: string): Promise<LiveGameView>;
+  liveGetView(pin: string, role: 'host' | 'display' | 'player', playerToken?: string | null): Promise<LiveGameView>;
+  subscribeLiveGamePulse(pin: string, onPulse: () => void): () => void;
 
   // Admin Groups
   listGroups(): Promise<Group[]>;

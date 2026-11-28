@@ -1,9 +1,14 @@
 import type {
   AdminSessionMonitorData,
   AdminUser,
+  CreateLiveGameInput,
   GenerateOtpInput,
   Group,
   JoinSessionResult,
+  LiveGamePhase,
+  LiveGameSummary,
+  LiveGameView,
+  LiveJoinResult,
   OptionVoteSummary,
   OtpCode,
   PublicQuizPracticeBundle,
@@ -19,6 +24,7 @@ import type {
 } from '../types/quiz';
 import type { QuizService } from './quizService';
 import { selectQuestionIds } from '../lib/questionSelection';
+import { computeLivePoints, isLiveDoublePointsQuestion } from '../lib/liveScoring';
 
 const STORE_KEY = 'cspu_finals_demo_store_v1';
 const AUTH_KEY = 'cspu_finals_demo_admin';
@@ -54,6 +60,48 @@ interface DemoAnswer {
   answered_at: string;
 }
 
+interface DemoLiveGame {
+  id: string;
+  pin: string;
+  quiz_id: string;
+  title: string;
+  phase: LiveGamePhase;
+  question_order: string[];
+  question_index: number;
+  question_started_at: string | null;
+  question_ends_at: string | null;
+  question_time_sec: number;
+  double_points_every: number;
+  show_question_on_player: boolean;
+  created_at: string;
+}
+
+interface DemoLivePlayer {
+  id: string;
+  game_id: string;
+  nickname: string;
+  avatar: number;
+  player_token: string;
+  score: number;
+  streak: number;
+  last_ok: boolean | null;
+  last_pts: number;
+  last_picked: string | null;
+  joined_at: string;
+}
+
+interface DemoLiveAnswer {
+  id: string;
+  game_id: string;
+  question_id: string;
+  question_index: number;
+  player_id: string;
+  option_id: string;
+  response_time_ms: number;
+  is_correct: boolean | null;
+  points_earned: number;
+}
+
 interface DemoStore {
   groups: Group[];
   quizzes: Quiz[];
@@ -62,6 +110,9 @@ interface DemoStore {
   otps: OtpCode[];
   participants: DemoParticipant[];
   answers: DemoAnswer[];
+  liveGames?: DemoLiveGame[];
+  livePlayers?: DemoLivePlayer[];
+  liveAnswers?: DemoLiveAnswer[];
 }
 
 function uid(): string {
@@ -1552,4 +1603,484 @@ export const demoService: QuizService = {
       .sort((a, b) => a.position - b.position);
     return { quiz, questions };
   },
+
+  // Live Kahoot Arena (Local Preview Mode with BroadcastChannel cross-tab sync)
+  async listLiveGames(): Promise<LiveGameSummary[]> {
+    const store = loadStore();
+    const games = store.liveGames ?? [];
+    const players = store.livePlayers ?? [];
+    return games
+      .map((g) => ({
+        id: g.id,
+        pin: g.pin,
+        quiz_id: g.quiz_id,
+        title: g.title,
+        phase: g.phase,
+        question_index: g.question_index,
+        total_questions: g.question_order.length,
+        player_count: players.filter((p) => p.game_id === g.id).length,
+        show_question_on_player: g.show_question_on_player,
+        question_time_sec: g.question_time_sec,
+        double_points_every: g.double_points_every,
+        created_at: g.created_at,
+      }))
+      .sort((a, b) => b.created_at.localeCompare(a.created_at));
+  },
+
+  async createLiveGame(
+    input: CreateLiveGameInput
+  ): Promise<{ id: string; pin: string; title: string; total_questions: number }> {
+    const store = loadStore();
+    store.liveGames = store.liveGames ?? [];
+    store.livePlayers = store.livePlayers ?? [];
+    store.liveAnswers = store.liveAnswers ?? [];
+
+    const quiz = store.quizzes.find((q) => q.id === input.quiz_id);
+    if (!quiz) throw new Error('QUIZ_NOT_FOUND');
+
+    const cleanVariants =
+      input.selected_variants && input.selected_variants.length > 0
+        ? Array.from(new Set(input.selected_variants.map((v) => v.trim()).filter(Boolean)))
+        : null;
+
+    const allQuestions = store.questions
+      .filter((q) => q.quiz_id === quiz.id)
+      .sort((a, b) => a.position - b.position);
+    const eligible = cleanVariants
+      ? allQuestions.filter((q) => q.variant && cleanVariants.includes(q.variant.trim()))
+      : allQuestions;
+    const order = selectQuestionIds(
+      eligible.map((q) => q.id),
+      input.question_count,
+      input.selection_mode
+    );
+    if (order.length === 0) throw new Error('QUIZ_HAS_NO_QUESTIONS');
+
+    let pin = String(100000 + Math.floor(Math.random() * 900000));
+    while (store.liveGames.some((g) => g.pin === pin)) {
+      pin = String(100000 + Math.floor(Math.random() * 900000));
+    }
+
+    const game: DemoLiveGame = {
+      id: uid(),
+      pin,
+      quiz_id: quiz.id,
+      title: input.title?.trim() || quiz.title,
+      phase: 'lobby',
+      question_order: order,
+      question_index: -1,
+      question_started_at: null,
+      question_ends_at: null,
+      question_time_sec: Math.min(180, Math.max(5, input.time_per_question || 20)),
+      double_points_every: Math.max(0, input.double_points_every || 0),
+      show_question_on_player: Boolean(input.show_question_on_player),
+      created_at: new Date().toISOString(),
+    };
+
+    store.liveGames.unshift(game);
+    saveStore(store);
+    broadcastDemoLivePulse(pin);
+    return { id: game.id, pin: game.pin, title: game.title, total_questions: order.length };
+  },
+
+  async deleteLiveGame(pin: string): Promise<void> {
+    const store = loadStore();
+    const cleanPin = pin.replace(/[^0-9]/g, '');
+    const target = (store.liveGames ?? []).find((g) => g.pin === cleanPin);
+    store.liveGames = (store.liveGames ?? []).filter((g) => g.pin !== cleanPin);
+    if (target) {
+      store.livePlayers = (store.livePlayers ?? []).filter((p) => p.game_id !== target.id);
+      store.liveAnswers = (store.liveAnswers ?? []).filter((a) => a.game_id !== target.id);
+    }
+    saveStore(store);
+    broadcastDemoLivePulse(cleanPin);
+  },
+
+  async liveHostNext(pin: string): Promise<LiveGameView> {
+    const store = loadStore();
+    const cleanPin = pin.replace(/[^0-9]/g, '');
+    const game = (store.liveGames ?? []).find((g) => g.pin === cleanPin);
+    if (!game) throw new Error('LIVE_GAME_NOT_FOUND');
+
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+
+    if (game.phase === 'lobby' || game.phase === 'reveal') {
+      const nextIdx = game.question_index + 1;
+      if (nextIdx < game.question_order.length) {
+        const q = store.questions.find((x) => x.id === game.question_order[nextIdx]);
+        const qTime =
+          q?.time_limit_sec && q.time_limit_sec >= 5 && q.time_limit_sec <= 180
+            ? q.time_limit_sec
+            : game.question_time_sec;
+        game.phase = 'question';
+        game.question_index = nextIdx;
+        game.question_started_at = nowIso;
+        game.question_ends_at = new Date(nowMs + qTime * 1000).toISOString();
+      } else {
+        game.phase = 'final';
+        game.question_ends_at = null;
+      }
+    } else if (game.phase === 'question') {
+      revealDemoLiveGame(store, game);
+    }
+
+    saveStore(store);
+    broadcastDemoLivePulse(cleanPin);
+    return buildDemoLiveView(store, game, 'host', null);
+  },
+
+  async liveJoinPlayer(
+    pin: string,
+    nickname: string,
+    avatar: number,
+    existingToken?: string | null
+  ): Promise<LiveJoinResult> {
+    const store = loadStore();
+    store.livePlayers = store.livePlayers ?? [];
+    const cleanPin = pin.replace(/[^0-9]/g, '');
+    const game = (store.liveGames ?? []).find((g) => g.pin === cleanPin);
+    if (!game) throw new Error('LIVE_GAME_NOT_FOUND');
+
+    if (existingToken) {
+      const existing = store.livePlayers.find(
+        (p) => p.game_id === game.id && p.player_token === existingToken
+      );
+      if (existing) {
+        return {
+          player_id: existing.id,
+          player_token: existing.player_token,
+          pin: game.pin,
+          nickname: existing.nickname,
+          avatar: existing.avatar,
+        };
+      }
+    }
+
+    if (game.phase !== 'lobby') throw new Error('LIVE_GAME_ALREADY_STARTED');
+    const cleanNick = nickname.trim().slice(0, 20);
+    if (!cleanNick) throw new Error('NICKNAME_REQUIRED');
+    if (
+      store.livePlayers.some(
+        (p) => p.game_id === game.id && p.nickname.toLowerCase() === cleanNick.toLowerCase()
+      )
+    ) {
+      throw new Error('NICKNAME_TAKEN');
+    }
+
+    const player: DemoLivePlayer = {
+      id: uid(),
+      game_id: game.id,
+      nickname: cleanNick,
+      avatar: Math.min(7, Math.max(0, Math.floor(avatar || 0))),
+      player_token: uid() + '-' + Math.random().toString(36).slice(2, 10),
+      score: 0,
+      streak: 0,
+      last_ok: null,
+      last_pts: 0,
+      last_picked: null,
+      joined_at: new Date().toISOString(),
+    };
+    store.livePlayers.push(player);
+    saveStore(store);
+    broadcastDemoLivePulse(cleanPin);
+
+    return {
+      player_id: player.id,
+      player_token: player.player_token,
+      pin: game.pin,
+      nickname: player.nickname,
+      avatar: player.avatar,
+    };
+  },
+
+  async liveSubmitAnswer(playerToken: string, optionId: string): Promise<LiveGameView> {
+    const store = loadStore();
+    store.liveAnswers = store.liveAnswers ?? [];
+    const player = (store.livePlayers ?? []).find((p) => p.player_token === playerToken);
+    if (!player) throw new Error('INVALID_PLAYER_TOKEN');
+    const game = (store.liveGames ?? []).find((g) => g.id === player.game_id);
+    if (!game) throw new Error('LIVE_GAME_NOT_FOUND');
+
+    if (game.phase === 'question') {
+      const nowMs = Date.now();
+      if (game.question_ends_at && nowMs > Date.parse(game.question_ends_at) + 1000) {
+        revealDemoLiveGame(store, game);
+      } else {
+        const already = store.liveAnswers.some(
+          (a) =>
+            a.game_id === game.id &&
+            a.question_index === game.question_index &&
+            a.player_id === player.id
+        );
+        if (!already) {
+          const qid = game.question_order[game.question_index];
+          const startedMs = game.question_started_at ? Date.parse(game.question_started_at) : nowMs;
+          store.liveAnswers.push({
+            id: uid(),
+            game_id: game.id,
+            question_id: qid,
+            question_index: game.question_index,
+            player_id: player.id,
+            option_id: optionId,
+            response_time_ms: Math.max(0, nowMs - startedMs),
+            is_correct: null,
+            points_earned: 0,
+          });
+          const totalPlayers = (store.livePlayers ?? []).filter((p) => p.game_id === game.id).length;
+          const answered = store.liveAnswers.filter(
+            (a) => a.game_id === game.id && a.question_index === game.question_index
+          ).length;
+          if (totalPlayers > 0 && answered >= totalPlayers) {
+            revealDemoLiveGame(store, game);
+          }
+        }
+      }
+      saveStore(store);
+      broadcastDemoLivePulse(game.pin);
+    }
+
+    return buildDemoLiveView(store, game, 'player', playerToken);
+  },
+
+  async liveGetView(
+    pin: string,
+    role: 'host' | 'display' | 'player',
+    playerToken?: string | null
+  ): Promise<LiveGameView> {
+    const store = loadStore();
+    const cleanPin = pin.replace(/[^0-9]/g, '');
+    const game = (store.liveGames ?? []).find((g) => g.pin === cleanPin);
+    if (!game) throw new Error('LIVE_GAME_NOT_FOUND');
+
+    if (
+      game.phase === 'question' &&
+      game.question_ends_at &&
+      Date.now() >= Date.parse(game.question_ends_at)
+    ) {
+      revealDemoLiveGame(store, game);
+      saveStore(store);
+      broadcastDemoLivePulse(cleanPin);
+    }
+
+    return buildDemoLiveView(store, game, role, playerToken ?? null);
+  },
+
+  subscribeLiveGamePulse(pin: string, onPulse: () => void): () => void {
+    const cleanPin = pin.replace(/[^0-9]/g, '');
+    let set = demoLiveListeners.get(cleanPin);
+    if (!set) {
+      set = new Set();
+      demoLiveListeners.set(cleanPin, set);
+    }
+    set.add(onPulse);
+
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === STORE_KEY) onPulse();
+    };
+    window.addEventListener('storage', onStorage);
+
+    let bc: BroadcastChannel | null = null;
+    if (typeof BroadcastChannel !== 'undefined') {
+      bc = new BroadcastChannel('cspu_live_arena');
+      bc.onmessage = (ev) => {
+        if (ev.data === cleanPin) onPulse();
+      };
+    }
+
+    return () => {
+      set?.delete(onPulse);
+      window.removeEventListener('storage', onStorage);
+      bc?.close();
+    };
+  },
 };
+
+const demoLiveListeners = new Map<string, Set<() => void>>();
+
+function broadcastDemoLivePulse(pin: string): void {
+  const cleanPin = pin.replace(/[^0-9]/g, '');
+  demoLiveListeners.get(cleanPin)?.forEach((fn) => fn());
+  if (typeof BroadcastChannel !== 'undefined') {
+    try {
+      const bc = new BroadcastChannel('cspu_live_arena');
+      bc.postMessage(cleanPin);
+      bc.close();
+    } catch {
+      // ignore broadcast errors
+    }
+  }
+}
+
+function revealDemoLiveGame(store: DemoStore, game: DemoLiveGame): void {
+  if (game.phase !== 'question') return;
+  const qid = game.question_order[game.question_index];
+  const q = store.questions.find((x) => x.id === qid);
+  if (!q) return;
+
+  const qTime =
+    q.time_limit_sec && q.time_limit_sec >= 5 && q.time_limit_sec <= 180
+      ? q.time_limit_sec
+      : game.question_time_sec;
+  const isDouble = isLiveDoublePointsQuestion(
+    game.question_index,
+    game.question_order.length,
+    game.double_points_every
+  );
+
+  const players = (store.livePlayers ?? []).filter((p) => p.game_id === game.id);
+  const answers = store.liveAnswers ?? [];
+
+  for (const p of players) {
+    const ans = answers.find(
+      (a) =>
+        a.game_id === game.id &&
+        a.question_index === game.question_index &&
+        a.player_id === p.id
+    );
+    if (ans) {
+      const isOk = q.correct_option_ids.includes(ans.option_id);
+      const { points, nextStreak } = computeLivePoints({
+        isCorrect: isOk,
+        responseTimeMs: ans.response_time_ms,
+        timeLimitSec: qTime,
+        previousStreak: p.streak,
+        isDoublePoints: isDouble,
+      });
+      ans.is_correct = isOk;
+      ans.points_earned = points;
+      p.score += points;
+      p.streak = nextStreak;
+      p.last_ok = isOk;
+      p.last_pts = points;
+      p.last_picked = ans.option_id;
+    } else {
+      p.streak = 0;
+      p.last_ok = false;
+      p.last_pts = 0;
+      p.last_picked = null;
+    }
+  }
+
+  game.phase = 'reveal';
+}
+
+function buildDemoLiveView(
+  store: DemoStore,
+  game: DemoLiveGame,
+  role: 'host' | 'display' | 'player',
+  playerToken: string | null
+): LiveGameView {
+  const players = (store.livePlayers ?? []).filter((p) => p.game_id === game.id);
+  const ranked = [...players]
+    .sort((a, b) => b.score - a.score || a.joined_at.localeCompare(b.joined_at))
+    .map((p, idx) => ({
+      id: p.id,
+      nickname: p.nickname,
+      avatar: p.avatar,
+      score: p.score,
+      streak: p.streak,
+      rank: idx + 1,
+    }));
+
+  const qid =
+    game.question_index >= 0 && game.question_index < game.question_order.length
+      ? game.question_order[game.question_index]
+      : null;
+  const q = qid ? store.questions.find((x) => x.id === qid) : null;
+  const allQuizQs = store.questions
+    .filter((x) => x.quiz_id === game.quiz_id)
+    .sort((a, b) => a.position - b.position);
+
+  let questionPayload: LiveGameView['question'] = null;
+  if (q && (game.phase === 'question' || game.phase === 'reveal')) {
+    const qAnswers = (store.liveAnswers ?? []).filter(
+      (a) => a.game_id === game.id && a.question_index === game.question_index
+    );
+    const qTime =
+      q.time_limit_sec && q.time_limit_sec >= 5 && q.time_limit_sec <= 180
+        ? q.time_limit_sec
+        : game.question_time_sec;
+    const isDouble = isLiveDoublePointsQuestion(
+      game.question_index,
+      game.question_order.length,
+      game.double_points_every
+    );
+    const bankNum = allQuizQs.findIndex((x) => x.id === q.id) + 1;
+    const revealText = role !== 'player' || game.show_question_on_player || game.phase === 'reveal';
+
+    questionPayload = {
+      id: q.id,
+      index: game.question_index,
+      bank_number: bankNum > 0 ? bankNum : null,
+      variant: q.variant ?? null,
+      text: revealText ? q.prompt : null,
+      image_url: revealText ? q.image_url : null,
+      options: revealText ? q.options : q.options.map((o) => ({ id: o.id, text: '' })),
+      option_count: q.options.length,
+      answered_count: qAnswers.length,
+      time_sec: qTime,
+      started_at: game.question_started_at,
+      ends_at: game.question_ends_at,
+      is_double_points: isDouble,
+      correct_option_ids: game.phase === 'reveal' ? q.correct_option_ids : null,
+      explanation: game.phase === 'reveal' ? q.explanation : null,
+      dist:
+        game.phase === 'reveal'
+          ? q.options.map((o) => ({
+              option_id: o.id,
+              count: qAnswers.filter((a) => a.option_id === o.id).length,
+            }))
+          : null,
+    };
+  }
+
+  let me: LiveGameView['me'] = null;
+  if (role === 'player' && playerToken) {
+    const p = players.find((x) => x.player_token === playerToken);
+    if (p) {
+      const r = ranked.find((x) => x.id === p.id);
+      const pickedNow =
+        game.phase === 'question'
+          ? (store.liveAnswers ?? []).find(
+              (a) =>
+                a.game_id === game.id &&
+                a.question_index === game.question_index &&
+                a.player_id === p.id
+            )?.option_id ?? null
+          : p.last_picked;
+      me = {
+        id: p.id,
+        nickname: p.nickname,
+        avatar: p.avatar,
+        score: p.score,
+        streak: p.streak,
+        rank: r?.rank ?? 1,
+        picked_option_id: pickedNow,
+        last_ok: p.last_ok,
+        last_pts: p.last_pts,
+      };
+    }
+  }
+
+  return {
+    server_now: new Date().toISOString(),
+    id: game.id,
+    pin: game.pin,
+    title: game.title,
+    phase: game.phase,
+    question_index: game.question_index,
+    total_questions: game.question_order.length,
+    player_count: players.length,
+    show_question_on_player: game.show_question_on_player,
+    double_points_every: game.double_points_every,
+    question_time_sec: game.question_time_sec,
+    players:
+      role !== 'player'
+        ? players.map((p) => ({ id: p.id, nickname: p.nickname, avatar: p.avatar, score: p.score }))
+        : [],
+    question: questionPayload,
+    top: game.phase === 'final' ? ranked.slice(0, 10) : game.phase === 'reveal' ? ranked.slice(0, 5) : [],
+    me,
+  };
+}
