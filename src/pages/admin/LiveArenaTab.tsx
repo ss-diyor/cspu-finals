@@ -14,7 +14,7 @@ import {
   readLiveSoundEnabled,
   writeLiveSoundEnabled,
 } from '../../components/live/LiveBoard';
-import { playCongratulateFanfare } from '../../lib/avatarSounds';
+import { playCongratulateFanfare, unlockAudio } from '../../lib/avatarSounds';
 
 export const LiveArenaTab: React.FC = () => {
   const { t, errorText } = useI18n();
@@ -138,6 +138,7 @@ export const LiveArenaTab: React.FC = () => {
 
   const handleCreateGame = async (e: React.FormEvent) => {
     e.preventDefault();
+    unlockAudio();
     if (!quizId) return;
     setCreating(true);
     setError(null);
@@ -164,6 +165,7 @@ export const LiveArenaTab: React.FC = () => {
 
   const handleHostNext = async () => {
     if (!activePin || busy) return;
+    unlockAudio();
     setBusy(true);
     setError(null);
     try {

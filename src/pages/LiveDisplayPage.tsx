@@ -9,7 +9,7 @@ import {
   readLiveSoundEnabled,
   writeLiveSoundEnabled,
 } from '../components/live/LiveBoard';
-import { playCongratulateFanfare } from '../lib/avatarSounds';
+import { playCongratulateFanfare, unlockAudio } from '../lib/avatarSounds';
 
 interface LiveDisplayPageProps {
   pin: string;
@@ -68,10 +68,14 @@ export const LiveDisplayPage: React.FC<LiveDisplayPageProps> = ({ pin, onExit })
     const next = !soundEnabled;
     setSoundEnabled(next);
     writeLiveSoundEnabled(next);
+    if (next) unlockAudio();
   };
 
   return (
-    <div className="min-h-dvh bg-[#F6F5F0] text-[#181A1F] flex flex-col">
+    <div
+      onClick={() => unlockAudio()}
+      className="min-h-dvh bg-[#F6F5F0] text-[#181A1F] flex flex-col"
+    >
       {/* Minimal Projector Top Strip */}
       <div className="max-w-7xl w-full mx-auto px-4 sm:px-8 pt-4 pb-2 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
@@ -82,6 +86,17 @@ export const LiveDisplayPage: React.FC<LiveDisplayPageProps> = ({ pin, onExit })
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleToggleSound}
+            className={`px-3 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
+              soundEnabled
+                ? 'bg-[#E7EEF6] text-[#1D3557]'
+                : 'bg-[#EFEDE6] text-[#767D8A]'
+            }`}
+          >
+            {soundEnabled ? t.live.soundOn : t.live.soundOff}
+          </button>
           <button
             type="button"
             onClick={toggleTheme}

@@ -5,9 +5,24 @@
 
 let sharedCtx: AudioContext | null = null;
 let noiseBuffer: AudioBuffer | null = null;
+let unlockBound = false;
 
-function getAudioContext(): AudioContext | null {
+function bindAutoUnlock(): void {
+  if (unlockBound || typeof window === 'undefined') return;
+  unlockBound = true;
+  const unlock = () => {
+    const ctx = ensureContext();
+    if (ctx && ctx.state === 'suspended') {
+      void ctx.resume().catch(() => {});
+    }
+  };
+  window.addEventListener('pointerdown', unlock, { passive: true });
+  window.addEventListener('keydown', unlock, { passive: true });
+}
+
+function ensureContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
+  bindAutoUnlock();
   const Ctor =
     window.AudioContext ||
     (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -15,11 +30,48 @@ function getAudioContext(): AudioContext | null {
   if (!sharedCtx) {
     sharedCtx = new Ctor();
   }
-  if (sharedCtx.state === 'suspended') {
-    void sharedCtx.resume().catch(() => {});
-  }
   return sharedCtx;
 }
+
+/**
+ * Call synchronously inside user click/tap handlers (e.g. "Show Final Results",
+ * "Start Game", or answering) so Web Audio is guaranteed unlocked for async transitions.
+ */
+export function unlockAudio(): void {
+  const ctx = ensureContext();
+  if (!ctx) return;
+  if (ctx.state === 'suspended') {
+    void ctx.resume().catch(() => {});
+  }
+}
+
+function getAudioContext(): AudioContext | null {
+  const ctx = ensureContext();
+  if (!ctx) return null;
+  if (ctx.state === 'suspended') {
+    void ctx.resume().catch(() => {});
+  }
+  return ctx;
+}
+
+function runWithUnlockedAudio(schedule: (ctx: AudioContext) => void): void {
+  const ctx = ensureContext();
+  if (!ctx) return;
+  if (ctx.state === 'running') {
+    schedule(ctx);
+    return;
+  }
+  void ctx
+    .resume()
+    .then(() => {
+      if (ctx.state === 'running') {
+        schedule(ctx);
+      }
+    })
+    .catch(() => {});
+}
+
+bindAutoUnlock();
 
 function getNoiseBuffer(ctx: AudioContext): AudioBuffer {
   if (noiseBuffer && noiseBuffer.sampleRate === ctx.sampleRate) return noiseBuffer;
@@ -522,147 +574,215 @@ export function playAvatarSound(avatarIndex: number): void {
   }
 }
 
-function playApplause(ctx: AudioContext, startTime: number, durationSec: number): void {
-  const clapCount = Math.max(12, Math.round(durationSec * 16));
+function playBrassVoice(
+  ctx: AudioContext,
+  startTime: number,
+  duration: number,
+  freq: number,
+  gainPeak: number
+): void {
+  const tEnd = startTime + duration;
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.Q.setValueAtTime(1.1, startTime);
+  filter.frequency.setValueAtTime(Math.min(4800, freq * 2.2), startTime);
+  filter.frequency.exponentialRampToValueAtTime(Math.min(6200, freq * 6.5), startTime + Math.min(0.11, duration * 0.35));
+  filter.frequency.exponentialRampToValueAtTime(Math.max(420, freq * 2.4), tEnd);
+
+  const master = ctx.createGain();
+  master.gain.setValueAtTime(0.0001, startTime);
+  master.gain.linearRampToValueAtTime(gainPeak, startTime + Math.min(0.035, duration * 0.2));
+  master.gain.setValueAtTime(gainPeak * 0.85, Math.max(startTime + 0.04, tEnd - Math.min(0.16, duration * 0.35)));
+  master.gain.exponentialRampToValueAtTime(0.0001, tEnd);
+
+  filter.connect(master);
+  master.connect(ctx.destination);
+
+  // Subtle dual-oscillator chorus (+4 / -4 cents) for warm orchestral brass timbre
+  [-4, 4].forEach((cents) => {
+    const osc = ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(freq, startTime);
+    osc.detune.setValueAtTime(cents, startTime);
+    osc.connect(filter);
+    osc.start(startTime);
+    osc.stop(tEnd + 0.03);
+  });
+}
+
+function playTimpani(ctx: AudioContext, startTime: number, freq: number, gainPeak = 0.24): void {
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(freq * 1.45, startTime);
+  osc.frequency.exponentialRampToValueAtTime(freq, startTime + 0.075);
+
+  gain.gain.setValueAtTime(0.0001, startTime);
+  gain.gain.linearRampToValueAtTime(gainPeak, startTime + 0.012);
+  gain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.34);
+
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(startTime);
+  osc.stop(startTime + 0.36);
+}
+
+function playBellChime(ctx: AudioContext, startTime: number, freq: number, duration = 0.42, gainPeak = 0.14): void {
+  playTone(ctx, {
+    type: 'sine',
+    start: startTime,
+    duration,
+    freqStart: freq,
+    freqEnd: freq,
+    gainPeak,
+  });
+  playTone(ctx, {
+    type: 'triangle',
+    start: startTime,
+    duration: duration * 0.65,
+    freqStart: freq * 2,
+    freqEnd: freq * 2,
+    gainPeak: gainPeak * 0.28,
+  });
+}
+
+function playCymbalWash(ctx: AudioContext, startTime: number, duration = 0.95): void {
+  playFilteredNoise(ctx, {
+    start: startTime,
+    duration,
+    freqStart: 5200,
+    freqEnd: 7800,
+    q: 0.7,
+    gainPeak: 0.095,
+    type: 'highpass',
+  });
+}
+
+function playWarmApplause(ctx: AudioContext, startTime: number, durationSec: number): void {
+  const clapCount = Math.max(24, Math.round(durationSec * 24));
   for (let i = 0; i < clapCount; i++) {
     const progress = i / clapCount;
-    const jitter = (Math.random() - 0.5) * 0.045;
-    const t = startTime + progress * durationSec + Math.max(0, jitter);
-    const envelope = progress < 0.15 ? progress / 0.15 : progress > 0.72 ? (1 - progress) / 0.28 : 1;
-    const freq = 950 + Math.random() * 1150;
+    const t = startTime + progress * durationSec + Math.random() * 0.03;
+    const env =
+      progress < 0.14
+        ? progress / 0.14
+        : progress > 0.68
+          ? (1 - progress) / 0.32
+          : 1;
+    // Crisp palm snap + warm room body
+    const snapFreq = 1350 + Math.random() * 1450;
     playFilteredNoise(ctx, {
       start: t,
-      duration: 0.065 + Math.random() * 0.04,
-      freqStart: freq,
-      freqEnd: freq * 0.75,
-      q: 1.6 + Math.random() * 1.4,
-      gainPeak: (0.045 + Math.random() * 0.045) * Math.max(0.2, envelope),
+      duration: 0.045 + Math.random() * 0.035,
+      freqStart: snapFreq,
+      freqEnd: snapFreq * 0.7,
+      q: 1.4 + Math.random() * 1.1,
+      gainPeak: (0.03 + Math.random() * 0.035) * Math.max(0.18, env),
       type: 'bandpass',
     });
+    if (i % 2 === 0) {
+      playFilteredNoise(ctx, {
+        start: t + 0.008,
+        duration: 0.075,
+        freqStart: 620 + Math.random() * 340,
+        freqEnd: 460,
+        q: 1.0,
+        gainPeak: 0.028 * Math.max(0.18, env),
+        type: 'bandpass',
+      });
+    }
   }
 }
 
-function playTriumphChord(ctx: AudioContext, startTime: number): void {
-  // Celebratory brass-bell fanfare arpeggio: G4 -> C5 -> E5 -> G5 -> C6
-  const leadNotes = [
-    { offset: 0.0, freq: 392.0, dur: 0.14, peak: 0.16 },
-    { offset: 0.11, freq: 523.25, dur: 0.15, peak: 0.18 },
-    { offset: 0.22, freq: 659.25, dur: 0.15, peak: 0.19 },
-    { offset: 0.33, freq: 783.99, dur: 0.18, peak: 0.2 },
-    { offset: 0.45, freq: 1046.5, dur: 0.75, peak: 0.22 },
+function scheduleVictoryAnthem(ctx: AudioContext, startTime: number): void {
+  // Bright triumphant stadium/quiz-show fanfare in F major:
+  // Triplet pickup C5-C5-C5 -> F5! -> G5 -> A5! -> C6!!
+  const pickup = [
+    { offset: 0.0, freq: 523.25, dur: 0.11 },
+    { offset: 0.11, freq: 523.25, dur: 0.11 },
+    { offset: 0.22, freq: 523.25, dur: 0.11 },
   ];
-  for (const n of leadNotes) {
-    playTone(ctx, {
-      type: 'triangle',
-      start: startTime + n.offset,
-      duration: n.dur,
-      freqStart: n.freq,
-      freqEnd: n.freq,
-      gainPeak: n.peak,
-    });
-    playTone(ctx, {
-      type: 'sine',
-      start: startTime + n.offset,
-      duration: n.dur * 0.9,
-      freqStart: n.freq * 2,
-      freqEnd: n.freq * 2,
-      gainPeak: n.peak * 0.32,
-    });
-  }
-
-  // Sustained warm major triad chord under the top C6
-  const chordStart = startTime + 0.45;
-  [261.63, 329.63, 392.0, 523.25, 659.25].forEach((freq) => {
-    playTone(ctx, {
-      type: 'triangle',
-      start: chordStart,
-      duration: 0.95,
-      freqStart: freq,
-      freqEnd: freq,
-      gainPeak: 0.085,
-    });
+  pickup.forEach((n) => {
+    playBrassVoice(ctx, startTime + n.offset, n.dur, n.freq, 0.085);
+    playBrassVoice(ctx, startTime + n.offset, n.dur, n.freq / 2, 0.055);
   });
 
-  // High festive sparkle chimes
-  [1046.5, 1318.5, 1568.0, 2093.0].forEach((freq, idx) => {
-    playTone(ctx, {
-      type: 'sine',
-      start: chordStart + 0.12 + idx * 0.075,
-      duration: 0.32,
-      freqStart: freq,
-      freqEnd: freq,
-      gainPeak: 0.08,
-    });
+  // Heroic rising brass steps
+  playTimpani(ctx, startTime + 0.34, 174.61, 0.24); // F3
+  playBrassVoice(ctx, startTime + 0.34, 0.24, 698.46, 0.11); // F5
+  playBrassVoice(ctx, startTime + 0.34, 0.24, 349.23, 0.075); // F4
+
+  playBrassVoice(ctx, startTime + 0.58, 0.18, 783.99, 0.105); // G5
+  playBrassVoice(ctx, startTime + 0.58, 0.18, 392.0, 0.07); // G4
+
+  playTimpani(ctx, startTime + 0.76, 130.81, 0.22); // C3
+  playBrassVoice(ctx, startTime + 0.76, 0.22, 880.0, 0.115); // A5
+  playBrassVoice(ctx, startTime + 0.76, 0.22, 440.0, 0.075); // A4
+
+  // Grand Champion F-Major Chord + Cymbal Shimmer!
+  const climax = startTime + 0.98;
+  playTimpani(ctx, climax, 87.31, 0.28); // Deep F2 timpani hit
+  playCymbalWash(ctx, climax, 1.05);
+
+  // Full orchestral brass chord (F3, C4, F4, A4, C5, F5)
+  [174.61, 261.63, 349.23, 440.0, 523.25, 698.46].forEach((freq, i) => {
+    playBrassVoice(ctx, climax, 1.15, freq, i < 2 ? 0.055 : 0.062);
   });
+  // Soaring lead C6 + F6 shimmer
+  playBellChime(ctx, climax, 1046.5, 0.85, 0.14);
+  playBellChime(ctx, climax + 0.05, 1396.91, 0.95, 0.11);
+
+  // Silky celebratory harp / glockenspiel cascade
+  const cascade = [698.46, 783.99, 880.0, 1046.5, 1174.66, 1396.91, 1567.98, 1760.0, 2093.0];
+  cascade.forEach((freq, idx) => {
+    playBellChime(ctx, climax + 0.14 + idx * 0.055, freq, 0.38, 0.075);
+  });
+
+  // Warm classroom applause right after the climax chord hits
+  playWarmApplause(ctx, climax + 0.12, 2.2);
 }
 
 /**
- * Full synchronized podium entrance celebration:
- * Soft drumroll + 3rd / 2nd place chimes + 1st place triumph fanfare + applause.
+ * Full synchronized podium entrance celebration (auto-plays when entering Final Results).
+ * Unlocks/resumes AudioContext automatically if suspended.
  */
 export function playPodiumCelebration(winnerAvatar?: number): void {
-  const ctx = getAudioContext();
-  if (!ctx) return;
+  runWithUnlockedAudio((ctx) => {
+    const now = ctx.currentTime + 0.02;
 
-  const now = ctx.currentTime + 0.02;
+    // 3rd place warm rising chime (~0.18s)
+    playTimpani(ctx, now + 0.16, 130.81, 0.18);
+    playBellChime(ctx, now + 0.18, 523.25, 0.34, 0.13);
+    playBellChime(ctx, now + 0.24, 659.25, 0.34, 0.11);
 
-  // Soft building drumroll (0.0s .. 1.25s)
-  for (let i = 0; i < 14; i++) {
-    const t = now + i * 0.085;
-    const swell = 0.03 + (i / 14) * 0.08;
-    playFilteredNoise(ctx, {
-      start: t,
-      duration: 0.06,
-      freqStart: 600 + i * 35,
-      freqEnd: 420,
-      q: 1.5,
-      gainPeak: swell,
-    });
-  }
+    // 2nd place brighter rising chime (~0.75s)
+    playTimpani(ctx, now + 0.73, 146.83, 0.2);
+    playBellChime(ctx, now + 0.75, 659.25, 0.36, 0.14);
+    playBellChime(ctx, now + 0.81, 783.99, 0.36, 0.12);
 
-  // 3rd place chime (~0.25s) & 2nd place chime (~0.85s)
-  playTone(ctx, {
-    type: 'sine',
-    start: now + 0.25,
-    duration: 0.24,
-    freqStart: 523.25,
-    freqEnd: 523.25,
-    gainPeak: 0.16,
+    // 1st place grand victory brass anthem + cymbal + harp + applause (~1.25s)
+    scheduleVictoryAnthem(ctx, now + 1.22);
+
+    if (winnerAvatar !== undefined) {
+      window.setTimeout(() => {
+        playAvatarSound(winnerAvatar);
+      }, 3650);
+    }
   });
-  playTone(ctx, {
-    type: 'sine',
-    start: now + 0.85,
-    duration: 0.26,
-    freqStart: 659.25,
-    freqEnd: 659.25,
-    gainPeak: 0.18,
-  });
-
-  // 1st place champion fanfare (~1.35s) + warm applause
-  playTriumphChord(ctx, now + 1.32);
-  playApplause(ctx, now + 1.55, 2.0);
-
-  if (winnerAvatar !== undefined) {
-    window.setTimeout(() => {
-      playAvatarSound(winnerAvatar);
-    }, 2650);
-  }
 }
 
 /**
  * Instant replayable congratulations fanfare + applause (triggered by the Congratulate button).
  */
 export function playCongratulateFanfare(winnerAvatar?: number): void {
-  const ctx = getAudioContext();
-  if (!ctx) return;
+  runWithUnlockedAudio((ctx) => {
+    const now = ctx.currentTime + 0.01;
+    scheduleVictoryAnthem(ctx, now);
 
-  const now = ctx.currentTime + 0.01;
-  playTriumphChord(ctx, now);
-  playApplause(ctx, now + 0.35, 1.8);
-
-  if (winnerAvatar !== undefined) {
-    window.setTimeout(() => {
-      playAvatarSound(winnerAvatar);
-    }, 1450);
-  }
+    if (winnerAvatar !== undefined) {
+      window.setTimeout(() => {
+        playAvatarSound(winnerAvatar);
+      }, 2400);
+    }
+  });
 }

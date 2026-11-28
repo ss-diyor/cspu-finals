@@ -13,7 +13,7 @@ import {
   LiveCelebrateControls,
   writeLiveSoundEnabled,
 } from '../components/live/LiveBoard';
-import { playAvatarSound, playCongratulateFanfare } from '../lib/avatarSounds';
+import { playAvatarSound, playCongratulateFanfare, unlockAudio } from '../lib/avatarSounds';
 
 const SAVED_LIVE_PLAYER_KEY = 'cspu_finals_live_player';
 const SAVED_LIVE_AVATAR_KEY = 'cspu_finals_live_avatar';
@@ -152,6 +152,7 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
 
   const handleJoin = async (e: React.FormEvent) => {
     e.preventDefault();
+    unlockAudio();
     const cleanPin = pinInput.replace(/[^0-9]/g, '').slice(0, 6);
     if (cleanPin.length !== 6) {
       setError(t.errors.LIVE_GAME_NOT_FOUND);
@@ -173,6 +174,7 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
 
   const handlePickOption = async (optionId: string) => {
     if (!player || submitting) return;
+    unlockAudio();
     setSubmitting(true);
     try {
       const next = await quizService.liveSubmitAnswer(player.player_token, optionId);
