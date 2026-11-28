@@ -86,6 +86,8 @@ export interface QuizService {
     randomize_per_participant: boolean;
     selected_variants: string[] | null;
     assign_variant_per_participant: boolean;
+    question_range_start?: number | null;
+    question_range_end?: number | null;
   }): Promise<QuizSession>;
   deleteSession(sessionId: string): Promise<void>;
   controlSession(

@@ -416,6 +416,8 @@ export const supabaseService: QuizService = {
     randomize_per_participant: boolean;
     selected_variants: string[] | null;
     assign_variant_per_participant: boolean;
+    question_range_start?: number | null;
+    question_range_end?: number | null;
   }): Promise<QuizSession> {
     const client = requireClient();
     const { data, error } = await client.rpc('admin_create_session', {
@@ -431,6 +433,8 @@ export const supabaseService: QuizService = {
       p_randomize_per_participant: input.randomize_per_participant,
       p_selected_variants: input.selected_variants && input.selected_variants.length > 0 ? input.selected_variants : null,
       p_assign_variant_per_participant: input.assign_variant_per_participant,
+      p_range_start: input.question_range_start ?? null,
+      p_range_end: input.question_range_end ?? null,
     });
     if (error) throw new Error(error.message);
     return data as QuizSession;
@@ -611,6 +615,8 @@ export const supabaseService: QuizService = {
       p_show_question_on_player: input.show_question_on_player,
       p_double_points_every: input.double_points_every,
       p_auto_advance_sec: input.auto_advance_sec ?? 4,
+      p_range_start: input.range_start ?? null,
+      p_range_end: input.range_end ?? null,
     });
     if (error) throw new Error(error.message);
     return data as { id: string; pin: string; title: string; total_questions: number };

@@ -8,6 +8,7 @@ import type {
 } from '../../types/quiz';
 import { quizService } from '../../services/quizService';
 import { Modal } from '../../components/Modal';
+import { QuestionRangePicker } from '../../components/QuestionRangePicker';
 import {
   LiveBoard,
   LiveCelebrateControls,
@@ -39,6 +40,8 @@ export const LiveArenaTab: React.FC = () => {
   const [quizId, setQuizId] = useState('');
   const [gameTitle, setGameTitle] = useState('');
   const [selectedVariants, setSelectedVariants] = useState<string[]>([]);
+  const [rangeStart, setRangeStart] = useState<number>(1);
+  const [rangeEnd, setRangeEnd] = useState<number>(200);
   const [questionCount, setQuestionCount] = useState<number>(20);
   const [selectionMode, setSelectionMode] = useState<QuestionSelectionMode>('random_all');
   const [timePerQ, setTimePerQ] = useState<number>(20);
@@ -120,19 +123,37 @@ export const LiveArenaTab: React.FC = () => {
     );
   }, [selectedQuiz, selectedVariants]);
 
+  const safeRangeStart = Math.max(1, Math.min(Math.max(1, poolMax), Math.round(rangeStart || 1)));
+  const safeRangeEnd = Math.max(
+    safeRangeStart,
+    Math.min(Math.max(1, poolMax), Math.round(rangeEnd || Math.max(1, poolMax)))
+  );
+  const rangedPoolMax = poolMax > 0 ? safeRangeEnd - safeRangeStart + 1 : 0;
+  const isCustomRange = poolMax > 0 && (safeRangeStart > 1 || safeRangeEnd < poolMax);
+
   useEffect(() => {
-    if (poolMax > 0 && questionCount > poolMax) {
-      setQuestionCount(poolMax);
+    if (poolMax > 0) {
+      setRangeStart((prev) => Math.max(1, Math.min(poolMax, prev || 1)));
+      setRangeEnd((prev) => (!prev || prev > poolMax ? poolMax : prev));
     }
-  }, [poolMax, questionCount]);
+  }, [poolMax]);
+
+  useEffect(() => {
+    if (rangedPoolMax > 0 && questionCount > rangedPoolMax) {
+      setQuestionCount(rangedPoolMax);
+    }
+  }, [rangedPoolMax, questionCount]);
 
   const handleSelectQuiz = (id: string) => {
     setQuizId(id);
     const found = quizzes.find((q) => q.id === id);
     if (found) {
+      const total = Math.max(1, found.question_count ?? 20);
       setGameTitle(found.title);
       setSelectedVariants([]);
-      setQuestionCount(Math.min(20, Math.max(1, found.question_count ?? 20)));
+      setRangeStart(1);
+      setRangeEnd(total);
+      setQuestionCount(Math.min(20, total));
       setTimePerQ(Math.min(180, Math.max(5, found.default_time_limit_sec || 20)));
     }
   };
@@ -147,13 +168,18 @@ export const LiveArenaTab: React.FC = () => {
       const created = await quizService.createLiveGame({
         quiz_id: quizId,
         title: gameTitle.trim() || selectedQuiz?.title,
-        question_count: poolMax > 0 ? Math.max(1, Math.min(poolMax, questionCount || poolMax)) : null,
+        question_count:
+          rangedPoolMax > 0
+            ? Math.max(1, Math.min(rangedPoolMax, questionCount || rangedPoolMax))
+            : null,
         selection_mode: selectionMode,
         selected_variants: selectedVariants.length > 0 ? selectedVariants : null,
         time_per_question: timePerQ,
         show_question_on_player: showOnPlayer,
         double_points_every: doubleEvery,
         auto_advance_sec: autoAdvanceSec,
+        range_start: isCustomRange ? safeRangeStart : null,
+        range_end: isCustomRange ? safeRangeEnd : null,
       });
       setCreateOpen(false);
       setActivePin(created.pin);
@@ -341,8 +367,12 @@ export const LiveArenaTab: React.FC = () => {
   // ============================================================================
   // HOST GAMES LIST + NEW LIVE GAME LAUNCHER
   // ============================================================================
-  const effectiveCount = Math.max(1, Math.min(poolMax || 1, questionCount || poolMax || 1));
-  const presets = [10, 15, 20, 30, 40].filter((n) => n < poolMax);
+  const effectiveCount = Math.max(
+    1,
+    Math.min(rangedPoolMax || 1, questionCount || rangedPoolMax || 1)
+  );
+  const takeEnd = safeRangeStart + effectiveCount - 1;
+  const presets = [10, 15, 20, 30, 40].filter((n) => n < rangedPoolMax);
 
   return (
     <div className="space-y-6">
@@ -508,7 +538,11 @@ export const LiveArenaTab: React.FC = () => {
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
-                  onClick={() => setSelectedVariants([])}
+                  onClick={() => {
+                    setSelectedVariants([]);
+                    setRangeStart(1);
+                    setRangeEnd(Math.max(1, selectedQuiz?.question_count ?? 1));
+                  }}
                   className={`px-3 py-1.5 rounded-md text-xs font-medium cursor-pointer ${
                     selectedVariants.length === 0
                       ? 'bg-[#1D3557] text-[#FFFFFF]'
@@ -524,11 +558,21 @@ export const LiveArenaTab: React.FC = () => {
                       key={vName}
                       type="button"
                       onClick={() =>
-                        setSelectedVariants((prev) =>
-                          prev.includes(vName)
+                        setSelectedVariants((prev) => {
+                          const next = prev.includes(vName)
                             ? prev.filter((x) => x !== vName)
-                            : [...prev, vName]
-                        )
+                            : [...prev, vName];
+                          const nextTotal =
+                            next.length === 0
+                              ? selectedQuiz?.question_count ?? 1
+                              : next.reduce(
+                                  (sum, v) => sum + (selectedQuiz?.variant_counts?.[v] ?? 0),
+                                  0
+                                );
+                          setRangeStart(1);
+                          setRangeEnd(Math.max(1, nextTotal));
+                          return next;
+                        })
                       }
                       className={`px-3 py-1.5 rounded-md text-xs font-mono-tabular font-medium cursor-pointer ${
                         active ? 'bg-[#1D3557] text-[#FFFFFF]' : 'bg-[#EFEDE6] text-[#181A1F]'
@@ -542,6 +586,18 @@ export const LiveArenaTab: React.FC = () => {
             </div>
           )}
 
+          {/* Studied Question Range (e.g. 1..90) */}
+          <QuestionRangePicker
+            poolMax={poolMax}
+            rangeStart={safeRangeStart}
+            rangeEnd={safeRangeEnd}
+            onChangeRange={(s, e) => {
+              setRangeStart(s);
+              setRangeEnd(e);
+            }}
+            surfaceClass="bg-[#EFEDE6]"
+          />
+
           {/* Question Count + Seconds per Question */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-2">
@@ -552,9 +608,13 @@ export const LiveArenaTab: React.FC = () => {
                 <input
                   type="number"
                   min={1}
-                  max={Math.max(1, poolMax)}
+                  max={Math.max(1, rangedPoolMax)}
                   value={questionCount}
-                  onChange={(e) => setQuestionCount(Math.max(1, Math.min(poolMax || 1, Number(e.target.value) || 1)))}
+                  onChange={(e) =>
+                    setQuestionCount(
+                      Math.max(1, Math.min(rangedPoolMax || 1, Number(e.target.value) || 1))
+                    )
+                  }
                   className="field-input font-mono-tabular w-24"
                 />
                 {presets.map((n) => (
@@ -571,17 +631,17 @@ export const LiveArenaTab: React.FC = () => {
                     {n}
                   </button>
                 ))}
-                {poolMax > 0 && (
+                {rangedPoolMax > 0 && (
                   <button
                     type="button"
-                    onClick={() => setQuestionCount(poolMax)}
+                    onClick={() => setQuestionCount(rangedPoolMax)}
                     className={`px-2.5 py-1.5 rounded text-xs cursor-pointer ${
-                      effectiveCount === poolMax
+                      effectiveCount === rangedPoolMax
                         ? 'bg-[#1D3557] text-[#FFFFFF]'
                         : 'bg-[#EFEDE6] text-[#181A1F]'
                     }`}
                   >
-                    {t.admin.allQuestionsPreset} ({poolMax})
+                    {t.admin.allQuestionsPreset} ({rangedPoolMax})
                   </button>
                 )}
               </div>
@@ -618,9 +678,24 @@ export const LiveArenaTab: React.FC = () => {
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               {(
                 [
-                  { id: 'random_all', label: t.admin.selShortRandomAll },
-                  { id: 'range_ordered', label: t.admin.selShortRangeOrdered },
-                  { id: 'range_shuffled', label: t.admin.selShortRangeShuffled },
+                  {
+                    id: 'random_all',
+                    label: t.admin.selRandomAll
+                      .replace('{start}', String(safeRangeStart))
+                      .replace('{end}', String(safeRangeEnd)),
+                  },
+                  {
+                    id: 'range_ordered',
+                    label: t.admin.selRangeOrdered
+                      .replace('{start}', String(safeRangeStart))
+                      .replace('{takeEnd}', String(takeEnd)),
+                  },
+                  {
+                    id: 'range_shuffled',
+                    label: t.admin.selRangeShuffled
+                      .replace('{start}', String(safeRangeStart))
+                      .replace('{takeEnd}', String(takeEnd)),
+                  },
                 ] as Array<{ id: QuestionSelectionMode; label: string }>
               ).map((m) => (
                 <button

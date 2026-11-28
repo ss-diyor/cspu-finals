@@ -15,6 +15,7 @@ import { deterministicShuffle } from '../lib/shuffle';
 import { formatDurationMs, formatSecondsClock, optionLetter } from '../lib/format';
 import { TimerBar } from '../components/TimerBar';
 import { ToggleSwitch } from '../components/ToggleSwitch';
+import { QuestionRangePicker } from '../components/QuestionRangePicker';
 
 interface PracticePageProps {
   initialQuizId?: string | null;
@@ -52,6 +53,8 @@ export const PracticePage: React.FC<PracticePageProps> = ({
 
   // Setup configuration
   const [selectedVariants, setSelectedVariants] = useState<string[]>([]); // empty = all variants
+  const [rangeStart, setRangeStart] = useState<number>(1);
+  const [rangeEnd, setRangeEnd] = useState<number>(30);
   const [questionCount, setQuestionCount] = useState<number>(30);
   const [selectionMode, setSelectionMode] = useState<QuestionSelectionMode>('random_all');
   const [useTimer, setUseTimer] = useState<boolean>(false);
@@ -105,6 +108,8 @@ export const PracticePage: React.FC<PracticePageProps> = ({
         const loaded = await quizService.getPublicQuizPractice(quizId);
         setBundle(loaded);
         setSelectedVariants([]);
+        setRangeStart(1);
+        setRangeEnd(Math.max(1, loaded.questions.length));
         setQuestionCount(Math.min(30, Math.max(1, loaded.questions.length)));
         setSelectionMode('random_all');
         setUseTimer(false);
@@ -157,13 +162,30 @@ export const PracticePage: React.FC<PracticePageProps> = ({
     return bundle.questions.filter((q) => q.variant && set.has(q.variant.trim())).length;
   }, [bundle, selectedVariants]);
 
+  const safeRangeStart = Math.max(1, Math.min(Math.max(1, eligiblePoolCount), rangeStart || 1));
+  const safeRangeEnd = Math.max(
+    safeRangeStart,
+    Math.min(Math.max(1, eligiblePoolCount), rangeEnd || Math.max(1, eligiblePoolCount))
+  );
+  const rangedPoolCount = eligiblePoolCount > 0 ? safeRangeEnd - safeRangeStart + 1 : 0;
+
   useEffect(() => {
-    if (eligiblePoolCount > 0 && questionCount > eligiblePoolCount) {
-      setQuestionCount(eligiblePoolCount);
-    } else if (eligiblePoolCount > 0 && questionCount < 1) {
-      setQuestionCount(Math.min(30, eligiblePoolCount));
+    if (eligiblePoolCount > 0) {
+      setRangeStart((prev) => Math.max(1, Math.min(eligiblePoolCount, prev || 1)));
+      setRangeEnd((prev) => {
+        if (!prev || prev > eligiblePoolCount) return eligiblePoolCount;
+        return prev;
+      });
     }
-  }, [eligiblePoolCount, questionCount]);
+  }, [eligiblePoolCount]);
+
+  useEffect(() => {
+    if (rangedPoolCount > 0 && questionCount > rangedPoolCount) {
+      setQuestionCount(rangedPoolCount);
+    } else if (rangedPoolCount > 0 && questionCount < 1) {
+      setQuestionCount(Math.min(30, rangedPoolCount));
+    }
+  }, [rangedPoolCount, questionCount]);
 
   // Track total elapsed seconds while active and unpaused
   useEffect(() => {
@@ -212,7 +234,9 @@ export const PracticePage: React.FC<PracticePageProps> = ({
     if (!bundle) return;
     const picked = selectPracticeQuestions(bundle.questions, {
       selectedVariants: selectedVariants.length > 0 ? selectedVariants : null,
-      questionCount: Math.max(1, Math.min(eligiblePoolCount, questionCount || eligiblePoolCount)),
+      rangeStart: safeRangeStart,
+      rangeEnd: safeRangeEnd,
+      questionCount: Math.max(1, Math.min(rangedPoolCount, questionCount || rangedPoolCount)),
       selectionMode,
     });
     launchRun(picked);
@@ -503,14 +527,22 @@ export const PracticePage: React.FC<PracticePageProps> = ({
 
     const effectiveCount = Math.max(
       1,
-      Math.min(eligiblePoolCount, questionCount || eligiblePoolCount)
+      Math.min(rangedPoolCount || 1, questionCount || rangedPoolCount || 1)
     );
-    const presets = [10, 20, 30, 40, 50].filter((n) => n < eligiblePoolCount);
+    const takeEnd = safeRangeStart + effectiveCount - 1;
+    const presets = [10, 20, 30, 40, 50].filter((n) => n < rangedPoolCount);
 
     const toggleVariant = (v: string) => {
-      setSelectedVariants((prev) =>
-        prev.includes(v) ? prev.filter((x) => x !== v) : [...prev, v]
-      );
+      setSelectedVariants((prev) => {
+        const next = prev.includes(v) ? prev.filter((x) => x !== v) : [...prev, v];
+        const nextTotal =
+          next.length === 0
+            ? bundle.questions.length
+            : bundle.questions.filter((q) => q.variant && next.includes(q.variant.trim())).length;
+        setRangeStart(1);
+        setRangeEnd(Math.max(1, nextTotal));
+        return next;
+      });
     };
 
     const modeOptions: Array<{
@@ -520,18 +552,31 @@ export const PracticePage: React.FC<PracticePageProps> = ({
     }> = [
       {
         id: 'random_all',
-        title: t.admin.selRandomAll.replace('{max}', String(eligiblePoolCount)),
-        desc: t.admin.selRandomAllDesc.replace('{count}', String(effectiveCount)),
+        title: t.admin.selRandomAll
+          .replace('{start}', String(safeRangeStart))
+          .replace('{end}', String(safeRangeEnd)),
+        desc: t.admin.selRandomAllDesc
+          .replace('{start}', String(safeRangeStart))
+          .replace('{end}', String(safeRangeEnd))
+          .replace('{count}', String(effectiveCount)),
       },
       {
         id: 'range_ordered',
-        title: t.admin.selRangeOrdered.replace('{count}', String(effectiveCount)),
-        desc: t.admin.selRangeOrderedDesc.replace('{count}', String(effectiveCount)),
+        title: t.admin.selRangeOrdered
+          .replace('{start}', String(safeRangeStart))
+          .replace('{takeEnd}', String(takeEnd)),
+        desc: t.admin.selRangeOrderedDesc
+          .replace('{start}', String(safeRangeStart))
+          .replace('{takeEnd}', String(takeEnd)),
       },
       {
         id: 'range_shuffled',
-        title: t.admin.selRangeShuffled.replace('{count}', String(effectiveCount)),
-        desc: t.admin.selRangeShuffledDesc.replace('{count}', String(effectiveCount)),
+        title: t.admin.selRangeShuffled
+          .replace('{start}', String(safeRangeStart))
+          .replace('{takeEnd}', String(takeEnd)),
+        desc: t.admin.selRangeShuffledDesc
+          .replace('{start}', String(safeRangeStart))
+          .replace('{takeEnd}', String(takeEnd)),
       },
     ];
 
@@ -581,7 +626,11 @@ export const PracticePage: React.FC<PracticePageProps> = ({
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
-                    onClick={() => setSelectedVariants([])}
+                    onClick={() => {
+                      setSelectedVariants([]);
+                      setRangeStart(1);
+                      setRangeEnd(Math.max(1, bundle.questions.length));
+                    }}
                     className={`px-3.5 py-2 rounded-md text-xs sm:text-sm font-medium cursor-pointer transition-colors ${
                       selectedVariants.length === 0
                         ? 'bg-[#1D3557] text-[#FFFFFF]'
@@ -611,6 +660,18 @@ export const PracticePage: React.FC<PracticePageProps> = ({
               </div>
             )}
 
+            {/* Question Range (Studied Scope e.g. 1..90) */}
+            <QuestionRangePicker
+              poolMax={eligiblePoolCount}
+              rangeStart={safeRangeStart}
+              rangeEnd={safeRangeEnd}
+              onChangeRange={(s, e) => {
+                setRangeStart(s);
+                setRangeEnd(e);
+              }}
+              surfaceClass="bg-[#EFEDE6]"
+            />
+
             {/* Question Count */}
             <div className="space-y-2.5">
               <label
@@ -624,12 +685,12 @@ export const PracticePage: React.FC<PracticePageProps> = ({
                   id="practice-q-count"
                   type="number"
                   min={1}
-                  max={eligiblePoolCount}
+                  max={rangedPoolCount}
                   value={questionCount}
                   onChange={(e) => {
                     const val = Number(e.target.value);
                     setQuestionCount(
-                      Number.isFinite(val) ? Math.max(0, Math.min(eligiblePoolCount, val)) : 1
+                      Number.isFinite(val) ? Math.max(0, Math.min(rangedPoolCount, val)) : 1
                     );
                   }}
                   className="field-input font-mono-tabular w-28"
@@ -650,18 +711,18 @@ export const PracticePage: React.FC<PracticePageProps> = ({
                 ))}
                 <button
                   type="button"
-                  onClick={() => setQuestionCount(eligiblePoolCount)}
+                  onClick={() => setQuestionCount(rangedPoolCount)}
                   className={`px-3 py-2 rounded-md text-xs font-medium cursor-pointer transition-colors ${
-                    effectiveCount === eligiblePoolCount
+                    effectiveCount === rangedPoolCount
                       ? 'bg-[#1D3557] text-[#FFFFFF]'
                       : 'bg-[#EFEDE6] text-[#181A1F] hover:bg-[#E5E2D9]'
                   }`}
                 >
-                  {t.admin.allQuestionsPreset} ({eligiblePoolCount})
+                  {t.admin.allQuestionsPreset} ({rangedPoolCount})
                 </button>
               </div>
               <p className="text-xs text-[#767D8A]">
-                {t.admin.questionCountHint.replace(/\{max\}/g, String(eligiblePoolCount))}
+                {t.admin.questionCountHint.replace(/\{max\}/g, String(rangedPoolCount))}
               </p>
             </div>
 
@@ -761,9 +822,17 @@ export const PracticePage: React.FC<PracticePageProps> = ({
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[#767D8A]">{t.admin.questionsHeading}</span>
                   <span className="font-mono-tabular font-semibold text-[#181A1F]">
-                    {effectiveCount} / {eligiblePoolCount}
+                    {effectiveCount} / {rangedPoolCount}
                   </span>
                 </div>
+                {eligiblePoolCount > 1 && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[#767D8A]">{t.admin.questionRangeLabel}</span>
+                    <span className="font-mono-tabular font-semibold text-[#181A1F]">
+                      {safeRangeStart}–{safeRangeEnd}
+                    </span>
+                  </div>
+                )}
                 {variantEntries.length > 0 && (
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[#767D8A]">{t.admin.variantsHeading}</span>

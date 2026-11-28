@@ -175,6 +175,8 @@ export interface CreateLiveGameInput {
   show_question_on_player: boolean;
   double_points_every: number;
   auto_advance_sec?: number;
+  range_start?: number | null;
+  range_end?: number | null;
 }
 
 export interface Question {
@@ -223,6 +225,8 @@ export interface QuizSession {
   randomize_per_participant?: boolean;
   selected_variants?: string[] | null;
   assign_variant_per_participant?: boolean;
+  question_range_start?: number | null;
+  question_range_end?: number | null;
   current_question_index: number;
   question_started_at: string | null;
   question_ends_at: string | null;

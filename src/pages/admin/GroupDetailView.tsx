@@ -14,6 +14,7 @@ import { formatDateTime } from '../../lib/format';
 import { exportOtpsCsv } from '../../lib/csvExport';
 import { Modal } from '../../components/Modal';
 import { ToggleSwitch } from '../../components/ToggleSwitch';
+import { QuestionRangePicker } from '../../components/QuestionRangePicker';
 
 interface GroupDetailViewProps {
   group: Group;
@@ -41,6 +42,8 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
   const [sessionMode, setSessionMode] = useState<SessionMode>('sync');
   const [selectedVariants, setSelectedVariants] = useState<string[]>([]);
   const [assignVariantTicket, setAssignVariantTicket] = useState(false);
+  const [rangeStart, setRangeStart] = useState<number>(1);
+  const [rangeEnd, setRangeEnd] = useState<number>(200);
   const [questionCount, setQuestionCount] = useState<number>(30);
   const [selectionMode, setSelectionMode] = useState<QuestionSelectionMode>('random_all');
   const [randomizePerStudent, setRandomizePerStudent] = useState(false);
@@ -116,7 +119,23 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
     return Math.max(1, selectedQuiz.question_count ?? 1);
   })();
 
-  const clampedCount = Math.max(1, Math.min(maxBankQuestions, questionCount || 1));
+  const safeRangeStart = Math.max(1, Math.min(maxBankQuestions, Math.round(rangeStart || 1)));
+  const safeRangeEnd = Math.max(
+    safeRangeStart,
+    Math.min(maxBankQuestions, Math.round(rangeEnd || maxBankQuestions))
+  );
+  const rangedPoolMax = safeRangeEnd - safeRangeStart + 1;
+  const clampedCount = Math.max(1, Math.min(rangedPoolMax, questionCount || 1));
+  const takeEnd = safeRangeStart + clampedCount - 1;
+  const isCustomRange = safeRangeStart > 1 || safeRangeEnd < maxBankQuestions;
+
+  useEffect(() => {
+    setRangeStart((prev) => Math.max(1, Math.min(maxBankQuestions, prev || 1)));
+    setRangeEnd((prev) => {
+      if (!prev || prev > maxBankQuestions) return maxBankQuestions;
+      return prev;
+    });
+  }, [maxBankQuestions]);
 
   const selectionShortLabel = (mode?: QuestionSelectionMode) => {
     if (mode === 'random_all') return t.admin.selShortRandomAll;
@@ -146,6 +165,8 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
             : false,
         selected_variants: selectedVariants.length > 0 ? selectedVariants : null,
         assign_variant_per_participant: effectiveTicketMode,
+        question_range_start: isCustomRange ? safeRangeStart : null,
+        question_range_end: isCustomRange ? safeRangeEnd : null,
       });
       setSessionModal(false);
       setSessionTitle('');
@@ -321,6 +342,13 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
                     <span className="font-mono-tabular px-2 py-0.5 rounded bg-[#F6F5F0] text-[#4E5563]">
                       {s.question_count ?? s.question_order.length} · {selectionShortLabel(s.question_selection_mode)}
                     </span>
+                    {(s.question_range_start || s.question_range_end) && (
+                      <span className="font-mono-tabular px-2 py-0.5 rounded bg-[#E7EEF6] text-[#1D3557]">
+                        {t.admin.rangeBadge
+                          .replace('{start}', String(s.question_range_start ?? 1))
+                          .replace('{end}', String(s.question_range_end ?? '?'))}
+                      </span>
+                    )}
                     {s.selected_variants && s.selected_variants.length > 0 && (
                       <span className="font-mono-tabular px-2 py-0.5 rounded bg-[#E7EEF6] text-[#1D3557]">
                         {t.admin.variantLabel}: {s.selected_variants.join(', ')}
@@ -507,6 +535,8 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
                     setSelectedVariants([]);
                     setAssignVariantTicket(false);
                     const total = Math.max(1, q.question_count ?? 1);
+                    setRangeStart(1);
+                    setRangeEnd(total);
                     setQuestionCount(Math.min(30, total));
                   }}
                   className={`w-full text-left rounded-md p-3.5 transition-colors cursor-pointer ${
@@ -575,7 +605,10 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
                       type="button"
                       onClick={() => {
                         setSelectedVariants([]);
-                        setQuestionCount(Math.min(30, selectedQuiz.question_count ?? 30));
+                        const total = Math.max(1, selectedQuiz.question_count ?? 30);
+                        setRangeStart(1);
+                        setRangeEnd(total);
+                        setQuestionCount(Math.min(30, total));
                       }}
                       className={`px-3 py-1.5 rounded text-xs font-medium cursor-pointer transition-colors ${
                         selectedVariants.length === 0
@@ -602,6 +635,8 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
                                 : variantEntries
                                     .filter(([vn]) => next.includes(vn))
                                     .reduce((s, [, c]) => s + c, 0);
+                            setRangeStart(1);
+                            setRangeEnd(Math.max(1, nextPool));
                             setQuestionCount(next.length === 1 ? vCount : Math.min(30, nextPool));
                           }}
                           className={`px-3 py-1.5 rounded text-xs font-mono-tabular font-medium cursor-pointer transition-colors ${
@@ -635,6 +670,18 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
                 </div>
               )}
 
+              {/* Studied Question Range (e.g. 1..90) */}
+              <QuestionRangePicker
+                poolMax={maxBankQuestions}
+                rangeStart={safeRangeStart}
+                rangeEnd={safeRangeEnd}
+                onChangeRange={(s, e) => {
+                  setRangeStart(s);
+                  setRangeEnd(e);
+                }}
+                surfaceClass="bg-[#FFFFFF]"
+              />
+
               <div>
                 <label className="block text-xs font-medium uppercase tracking-wider text-[#4E5563] mb-1.5">
                   {t.admin.questionCountLabel}
@@ -643,7 +690,7 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
                   <input
                     type="number"
                     min={1}
-                    max={maxBankQuestions}
+                    max={rangedPoolMax}
                     required
                     value={questionCount}
                     onChange={(e) => {
@@ -654,7 +701,7 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
                   />
                   <div className="flex flex-wrap gap-1.5">
                     {[10, 20, 30, 40, 50, 100]
-                      .filter((n) => n < maxBankQuestions)
+                      .filter((n) => n < rangedPoolMax)
                       .map((preset) => (
                         <button
                           key={preset}
@@ -671,19 +718,19 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
                       ))}
                     <button
                       type="button"
-                      onClick={() => setQuestionCount(maxBankQuestions)}
+                      onClick={() => setQuestionCount(rangedPoolMax)}
                       className={`px-2.5 py-1.5 rounded text-xs font-mono-tabular font-medium cursor-pointer transition-colors ${
-                        clampedCount === maxBankQuestions
+                        clampedCount === rangedPoolMax
                           ? 'bg-[#1D3557] text-[#FFFFFF]'
                           : 'bg-[#FFFFFF] text-[#4E5563] hover:bg-[#E7EEF6]'
                       }`}
                     >
-                      {t.admin.allQuestionsPreset} ({maxBankQuestions})
+                      {t.admin.allQuestionsPreset} ({rangedPoolMax})
                     </button>
                   </div>
                 </div>
                 <p className="text-xs text-[#767D8A] mt-1.5">
-                  {t.admin.questionCountHint.replace(/\{max\}/g, String(maxBankQuestions))}
+                  {t.admin.questionCountHint.replace(/\{max\}/g, String(rangedPoolMax))}
                 </p>
               </div>
 
@@ -697,21 +744,31 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
                       {
                         id: 'random_all' as QuestionSelectionMode,
                         title: t.admin.selRandomAll
-                          .replace('{max}', String(maxBankQuestions))
+                          .replace('{start}', String(safeRangeStart))
+                          .replace('{end}', String(safeRangeEnd))
                           .replace('{count}', String(clampedCount)),
                         desc: t.admin.selRandomAllDesc
-                          .replace('{max}', String(maxBankQuestions))
+                          .replace('{start}', String(safeRangeStart))
+                          .replace('{end}', String(safeRangeEnd))
                           .replace('{count}', String(clampedCount)),
                       },
                       {
                         id: 'range_ordered' as QuestionSelectionMode,
-                        title: t.admin.selRangeOrdered.replace('{count}', String(clampedCount)),
-                        desc: t.admin.selRangeOrderedDesc.replace('{count}', String(clampedCount)),
+                        title: t.admin.selRangeOrdered
+                          .replace('{start}', String(safeRangeStart))
+                          .replace('{takeEnd}', String(takeEnd)),
+                        desc: t.admin.selRangeOrderedDesc
+                          .replace('{start}', String(safeRangeStart))
+                          .replace('{takeEnd}', String(takeEnd)),
                       },
                       {
                         id: 'range_shuffled' as QuestionSelectionMode,
-                        title: t.admin.selRangeShuffled.replace('{count}', String(clampedCount)),
-                        desc: t.admin.selRangeShuffledDesc.replace('{count}', String(clampedCount)),
+                        title: t.admin.selRangeShuffled
+                          .replace('{start}', String(safeRangeStart))
+                          .replace('{takeEnd}', String(takeEnd)),
+                        desc: t.admin.selRangeShuffledDesc
+                          .replace('{start}', String(safeRangeStart))
+                          .replace('{takeEnd}', String(takeEnd)),
                       },
                     ]
                   ).map((opt) => (

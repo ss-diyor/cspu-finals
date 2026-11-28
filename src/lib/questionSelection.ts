@@ -10,29 +10,46 @@ function fisherYates<T>(items: T[], rng: () => number): T[] {
 }
 
 /**
- * Selects question IDs from an ordered question bank (sorted by position ASC)
+ * Selects question IDs from an ordered question bank (sorted by position ASC),
+ * optionally scoped to a 1-based inclusive range [rangeStart..rangeEnd] (e.g., 1..90),
  * using one of the 3 academic examination selection modes:
- *  - 'random_all': N random questions drawn from the entire bank (1..bankSize)
- *  - 'range_ordered': questions 1..N preserving exact bank order (#10 stays #10)
- *  - 'range_shuffled': questions 1..N shuffled randomly
+ *  - 'random_all': K random questions drawn from the active range [start..end]
+ *  - 'range_ordered': first K questions inside [start..end] preserving exact bank order
+ *  - 'range_shuffled': first K questions inside [start..end] shuffled randomly
  */
 export function selectQuestionIds(
   orderedBankIds: readonly string[],
   count: number | null | undefined,
   mode: QuestionSelectionMode,
-  rng: () => number = Math.random
+  rng: () => number = Math.random,
+  rangeStart?: number | null,
+  rangeEnd?: number | null
 ): string[] {
-  const total = orderedBankIds.length;
-  if (total === 0) return [];
+  const fullTotal = orderedBankIds.length;
+  if (fullTotal === 0) return [];
+
+  const start =
+    rangeStart != null && Number.isFinite(rangeStart)
+      ? Math.max(1, Math.min(fullTotal, Math.round(rangeStart)))
+      : 1;
+  const end =
+    rangeEnd != null && Number.isFinite(rangeEnd)
+      ? Math.max(start, Math.min(fullTotal, Math.round(rangeEnd)))
+      : fullTotal;
+
+  const pool = orderedBankIds.slice(start - 1, end);
+  const poolTotal = pool.length;
+  if (poolTotal === 0) return [];
+
   const limit =
     count == null || !Number.isFinite(count) || count <= 0
-      ? total
-      : Math.max(1, Math.min(total, Math.round(count)));
+      ? poolTotal
+      : Math.max(1, Math.min(poolTotal, Math.round(count)));
 
   if (mode === 'random_all') {
-    return fisherYates([...orderedBankIds], rng).slice(0, limit);
+    return fisherYates([...pool], rng).slice(0, limit);
   }
-  const slice = orderedBankIds.slice(0, limit);
+  const slice = pool.slice(0, limit);
   if (mode === 'range_shuffled') {
     return fisherYates(slice, rng);
   }

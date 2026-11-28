@@ -570,14 +570,20 @@ export const demoService: QuizService = {
         participantOrder = selectQuestionIds(
           varIds,
           session.question_count ?? session.question_order.length,
-          session.question_selection_mode ?? 'range_ordered'
+          session.question_selection_mode ?? 'range_ordered',
+          Math.random,
+          session.question_range_start,
+          session.question_range_end
         );
       }
     } else if (session.mode === 'self_paced' && session.randomize_per_participant) {
       participantOrder = selectQuestionIds(
         eligibleQuestions.map((q) => q.id),
         session.question_count ?? session.question_order.length,
-        session.question_selection_mode ?? 'random_all'
+        session.question_selection_mode ?? 'random_all',
+        Math.random,
+        session.question_range_start,
+        session.question_range_end
       );
     }
 
@@ -1249,6 +1255,8 @@ export const demoService: QuizService = {
     randomize_per_participant: boolean;
     selected_variants: string[] | null;
     assign_variant_per_participant: boolean;
+    question_range_start?: number | null;
+    question_range_end?: number | null;
   }): Promise<QuizSession> {
     const store = loadStore();
     const quiz = store.quizzes.find((q) => q.id === input.quiz_id);
@@ -1282,7 +1290,14 @@ export const demoService: QuizService = {
       : eligibleQuestions.map((q) => q.id);
 
     if (baselineIds.length === 0) throw new Error('QUIZ_HAS_NO_QUESTIONS');
-    const qs = selectQuestionIds(baselineIds, input.question_count, selMode);
+    const qs = selectQuestionIds(
+      baselineIds,
+      input.question_count,
+      selMode,
+      Math.random,
+      input.question_range_start,
+      input.question_range_end
+    );
 
     const now = new Date().toISOString();
     const session: QuizSession = {
@@ -1298,6 +1313,8 @@ export const demoService: QuizService = {
       randomize_per_participant: perPart,
       selected_variants: cleanVariants,
       assign_variant_per_participant: assignTicket,
+      question_range_start: input.question_range_start ?? null,
+      question_range_end: input.question_range_end ?? null,
       current_question_index: 0,
       question_started_at: null,
       question_ends_at: null,
@@ -1414,7 +1431,14 @@ export const demoService: QuizService = {
         session.mode === 'self_paced' && session.assign_variant_per_participant && distinctVars.length > 0
           ? eligibleQs.filter((q) => q.variant === distinctVars[0]).map((q) => q.id)
           : eligibleQs.map((q) => q.id);
-      session.question_order = selectQuestionIds(baselineIds, cnt, selMode);
+      session.question_order = selectQuestionIds(
+        baselineIds,
+        cnt,
+        selMode,
+        Math.random,
+        session.question_range_start,
+        session.question_range_end
+      );
 
       const sessionParticipants = store.participants.filter((p) => p.session_id === sessionId);
       sessionParticipants.forEach((p, idx) => {
@@ -1423,12 +1447,26 @@ export const demoService: QuizService = {
           const picked = distinctVars[idx % distinctVars.length];
           p.assigned_variant = picked;
           const varIds = eligibleQs.filter((q) => q.variant === picked).map((q) => q.id);
-          p.question_order = selectQuestionIds(varIds, cnt, selMode);
+          p.question_order = selectQuestionIds(
+            varIds,
+            cnt,
+            selMode,
+            Math.random,
+            session.question_range_start,
+            session.question_range_end
+          );
         } else {
           p.assigned_variant = null;
           p.question_order =
             session.mode === 'self_paced' && session.randomize_per_participant
-              ? selectQuestionIds(eligibleQs.map((q) => q.id), cnt, selMode)
+              ? selectQuestionIds(
+                  eligibleQs.map((q) => q.id),
+                  cnt,
+                  selMode,
+                  Math.random,
+                  session.question_range_start,
+                  session.question_range_end
+                )
               : null;
         }
         p.self_paced_question_index = 0;
@@ -1655,7 +1693,10 @@ export const demoService: QuizService = {
     const order = selectQuestionIds(
       eligible.map((q) => q.id),
       input.question_count,
-      input.selection_mode
+      input.selection_mode,
+      Math.random,
+      input.range_start,
+      input.range_end
     );
     if (order.length === 0) throw new Error('QUIZ_HAS_NO_QUESTIONS');
 

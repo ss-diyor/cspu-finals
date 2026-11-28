@@ -8,7 +8,9 @@ export interface PracticeItem {
 
 export interface PracticeSelectionConfig {
   selectedVariants: string[] | null; // null or empty = all variants
-  questionCount: number | null; // null = all eligible
+  rangeStart?: number | null; // 1-based inclusive start within eligible pool
+  rangeEnd?: number | null; // 1-based inclusive end within eligible pool
+  questionCount: number | null; // null = all eligible in range
   selectionMode: QuestionSelectionMode;
 }
 
@@ -63,18 +65,30 @@ export function selectPracticeQuestions(
 
   if (eligible.length === 0) return [];
 
-  const limit =
-    config.questionCount && config.questionCount > 0
-      ? Math.min(eligible.length, Math.max(1, Math.round(config.questionCount)))
+  const start =
+    config.rangeStart != null && Number.isFinite(config.rangeStart)
+      ? Math.max(1, Math.min(eligible.length, Math.round(config.rangeStart)))
+      : 1;
+  const end =
+    config.rangeEnd != null && Number.isFinite(config.rangeEnd)
+      ? Math.max(start, Math.min(eligible.length, Math.round(config.rangeEnd)))
       : eligible.length;
 
+  const scoped = eligible.slice(start - 1, end);
+  if (scoped.length === 0) return [];
+
+  const limit =
+    config.questionCount && config.questionCount > 0
+      ? Math.min(scoped.length, Math.max(1, Math.round(config.questionCount)))
+      : scoped.length;
+
   if (config.selectionMode === 'random_all') {
-    return fisherYates(eligible).slice(0, limit);
+    return fisherYates(scoped).slice(0, limit);
   }
   if (config.selectionMode === 'range_shuffled') {
-    return fisherYates(eligible.slice(0, limit));
+    return fisherYates(scoped.slice(0, limit));
   }
-  return eligible.slice(0, limit);
+  return scoped.slice(0, limit);
 }
 
 /**
