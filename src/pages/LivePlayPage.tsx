@@ -181,7 +181,7 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
   // ============================================================================
   if (!player) {
     return (
-      <main className="max-w-lg mx-auto px-4 sm:px-6 pt-6 pb-16 space-y-5">
+      <main className="max-w-xl mx-auto px-4 sm:px-6 pt-6 pb-16 space-y-5">
         <div className="sheet rounded-xl p-6 sm:p-8 space-y-6">
           <div>
             <div className="text-xs uppercase tracking-wider font-semibold text-[#1D3557] mb-1">
@@ -237,7 +237,7 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
               <div className="text-xs font-medium uppercase tracking-wider text-[#4E5563]">
                 {t.live.pickAvatar}
               </div>
-              <div className="grid grid-cols-4 gap-3">
+              <div className="grid grid-cols-4 sm:grid-cols-8 gap-2.5">
                 {Array.from({ length: LIVE_AVATAR_COUNT }, (_, idx) => {
                   const selected = avatar === idx;
                   return (
@@ -250,7 +250,7 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
                         setAvatar(idx);
                         localStorage.setItem(SAVED_LIVE_AVATAR_KEY, String(idx));
                       }}
-                      className={`p-2 rounded-full aspect-square flex items-center justify-center cursor-pointer transition-transform ${
+                      className={`p-1.5 rounded-full aspect-square flex items-center justify-center cursor-pointer transition-transform ${
                         selected
                           ? 'bg-[#E7EEF6] scale-105'
                           : 'bg-[#F2F0EA] hover:bg-[#E5E2D9]'

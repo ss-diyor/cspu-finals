@@ -41,17 +41,17 @@ export const LiveOptionShape: React.FC<{ index: number; className?: string }> = 
   );
 };
 
-export const LIVE_AVATAR_COUNT = 8;
+export const LIVE_AVATAR_COUNT = 16;
 
 /**
- * 8 crisp geometric character SVG avatars ported directly from project-buzzin.
+ * 16 crisp geometric character SVG avatars (8 original Buzzin characters + 8 new characters).
  * Zero emojis; purely vector SVG artwork.
  */
 export const LiveAvatar: React.FC<{ avatar: number; className?: string }> = ({
   avatar,
   className = 'w-9 h-9',
 }) => {
-  const idx = ((Math.floor(avatar || 0) % 8) + 8) % 8;
+  const idx = ((Math.floor(avatar || 0) % LIVE_AVATAR_COUNT) + LIVE_AVATAR_COUNT) % LIVE_AVATAR_COUNT;
 
   return (
     <svg
@@ -59,6 +59,7 @@ export const LiveAvatar: React.FC<{ avatar: number; className?: string }> = ({
       aria-hidden="true"
       className={`${className} rounded-full shrink-0`}
     >
+      {/* 0: Orange Cat */}
       {idx === 0 && (
         <>
           <circle cx="24" cy="24" r="24" fill="#FFE7C7" />
@@ -69,6 +70,7 @@ export const LiveAvatar: React.FC<{ avatar: number; className?: string }> = ({
           <path d="M22 31h4l-2 3z" fill="#E8453C" />
         </>
       )}
+      {/* 1: Puppy */}
       {idx === 1 && (
         <>
           <circle cx="24" cy="24" r="24" fill="#E3F0FF" />
@@ -80,6 +82,7 @@ export const LiveAvatar: React.FC<{ avatar: number; className?: string }> = ({
           <ellipse cx="24" cy="32" rx="4" ry="3" fill="#1A1C3A" />
         </>
       )}
+      {/* 2: Panda */}
       {idx === 2 && (
         <>
           <circle cx="24" cy="24" r="24" fill="#E8F7EE" />
@@ -93,6 +96,7 @@ export const LiveAvatar: React.FC<{ avatar: number; className?: string }> = ({
           <ellipse cx="24" cy="33" rx="3" ry="2" fill="#1A1C3A" />
         </>
       )}
+      {/* 3: Frog */}
       {idx === 3 && (
         <>
           <circle cx="24" cy="24" r="24" fill="#FFF3D6" />
@@ -106,6 +110,7 @@ export const LiveAvatar: React.FC<{ avatar: number; className?: string }> = ({
           <path d="M15 33q9 6 18 0" stroke="#1A1C3A" strokeWidth="2" fill="none" strokeLinecap="round" />
         </>
       )}
+      {/* 4: Owl */}
       {idx === 4 && (
         <>
           <circle cx="24" cy="24" r="24" fill="#EDE7FF" />
@@ -118,6 +123,7 @@ export const LiveAvatar: React.FC<{ avatar: number; className?: string }> = ({
           <path d="M21 31h6l-3 6z" fill="#F5B21B" />
         </>
       )}
+      {/* 5: Red Fox */}
       {idx === 5 && (
         <>
           <circle cx="24" cy="24" r="24" fill="#FFE4DC" />
@@ -129,6 +135,7 @@ export const LiveAvatar: React.FC<{ avatar: number; className?: string }> = ({
           <circle cx="24" cy="34" r="2.2" fill="#1A1C3A" />
         </>
       )}
+      {/* 6: Bunny */}
       {idx === 6 && (
         <>
           <circle cx="24" cy="24" r="24" fill="#FFE8F1" />
@@ -142,6 +149,7 @@ export const LiveAvatar: React.FC<{ avatar: number; className?: string }> = ({
           <circle cx="24" cy="33" r="2" fill="#F26D9A" />
         </>
       )}
+      {/* 7: Robot */}
       {idx === 7 && (
         <>
           <circle cx="24" cy="24" r="24" fill="#E6EEFF" />
@@ -153,6 +161,116 @@ export const LiveAvatar: React.FC<{ avatar: number; className?: string }> = ({
           <circle cx="18" cy="26" r="2.2" fill="#1A1C3A" />
           <circle cx="30" cy="26" r="2.2" fill="#1A1C3A" />
           <rect x="16" y="34" width="16" height="3" rx="1.5" fill="#1A1C3A" />
+        </>
+      )}
+      {/* 8: Penguin */}
+      {idx === 8 && (
+        <>
+          <circle cx="24" cy="24" r="24" fill="#DFF3FF" />
+          <ellipse cx="24" cy="28" rx="15" ry="16" fill="#23344D" />
+          <ellipse cx="19" cy="29" rx="7" ry="10" fill="#FFFFFF" />
+          <ellipse cx="29" cy="29" rx="7" ry="10" fill="#FFFFFF" />
+          <circle cx="18" cy="24" r="2.3" fill="#1A1C3A" />
+          <circle cx="30" cy="24" r="2.3" fill="#1A1C3A" />
+          <path d="M19 29h10l-5 6z" fill="#F5B21B" />
+        </>
+      )}
+      {/* 9: Koala */}
+      {idx === 9 && (
+        <>
+          <circle cx="24" cy="24" r="24" fill="#E4F7F0" />
+          <circle cx="10" cy="22" r="8" fill="#8D99A6" />
+          <circle cx="38" cy="22" r="8" fill="#8D99A6" />
+          <circle cx="10" cy="22" r="4" fill="#F4C7D0" />
+          <circle cx="38" cy="22" r="4" fill="#F4C7D0" />
+          <circle cx="24" cy="27" r="14" fill="#A0ACB9" />
+          <circle cx="17" cy="25" r="2.2" fill="#1A1C3A" />
+          <circle cx="31" cy="25" r="2.2" fill="#1A1C3A" />
+          <ellipse cx="24" cy="30" rx="3.8" ry="5.2" fill="#2B303A" />
+        </>
+      )}
+      {/* 10: Tiger */}
+      {idx === 10 && (
+        <>
+          <circle cx="24" cy="24" r="24" fill="#FFF2D6" />
+          <circle cx="12" cy="14" r="6" fill="#F2992E" />
+          <circle cx="36" cy="14" r="6" fill="#F2992E" />
+          <circle cx="24" cy="27" r="15" fill="#F2992E" />
+          <path d="M24 12v6M19 14l2 5M29 14l-2 5" stroke="#1A1C3A" strokeWidth="2.2" strokeLinecap="round" />
+          <path d="M10 27h5M33 27h5" stroke="#1A1C3A" strokeWidth="2.2" strokeLinecap="round" />
+          <ellipse cx="24" cy="33" rx="7" ry="5" fill="#FFF7E8" />
+          <circle cx="18" cy="25" r="2.3" fill="#1A1C3A" />
+          <circle cx="30" cy="25" r="2.3" fill="#1A1C3A" />
+          <path d="M21.5 30h5l-2.5 3z" fill="#E8453C" />
+        </>
+      )}
+      {/* 11: Chick */}
+      {idx === 11 && (
+        <>
+          <circle cx="24" cy="24" r="24" fill="#E8EEFF" />
+          <path d="M24 14c-3-6 2-8 2-8s4 3 1 8z" fill="#F5B21B" />
+          <circle cx="24" cy="28" r="15" fill="#FFD147" />
+          <circle cx="18" cy="26" r="2.4" fill="#1A1C3A" />
+          <circle cx="30" cy="26" r="2.4" fill="#1A1C3A" />
+          <circle cx="14" cy="30" r="2.4" fill="#F99F8F" />
+          <circle cx="34" cy="30" r="2.4" fill="#F99F8F" />
+          <ellipse cx="24" cy="31" rx="4.5" ry="3" fill="#F06A28" />
+        </>
+      )}
+      {/* 12: Bear */}
+      {idx === 12 && (
+        <>
+          <circle cx="24" cy="24" r="24" fill="#FCECE2" />
+          <circle cx="12" cy="14" r="6" fill="#8C5A3C" />
+          <circle cx="36" cy="14" r="6" fill="#8C5A3C" />
+          <circle cx="12" cy="14" r="3" fill="#D9B391" />
+          <circle cx="36" cy="14" r="3" fill="#D9B391" />
+          <circle cx="24" cy="27" r="15" fill="#8C5A3C" />
+          <ellipse cx="24" cy="32" rx="7.5" ry="5.5" fill="#E5C3A6" />
+          <circle cx="18" cy="25" r="2.3" fill="#1A1C3A" />
+          <circle cx="30" cy="25" r="2.3" fill="#1A1C3A" />
+          <ellipse cx="24" cy="30" rx="3.2" ry="2.2" fill="#1A1C3A" />
+        </>
+      )}
+      {/* 13: Teal Dino */}
+      {idx === 13 && (
+        <>
+          <circle cx="24" cy="24" r="24" fill="#EAF8E2" />
+          <path d="M18 13l3-6 4 5 4-5 3 6z" fill="#F5B21B" />
+          <rect x="10" y="13" width="28" height="26" rx="13" fill="#2CA58D" />
+          <circle cx="18" cy="24" r="3.4" fill="#FFFFFF" />
+          <circle cx="30" cy="24" r="3.4" fill="#FFFFFF" />
+          <circle cx="18.6" cy="24" r="1.8" fill="#1A1C3A" />
+          <circle cx="30.6" cy="24" r="1.8" fill="#1A1C3A" />
+          <path d="M17 32q7 5 14 0" stroke="#1A1C3A" strokeWidth="2.2" fill="none" strokeLinecap="round" />
+        </>
+      )}
+      {/* 14: Astronaut */}
+      {idx === 14 && (
+        <>
+          <circle cx="24" cy="24" r="24" fill="#E6E4FF" />
+          <circle cx="24" cy="26" r="16" fill="#FFFFFF" />
+          <rect x="12" y="17" width="24" height="15" rx="7.5" fill="#1D3557" />
+          <circle cx="19" cy="24.5" r="2.2" fill="#FFFFFF" />
+          <circle cx="29" cy="24.5" r="2.2" fill="#FFFFFF" />
+          <path d="M15 19.5h4" stroke="#6FA3E0" strokeWidth="2" strokeLinecap="round" />
+          <rect x="14" y="37" width="20" height="4" rx="2" fill="#E8453C" />
+        </>
+      )}
+      {/* 15: Berry Octopus */}
+      {idx === 15 && (
+        <>
+          <circle cx="24" cy="24" r="24" fill="#DFF6F5" />
+          <circle cx="13" cy="36" r="4.5" fill="#E65C7B" />
+          <circle cx="20.5" cy="38" r="4.5" fill="#E65C7B" />
+          <circle cx="27.5" cy="38" r="4.5" fill="#E65C7B" />
+          <circle cx="35" cy="36" r="4.5" fill="#E65C7B" />
+          <ellipse cx="24" cy="24" rx="14" ry="13" fill="#E65C7B" />
+          <circle cx="18.5" cy="24" r="2.5" fill="#1A1C3A" />
+          <circle cx="29.5" cy="24" r="2.5" fill="#1A1C3A" />
+          <circle cx="14.5" cy="27.5" r="2.2" fill="#F9A8B8" />
+          <circle cx="33.5" cy="27.5" r="2.2" fill="#F9A8B8" />
+          <path d="M21 29q3 2.5 6 0" stroke="#1A1C3A" strokeWidth="2" fill="none" strokeLinecap="round" />
         </>
       )}
     </svg>
