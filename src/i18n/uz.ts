@@ -112,6 +112,8 @@ export const uz = {
     pickAvatar: 'Qahramoningizni tanlang',
     soundOn: 'Ovoz yoqilgan',
     soundOff: 'Ovoz oʻchirilgan',
+    congratulate: 'Tabriklash',
+    celebrateAgain: 'Qayta tabriklash',
     joinButton: 'Oʻyinga kirish',
     joining: 'Ulanmoqda...',
     joinFootNote: 'Savollar asosiy ekranda (proyektorda) koʻrinadi, javobni esa telefoningizdan bosasiz.',

@@ -521,3 +521,148 @@ export function playAvatarSound(avatarIndex: number): void {
     }
   }
 }
+
+function playApplause(ctx: AudioContext, startTime: number, durationSec: number): void {
+  const clapCount = Math.max(12, Math.round(durationSec * 16));
+  for (let i = 0; i < clapCount; i++) {
+    const progress = i / clapCount;
+    const jitter = (Math.random() - 0.5) * 0.045;
+    const t = startTime + progress * durationSec + Math.max(0, jitter);
+    const envelope = progress < 0.15 ? progress / 0.15 : progress > 0.72 ? (1 - progress) / 0.28 : 1;
+    const freq = 950 + Math.random() * 1150;
+    playFilteredNoise(ctx, {
+      start: t,
+      duration: 0.065 + Math.random() * 0.04,
+      freqStart: freq,
+      freqEnd: freq * 0.75,
+      q: 1.6 + Math.random() * 1.4,
+      gainPeak: (0.045 + Math.random() * 0.045) * Math.max(0.2, envelope),
+      type: 'bandpass',
+    });
+  }
+}
+
+function playTriumphChord(ctx: AudioContext, startTime: number): void {
+  // Celebratory brass-bell fanfare arpeggio: G4 -> C5 -> E5 -> G5 -> C6
+  const leadNotes = [
+    { offset: 0.0, freq: 392.0, dur: 0.14, peak: 0.16 },
+    { offset: 0.11, freq: 523.25, dur: 0.15, peak: 0.18 },
+    { offset: 0.22, freq: 659.25, dur: 0.15, peak: 0.19 },
+    { offset: 0.33, freq: 783.99, dur: 0.18, peak: 0.2 },
+    { offset: 0.45, freq: 1046.5, dur: 0.75, peak: 0.22 },
+  ];
+  for (const n of leadNotes) {
+    playTone(ctx, {
+      type: 'triangle',
+      start: startTime + n.offset,
+      duration: n.dur,
+      freqStart: n.freq,
+      freqEnd: n.freq,
+      gainPeak: n.peak,
+    });
+    playTone(ctx, {
+      type: 'sine',
+      start: startTime + n.offset,
+      duration: n.dur * 0.9,
+      freqStart: n.freq * 2,
+      freqEnd: n.freq * 2,
+      gainPeak: n.peak * 0.32,
+    });
+  }
+
+  // Sustained warm major triad chord under the top C6
+  const chordStart = startTime + 0.45;
+  [261.63, 329.63, 392.0, 523.25, 659.25].forEach((freq) => {
+    playTone(ctx, {
+      type: 'triangle',
+      start: chordStart,
+      duration: 0.95,
+      freqStart: freq,
+      freqEnd: freq,
+      gainPeak: 0.085,
+    });
+  });
+
+  // High festive sparkle chimes
+  [1046.5, 1318.5, 1568.0, 2093.0].forEach((freq, idx) => {
+    playTone(ctx, {
+      type: 'sine',
+      start: chordStart + 0.12 + idx * 0.075,
+      duration: 0.32,
+      freqStart: freq,
+      freqEnd: freq,
+      gainPeak: 0.08,
+    });
+  });
+}
+
+/**
+ * Full synchronized podium entrance celebration:
+ * Soft drumroll + 3rd / 2nd place chimes + 1st place triumph fanfare + applause.
+ */
+export function playPodiumCelebration(winnerAvatar?: number): void {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  const now = ctx.currentTime + 0.02;
+
+  // Soft building drumroll (0.0s .. 1.25s)
+  for (let i = 0; i < 14; i++) {
+    const t = now + i * 0.085;
+    const swell = 0.03 + (i / 14) * 0.08;
+    playFilteredNoise(ctx, {
+      start: t,
+      duration: 0.06,
+      freqStart: 600 + i * 35,
+      freqEnd: 420,
+      q: 1.5,
+      gainPeak: swell,
+    });
+  }
+
+  // 3rd place chime (~0.25s) & 2nd place chime (~0.85s)
+  playTone(ctx, {
+    type: 'sine',
+    start: now + 0.25,
+    duration: 0.24,
+    freqStart: 523.25,
+    freqEnd: 523.25,
+    gainPeak: 0.16,
+  });
+  playTone(ctx, {
+    type: 'sine',
+    start: now + 0.85,
+    duration: 0.26,
+    freqStart: 659.25,
+    freqEnd: 659.25,
+    gainPeak: 0.18,
+  });
+
+  // 1st place champion fanfare (~1.35s) + warm applause
+  playTriumphChord(ctx, now + 1.32);
+  playApplause(ctx, now + 1.55, 2.0);
+
+  if (winnerAvatar !== undefined) {
+    window.setTimeout(() => {
+      playAvatarSound(winnerAvatar);
+    }, 2650);
+  }
+}
+
+/**
+ * Instant replayable congratulations fanfare + applause (triggered by the Congratulate button).
+ */
+export function playCongratulateFanfare(winnerAvatar?: number): void {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  const now = ctx.currentTime + 0.01;
+  playTriumphChord(ctx, now);
+  playApplause(ctx, now + 0.35, 1.8);
+
+  if (winnerAvatar !== undefined) {
+    window.setTimeout(() => {
+      playAvatarSound(winnerAvatar);
+    }, 1450);
+  }
+}

@@ -1,8 +1,15 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useI18n } from '../../i18n';
 import type { LiveGameView } from '../../types/quiz';
 import { TimerBar } from '../TimerBar';
 import { LiveAvatar, LiveOptionShape } from './LiveAvatars';
+import {
+  playAvatarSound,
+  playCongratulateFanfare,
+  playPodiumCelebration,
+} from '../../lib/avatarSounds';
+
+const SAVED_LIVE_SOUND_KEY = 'cspu_finals_live_sound';
 
 interface LiveBoardProps {
   view: LiveGameView;
@@ -21,6 +28,57 @@ export const LiveBoard: React.FC<LiveBoardProps> = ({
 }) => {
   const { t } = useI18n();
   const q = view.question;
+
+  const [confettiBurst, setConfettiBurst] = useState(1);
+  const [congratulatedCount, setCongratulatedCount] = useState(0);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(SAVED_LIVE_SOUND_KEY) !== 'off';
+    } catch {
+      return true;
+    }
+  });
+  const celebratedPinRef = useRef<string | null>(null);
+
+  // Automatically trigger podium entrance sound when entering the final phase
+  useEffect(() => {
+    if (view.phase !== 'final') {
+      celebratedPinRef.current = null;
+      return;
+    }
+    const key = `${view.pin}:final`;
+    if (celebratedPinRef.current === key) return;
+    celebratedPinRef.current = key;
+    setConfettiBurst((n) => n + 1);
+    setCongratulatedCount(0);
+    if (soundEnabled) {
+      playPodiumCelebration(view.top[0]?.avatar);
+    }
+  }, [view.phase, view.pin, view.top, soundEnabled]);
+
+  const handleCongratulate = () => {
+    setConfettiBurst((n) => n + 1);
+    setCongratulatedCount((c) => c + 1);
+    if (!soundEnabled) {
+      setSoundEnabled(true);
+      try {
+        localStorage.setItem(SAVED_LIVE_SOUND_KEY, 'on');
+      } catch {
+        // ignore
+      }
+    }
+    playCongratulateFanfare(view.top[0]?.avatar);
+  };
+
+  const handleToggleSound = () => {
+    const next = !soundEnabled;
+    setSoundEnabled(next);
+    try {
+      localStorage.setItem(SAVED_LIVE_SOUND_KEY, next ? 'on' : 'off');
+    } catch {
+      // ignore
+    }
+  };
 
   // 1. LOBBY — 6-DIGIT COLORED PIN KEYS + ANIMATED AVATAR CHIPS
   if (view.phase === 'lobby') {
@@ -309,26 +367,46 @@ export const LiveBoard: React.FC<LiveBoardProps> = ({
 
     return (
       <div className="space-y-6 py-2">
-        <div className="text-center space-y-1">
+        <div className="text-center space-y-2">
           <div className="text-xs uppercase tracking-wider font-medium text-[#1D3557]">
             {view.title}
           </div>
           <h2 className="font-academic text-2xl sm:text-4xl font-semibold text-[#181A1F]">
             {t.live.finalResultsHeading}
           </h2>
+          <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+            <button
+              type="button"
+              onClick={handleCongratulate}
+              className="buzz-tile buzz-c2 px-5 py-2.5 rounded-lg text-sm font-bold cursor-pointer"
+            >
+              {congratulatedCount > 0 ? t.live.celebrateAgain : t.live.congratulate}
+            </button>
+            <button
+              type="button"
+              onClick={handleToggleSound}
+              className={`px-3.5 py-2.5 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
+                soundEnabled
+                  ? 'bg-[#E7EEF6] text-[#1D3557]'
+                  : 'bg-[#EFEDE6] text-[#767D8A]'
+              }`}
+            >
+              {soundEnabled ? t.live.soundOn : t.live.soundOff}
+            </button>
+          </div>
         </div>
 
-        {/* Celebratory Flat Geometric Confetti */}
+        {/* Celebratory Flat Geometric Confetti (re-triggered on Congratulate click) */}
         {top.length > 0 &&
-          Array.from({ length: 28 }, (_, i) => (
+          Array.from({ length: 32 }, (_, i) => (
             <span
-              key={`cf-${i}`}
+              key={`cf-${confettiBurst}-${i}`}
               aria-hidden="true"
               className={`buzz-cf buzz-c${i % 4}`}
               style={{
-                left: `${(i * 37) % 100}%`,
-                animationDelay: `${1.3 + (i % 7) * 0.16}s`,
-                animationDuration: `${2.8 + (i % 5) * 0.45}s`,
+                left: `${(i * 37 + confettiBurst * 11) % 100}%`,
+                animationDelay: `${(congratulatedCount > 0 ? 0.05 : 1.3) + (i % 7) * 0.14}s`,
+                animationDuration: `${2.5 + (i % 5) * 0.4}s`,
               }}
             />
           ))}
@@ -345,9 +423,16 @@ export const LiveBoard: React.FC<LiveBoardProps> = ({
                   animationDelay: delays[r.rank] ?? '0s',
                 }}
               >
-                <div className="absolute -top-9 left-1/2 -translate-x-1/2 p-1 rounded-full bg-[#FFFFFF] sheet">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (soundEnabled) playAvatarSound(r.avatar);
+                  }}
+                  aria-label={r.nickname}
+                  className="absolute -top-9 left-1/2 -translate-x-1/2 p-1 rounded-full bg-[#FFFFFF] sheet cursor-pointer transition-transform active:scale-95"
+                >
                   <LiveAvatar avatar={r.avatar} className="w-14 h-14 sm:w-16 sm:h-16" />
-                </div>
+                </button>
                 <div className="font-mono-tabular text-2xl sm:text-3xl font-bold leading-none">
                   #{r.rank}
                 </div>

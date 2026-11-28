@@ -114,6 +114,8 @@ export const en: TranslationDict = {
     pickAvatar: 'Pick your character',
     soundOn: 'Sound on',
     soundOff: 'Sound muted',
+    congratulate: 'Congratulate',
+    celebrateAgain: 'Congratulate Again',
     joinButton: 'Join Game',
     joining: 'Joining...',
     joinFootNote: 'Questions appear on the main screen. Tap your answer color here.',
