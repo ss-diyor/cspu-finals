@@ -8,7 +8,13 @@ import type {
 } from '../../types/quiz';
 import { quizService } from '../../services/quizService';
 import { Modal } from '../../components/Modal';
-import { LiveBoard } from '../../components/live/LiveBoard';
+import {
+  LiveBoard,
+  LiveCelebrateControls,
+  readLiveSoundEnabled,
+  writeLiveSoundEnabled,
+} from '../../components/live/LiveBoard';
+import { playCongratulateFanfare } from '../../lib/avatarSounds';
 
 export const LiveArenaTab: React.FC = () => {
   const { t, errorText } = useI18n();
@@ -24,6 +30,9 @@ export const LiveArenaTab: React.FC = () => {
   const [serverOffsetMs, setServerOffsetMs] = useState(0);
   const [busy, setBusy] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [confettiBurst, setConfettiBurst] = useState(1);
+  const [congratulatedCount, setCongratulatedCount] = useState(0);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(readLiveSoundEnabled);
 
   // Create Game Modal state
   const [createOpen, setCreateOpen] = useState(false);
@@ -261,6 +270,9 @@ export const LiveArenaTab: React.FC = () => {
           <LiveBoard
             view={hostView}
             serverOffsetMs={serverOffsetMs}
+            confettiBurst={confettiBurst}
+            isManualReplay={congratulatedCount > 0}
+            soundEnabled={soundEnabled}
             onTimerExpire={() => void fetchHostView()}
           />
         </div>
@@ -276,22 +288,47 @@ export const LiveArenaTab: React.FC = () => {
             </div>
           </div>
 
-          <button
-            type="button"
-            disabled={busy || (hostView.phase === 'lobby' && hostView.player_count === 0)}
-            onClick={() => {
-              if (hostView.phase === 'final') {
-                setActivePin(null);
-                setHostView(null);
-                setCreateOpen(true);
-              } else {
-                void handleHostNext();
-              }
-            }}
-            className="btn-primary py-3 px-7 text-base min-w-[200px]"
-          >
-            {actionLabel}
-          </button>
+          <div className="flex flex-wrap items-center gap-3">
+            {hostView.phase === 'final' && (
+              <LiveCelebrateControls
+                winnerAvatar={hostView.top[0]?.avatar}
+                soundEnabled={soundEnabled}
+                congratulatedCount={congratulatedCount}
+                onCongratulate={() => {
+                  setConfettiBurst((n) => n + 1);
+                  setCongratulatedCount((c) => c + 1);
+                  if (!soundEnabled) {
+                    setSoundEnabled(true);
+                    writeLiveSoundEnabled(true);
+                  }
+                  playCongratulateFanfare(hostView.top[0]?.avatar);
+                }}
+                onToggleSound={() => {
+                  const next = !soundEnabled;
+                  setSoundEnabled(next);
+                  writeLiveSoundEnabled(next);
+                }}
+              />
+            )}
+
+            <button
+              type="button"
+              disabled={busy || (hostView.phase === 'lobby' && hostView.player_count === 0)}
+              onClick={() => {
+                if (hostView.phase === 'final') {
+                  setActivePin(null);
+                  setHostView(null);
+                  setCongratulatedCount(0);
+                  setCreateOpen(true);
+                } else {
+                  void handleHostNext();
+                }
+              }}
+              className="btn-primary py-3 px-7 text-base min-w-[200px]"
+            >
+              {actionLabel}
+            </button>
+          </div>
         </div>
       </div>
     );

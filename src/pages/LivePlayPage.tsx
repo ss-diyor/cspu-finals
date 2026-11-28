@@ -8,8 +8,12 @@ import {
   LiveAvatar,
   LiveOptionShape,
 } from '../components/live/LiveAvatars';
-import { LiveBoard } from '../components/live/LiveBoard';
-import { playAvatarSound } from '../lib/avatarSounds';
+import {
+  LiveBoard,
+  LiveCelebrateControls,
+  writeLiveSoundEnabled,
+} from '../components/live/LiveBoard';
+import { playAvatarSound, playCongratulateFanfare } from '../lib/avatarSounds';
 
 const SAVED_LIVE_PLAYER_KEY = 'cspu_finals_live_player';
 const SAVED_LIVE_AVATAR_KEY = 'cspu_finals_live_avatar';
@@ -90,6 +94,8 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
   const [player, setPlayer] = useState<LiveJoinResult | null>(readSavedPlayer);
   const [view, setView] = useState<LiveGameView | null>(null);
   const [serverOffsetMs, setServerOffsetMs] = useState(0);
+  const [confettiBurst, setConfettiBurst] = useState(1);
+  const [congratulatedCount, setCongratulatedCount] = useState(0);
 
   const isFocusedActive = Boolean(
     player && view && (view.phase === 'lobby' || view.phase === 'question' || view.phase === 'reveal')
@@ -557,7 +563,35 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
       </div>
 
       <div className="sheet rounded-xl p-6 sm:p-8">
-        <LiveBoard view={view} serverOffsetMs={serverOffsetMs} />
+        <LiveBoard
+          view={view}
+          serverOffsetMs={serverOffsetMs}
+          confettiBurst={confettiBurst}
+          isManualReplay={congratulatedCount > 0}
+          soundEnabled={soundEnabled}
+        />
+      </div>
+
+      <div className="pt-1">
+        <LiveCelebrateControls
+          winnerAvatar={view.top[0]?.avatar}
+          soundEnabled={soundEnabled}
+          congratulatedCount={congratulatedCount}
+          onCongratulate={() => {
+            setConfettiBurst((n) => n + 1);
+            setCongratulatedCount((c) => c + 1);
+            if (!soundEnabled) {
+              setSoundEnabled(true);
+              writeLiveSoundEnabled(true);
+            }
+            playCongratulateFanfare(view.top[0]?.avatar);
+          }}
+          onToggleSound={() => {
+            const next = !soundEnabled;
+            setSoundEnabled(next);
+            writeLiveSoundEnabled(next);
+          }}
+        />
       </div>
     </main>
   );

@@ -3,7 +3,13 @@ import { useI18n } from '../i18n';
 import { useTheme } from '../lib/theme';
 import type { LiveGameView } from '../types/quiz';
 import { quizService } from '../services/quizService';
-import { LiveBoard } from '../components/live/LiveBoard';
+import {
+  LiveBoard,
+  LiveCelebrateControls,
+  readLiveSoundEnabled,
+  writeLiveSoundEnabled,
+} from '../components/live/LiveBoard';
+import { playCongratulateFanfare } from '../lib/avatarSounds';
 
 interface LiveDisplayPageProps {
   pin: string;
@@ -17,6 +23,9 @@ export const LiveDisplayPage: React.FC<LiveDisplayPageProps> = ({ pin, onExit })
   const [serverOffsetMs, setServerOffsetMs] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [confettiBurst, setConfettiBurst] = useState(1);
+  const [congratulatedCount, setCongratulatedCount] = useState(0);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(readLiveSoundEnabled);
 
   const fetchDisplay = useCallback(async () => {
     try {
@@ -45,6 +54,22 @@ export const LiveDisplayPage: React.FC<LiveDisplayPageProps> = ({ pin, onExit })
     };
   }, [pin, fetchDisplay]);
 
+  const handleCongratulate = () => {
+    setConfettiBurst((n) => n + 1);
+    setCongratulatedCount((c) => c + 1);
+    if (!soundEnabled) {
+      setSoundEnabled(true);
+      writeLiveSoundEnabled(true);
+    }
+    playCongratulateFanfare(view?.top[0]?.avatar);
+  };
+
+  const handleToggleSound = () => {
+    const next = !soundEnabled;
+    setSoundEnabled(next);
+    writeLiveSoundEnabled(next);
+  };
+
   return (
     <div className="min-h-dvh bg-[#F6F5F0] text-[#181A1F] flex flex-col">
       {/* Minimal Projector Top Strip */}
@@ -71,7 +96,7 @@ export const LiveDisplayPage: React.FC<LiveDisplayPageProps> = ({ pin, onExit })
       </div>
 
       {/* Main Projector Board */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-8 py-4 sm:py-6 flex flex-col justify-center">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-8 py-4 sm:py-6 flex flex-col justify-center gap-5">
         {loading && !view ? (
           <div className="text-center text-base text-[#767D8A]">{t.app.loading}</div>
         ) : error && !view ? (
@@ -85,14 +110,31 @@ export const LiveDisplayPage: React.FC<LiveDisplayPageProps> = ({ pin, onExit })
             </button>
           </div>
         ) : view ? (
-          <div className="sheet rounded-2xl p-6 sm:p-10 lg:p-12">
-            <LiveBoard
-              view={view}
-              serverOffsetMs={serverOffsetMs}
-              isProjector
-              onTimerExpire={() => void fetchDisplay()}
-            />
-          </div>
+          <>
+            <div className="sheet rounded-2xl p-6 sm:p-10 lg:p-12">
+              <LiveBoard
+                view={view}
+                serverOffsetMs={serverOffsetMs}
+                isProjector
+                confettiBurst={confettiBurst}
+                isManualReplay={congratulatedCount > 0}
+                soundEnabled={soundEnabled}
+                onTimerExpire={() => void fetchDisplay()}
+              />
+            </div>
+
+            {view.phase === 'final' && (
+              <div className="pt-1 pb-2">
+                <LiveCelebrateControls
+                  winnerAvatar={view.top[0]?.avatar}
+                  soundEnabled={soundEnabled}
+                  congratulatedCount={congratulatedCount}
+                  onCongratulate={handleCongratulate}
+                  onToggleSound={handleToggleSound}
+                />
+              </div>
+            )}
+          </>
         ) : null}
       </main>
     </div>
