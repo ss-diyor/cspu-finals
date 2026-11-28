@@ -97,6 +97,7 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
   const [serverOffsetMs, setServerOffsetMs] = useState(0);
   const [confettiBurst, setConfettiBurst] = useState(1);
   const [congratulatedCount, setCongratulatedCount] = useState(0);
+  const [ceremonyStage, setCeremonyStage] = useState(0);
 
   const isFocusedActive = Boolean(
     player && view && (view.phase === 'lobby' || view.phase === 'question' || view.phase === 'reveal')
@@ -111,6 +112,7 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
     localStorage.removeItem(SAVED_LIVE_PLAYER_KEY);
     setPlayer(null);
     setView(null);
+    setCeremonyStage(0);
     setError(null);
   }, []);
 
@@ -613,21 +615,36 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
   }
 
   // ============================================================================
-  // VIEW 5: FINAL PODIUM + PERSONAL RANK CARD
+  // VIEW 5: FINAL PODIUM + SUSPENSE-SYNCED PERSONAL RANK CARD
   // ============================================================================
+  const isMyRankRevealed =
+    me.rank >= 4 ||
+    (me.rank === 3 && ceremonyStage >= 1) ||
+    (me.rank === 2 && ceremonyStage >= 2) ||
+    (me.rank === 1 && ceremonyStage >= 3);
+
   return (
     <main className="max-w-4xl mx-auto px-4 sm:px-6 pt-6 pb-16 space-y-5">
       <div className="sheet rounded-xl p-6 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           <LiveAvatar avatar={me.avatar} className="w-16 h-16" />
-          <div>
-            <div className="font-academic text-2xl font-semibold text-[#181A1F]">
-              {t.live.finalRankLine.replace('{rank}', String(me.rank))}
+          {isMyRankRevealed ? (
+            <div key="rank-revealed" className="buzz-anim-pop">
+              <div className="font-academic text-2xl font-semibold text-[#181A1F]">
+                {t.live.finalRankLine.replace('{rank}', String(me.rank))}
+              </div>
+              <div className="text-sm text-[#4E5563] font-mono-tabular mt-0.5">
+                {me.nickname} · {me.score} {t.live.pointsUnit}
+              </div>
             </div>
-            <div className="text-sm text-[#4E5563] font-mono-tabular mt-0.5">
-              {me.nickname} · {me.score} {t.live.pointsUnit}
+          ) : (
+            <div key="rank-waiting">
+              <div className="font-academic text-xl sm:text-2xl font-semibold text-[#1D3557]">
+                {t.live.ceremonyWaitingTitle}
+              </div>
+              <div className="text-sm text-[#4E5563] mt-0.5">{t.live.ceremonyWaitingHint}</div>
             </div>
-          </div>
+          )}
         </div>
         <button type="button" onClick={leaveGame} className="btn-secondary text-sm">
           {t.live.joinAnother}
@@ -641,6 +658,7 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
           confettiBurst={confettiBurst}
           isManualReplay={congratulatedCount > 0}
           soundEnabled={soundEnabled}
+          onRevealStageChange={setCeremonyStage}
         />
       </div>
 

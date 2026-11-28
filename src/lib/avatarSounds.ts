@@ -742,33 +742,73 @@ function scheduleVictoryAnthem(ctx: AudioContext, startTime: number): void {
   playWarmApplause(ctx, climax + 0.12, 2.2);
 }
 
+function playSuspenseDrumroll(ctx: AudioContext, startTime: number, durationSec = 1.25): void {
+  const hits = 16;
+  for (let i = 0; i < hits; i++) {
+    const p = i / (hits - 1);
+    // Accelerating spacing + crescendo toward champion reveal
+    const offset = startTime + Math.pow(p, 0.82) * durationSec;
+    const freq = 105 + p * 42;
+    const vol = 0.055 + p * 0.16;
+    playTimpani(ctx, offset, freq, vol);
+  }
+}
+
+/**
+ * Soft sparkling cue when lower ranks (#4..#10) roll onto the board first.
+ */
+export function playPodiumListCue(): void {
+  runWithUnlockedAudio((ctx) => {
+    const now = ctx.currentTime + 0.01;
+    [392.0, 440.0, 523.25].forEach((freq, i) => {
+      playBellChime(ctx, now + i * 0.09, freq, 0.28, 0.085);
+    });
+  });
+}
+
+/**
+ * Staged reveal cue for 3rd place or 2nd place (with optional suspense drumroll leading into 1st).
+ */
+export function playPodiumPlaceReveal(rank: 3 | 2, playDrumrollAfter = false): void {
+  runWithUnlockedAudio((ctx) => {
+    const now = ctx.currentTime + 0.01;
+    if (rank === 3) {
+      playTimpani(ctx, now, 130.81, 0.22);
+      playBellChime(ctx, now + 0.02, 523.25, 0.4, 0.14);
+      playBellChime(ctx, now + 0.09, 659.25, 0.42, 0.12);
+    } else {
+      playTimpani(ctx, now, 146.83, 0.24);
+      playBellChime(ctx, now + 0.02, 659.25, 0.42, 0.15);
+      playBellChime(ctx, now + 0.09, 783.99, 0.45, 0.13);
+      if (playDrumrollAfter) {
+        playSuspenseDrumroll(ctx, now + 0.36, 1.22);
+      }
+    }
+  });
+}
+
+/**
+ * Grand 1st-place champion brass anthem + cymbal + harp + warm applause + winner voice.
+ */
+export function playPodiumChampionReveal(winnerAvatar?: number): void {
+  runWithUnlockedAudio((ctx) => {
+    const now = ctx.currentTime + 0.01;
+    scheduleVictoryAnthem(ctx, now);
+
+    if (winnerAvatar !== undefined) {
+      window.setTimeout(() => {
+        playAvatarSound(winnerAvatar);
+      }, 2400);
+    }
+  });
+}
+
 /**
  * Full synchronized podium entrance celebration (auto-plays when entering Final Results).
  * Unlocks/resumes AudioContext automatically if suspended.
  */
 export function playPodiumCelebration(winnerAvatar?: number): void {
-  runWithUnlockedAudio((ctx) => {
-    const now = ctx.currentTime + 0.02;
-
-    // 3rd place warm rising chime (~0.18s)
-    playTimpani(ctx, now + 0.16, 130.81, 0.18);
-    playBellChime(ctx, now + 0.18, 523.25, 0.34, 0.13);
-    playBellChime(ctx, now + 0.24, 659.25, 0.34, 0.11);
-
-    // 2nd place brighter rising chime (~0.75s)
-    playTimpani(ctx, now + 0.73, 146.83, 0.2);
-    playBellChime(ctx, now + 0.75, 659.25, 0.36, 0.14);
-    playBellChime(ctx, now + 0.81, 783.99, 0.36, 0.12);
-
-    // 1st place grand victory brass anthem + cymbal + harp + applause (~1.25s)
-    scheduleVictoryAnthem(ctx, now + 1.22);
-
-    if (winnerAvatar !== undefined) {
-      window.setTimeout(() => {
-        playAvatarSound(winnerAvatar);
-      }, 3650);
-    }
-  });
+  playPodiumChampionReveal(winnerAvatar);
 }
 
 /**

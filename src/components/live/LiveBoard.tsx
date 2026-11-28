@@ -6,7 +6,9 @@ import { BrandLogo } from '../BrandLogo';
 import { LiveAvatar, LiveOptionShape } from './LiveAvatars';
 import {
   playAvatarSound,
-  playPodiumCelebration,
+  playPodiumChampionReveal,
+  playPodiumListCue,
+  playPodiumPlaceReveal,
 } from '../../lib/avatarSounds';
 
 const SAVED_LIVE_SOUND_KEY = 'cspu_finals_live_sound';
@@ -74,6 +76,7 @@ interface LiveBoardProps {
   confettiBurst?: number;
   isManualReplay?: boolean;
   soundEnabled?: boolean;
+  onRevealStageChange?: (stage: number) => void;
 }
 
 const OPTION_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
@@ -86,27 +89,103 @@ export const LiveBoard: React.FC<LiveBoardProps> = ({
   confettiBurst = 1,
   isManualReplay = false,
   soundEnabled = true,
+  onRevealStageChange,
 }) => {
   const { t } = useI18n();
   const q = view.question;
 
   const [autoBurst, setAutoBurst] = useState(0);
-  const celebratedPinRef = useRef<string | null>(null);
+  // Podium ceremony stage: 0 = ranks #4+ shown & Top 3 hidden, 1 = #3 revealed, 2 = #2 revealed, 3 = #1 Champion revealed
+  const [revealStage, setRevealStage] = useState(0);
+  const ceremonyKeyRef = useRef<string | null>(null);
+  const soundEnabledRef = useRef(soundEnabled);
+  soundEnabledRef.current = soundEnabled;
+  const topRef = useRef(view.top);
+  topRef.current = view.top;
+  const onStageRef = useRef(onRevealStageChange);
+  onStageRef.current = onRevealStageChange;
 
-  // Automatically trigger podium entrance sound when entering the final phase
+  useEffect(() => {
+    onStageRef.current?.(revealStage);
+  }, [revealStage]);
+
+  // Suspenseful reverse-order podium ceremony: #4..#10 first, then #3, #2, drumroll, #1 Champion!
   useEffect(() => {
     if (view.phase !== 'final') {
-      celebratedPinRef.current = null;
+      ceremonyKeyRef.current = null;
+      setRevealStage(0);
       return;
     }
+
     const key = `${view.pin}:final`;
-    if (celebratedPinRef.current === key) return;
-    celebratedPinRef.current = key;
-    setAutoBurst((n) => n + 1);
-    if (soundEnabled) {
-      playPodiumCelebration(view.top[0]?.avatar);
+    if (ceremonyKeyRef.current === key) return;
+    ceremonyKeyRef.current = key;
+
+    const topSnapshot = topRef.current;
+    const count = topSnapshot.length;
+    const winnerAvatar = topSnapshot[0]?.avatar;
+
+    if (count === 0) {
+      setRevealStage(3);
+      return;
     }
-  }, [view.phase, view.pin, view.top, soundEnabled]);
+
+    const timers: number[] = [];
+    setRevealStage(0);
+
+    const hasLower = count > 3;
+    if (hasLower && soundEnabledRef.current) {
+      playPodiumListCue();
+    }
+
+    let cursorMs = hasLower
+      ? Math.min(3400, 1700 + Math.min(count - 3, 7) * 200)
+      : 450;
+
+    // Stage 1: Reveal 3rd place
+    if (count >= 3) {
+      const t3 = cursorMs;
+      timers.push(
+        window.setTimeout(() => {
+          setRevealStage(1);
+          if (soundEnabledRef.current) {
+            playPodiumPlaceReveal(3, false);
+          }
+        }, t3)
+      );
+      cursorMs += 1600;
+    }
+
+    // Stage 2: Reveal 2nd place + suspense drumroll leading into Champion
+    if (count >= 2) {
+      const t2 = cursorMs;
+      timers.push(
+        window.setTimeout(() => {
+          setRevealStage(2);
+          if (soundEnabledRef.current) {
+            playPodiumPlaceReveal(2, true);
+          }
+        }, t2)
+      );
+      cursorMs += 1700;
+    }
+
+    // Stage 3: Reveal 1st place Champion + Confetti + Grand Fanfare
+    const t1 = cursorMs;
+    timers.push(
+      window.setTimeout(() => {
+        setRevealStage(3);
+        setAutoBurst((n) => n + 1);
+        if (soundEnabledRef.current) {
+          playPodiumChampionReveal(winnerAvatar);
+        }
+      }, t1)
+    );
+
+    return () => {
+      timers.forEach((id) => window.clearTimeout(id));
+    };
+  }, [view.phase, view.pin]);
 
   const effectiveBurst = confettiBurst + autoBurst;
 
@@ -410,82 +489,137 @@ export const LiveBoard: React.FC<LiveBoardProps> = ({
     );
   }
 
-  // 4. FINAL PHASE — ANIMATED 2ND | 1ST | 3RD PODIUM + CONFETTI + REMAINING TOP 10
+  // 4. FINAL PHASE — SUSPENSEFUL CEREMONY: #4..#10 FIRST, THEN #3, #2, #1 CHAMPION + CONFETTI
   if (view.phase === 'final') {
     const top = view.top;
     const podiumOrder = [top[1], top[0], top[2]].filter(Boolean);
     const heights: Record<number, number> = { 1: 210, 2: 155, 3: 115 };
-    const delays: Record<number, string> = { 3: '0.15s', 2: '0.75s', 1: '1.35s' };
+
+    const isPedestalRevealed = (rank: number): boolean => {
+      if (rank === 3) return revealStage >= 1;
+      if (rank === 2) return revealStage >= 2;
+      if (rank === 1) return revealStage >= 3;
+      return true;
+    };
+
+    const ceremonyLabel =
+      revealStage >= 3 && top[0]
+        ? t.live.ceremonyWinner.replace('{name}', top[0].nickname)
+        : revealStage === 2
+          ? t.live.ceremonySilver
+          : revealStage === 1
+            ? t.live.ceremonyBronze
+            : top.length > 3
+              ? t.live.ceremonyLowerRanks
+              : t.live.ceremonyWaitingTitle;
 
     return (
       <div className="space-y-6 py-2">
-        <div className="text-center space-y-1">
+        <div className="text-center space-y-2">
           <div className="text-xs uppercase tracking-wider font-medium text-[#1D3557]">
             {view.title}
           </div>
           <h2 className="font-academic text-2xl sm:text-4xl font-semibold text-[#181A1F]">
             {t.live.finalResultsHeading}
           </h2>
+          {top.length > 0 && (
+            <div
+              key={`stage-pill-${revealStage}`}
+              className={`buzz-anim-pop inline-block px-3.5 py-1 rounded-full text-xs sm:text-sm font-semibold ${
+                revealStage >= 3
+                  ? 'buzz-c2'
+                  : 'bg-[#E7EEF6] text-[#1D3557]'
+              }`}
+            >
+              {ceremonyLabel}
+            </div>
+          )}
         </div>
 
-        {/* Celebratory Flat Geometric Confetti (re-triggered on Congratulate click) */}
+        {/* Celebratory Flat Geometric Confetti (bursts right when #1 Champion is revealed or on Congratulate click) */}
         {top.length > 0 &&
-          Array.from({ length: 32 }, (_, i) => (
+          (revealStage >= 3 || isManualReplay) &&
+          Array.from({ length: 36 }, (_, i) => (
             <span
               key={`cf-${effectiveBurst}-${i}`}
               aria-hidden="true"
               className={`buzz-cf buzz-c${i % 4}`}
               style={{
                 left: `${(i * 37 + effectiveBurst * 11) % 100}%`,
-                animationDelay: `${(isManualReplay ? 0.05 : 1.3) + (i % 7) * 0.14}s`,
+                animationDelay: `${0.04 + (i % 7) * 0.12}s`,
                 animationDuration: `${2.5 + (i % 5) * 0.4}s`,
               }}
             />
           ))}
 
-        {/* Animated Podium (2nd | 1st | 3rd) */}
+        {/* Animated Podium (2nd | 1st | 3rd) — starts as mystery '?' pedestals, reveals in 3, 2, 1 order */}
         {podiumOrder.length > 0 && (
           <div className="flex items-end justify-center gap-3 sm:gap-5 pt-14 pb-2 max-w-2xl mx-auto">
-            {podiumOrder.map((r) => (
-              <div
-                key={r.id}
-                className={`buzz-anim-rise buzz-pod-${r.rank} relative flex-1 max-w-[210px] rounded-t-2xl px-3 pt-10 pb-4 text-center flex flex-col items-center justify-between`}
-                style={{
-                  height: `${heights[r.rank] ?? 120}px`,
-                  animationDelay: delays[r.rank] ?? '0s',
-                }}
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (soundEnabled) playAvatarSound(r.avatar);
-                  }}
-                  aria-label={r.nickname}
-                  className="absolute -top-9 left-1/2 -translate-x-1/2 p-1 rounded-full bg-[#FFFFFF] sheet cursor-pointer transition-transform active:scale-95"
+            {podiumOrder.map((r) => {
+              const revealed = isPedestalRevealed(r.rank);
+              if (!revealed) {
+                return (
+                  <div
+                    key={`${r.id}-mystery`}
+                    className="relative flex-1 max-w-[210px] rounded-t-2xl px-3 pt-10 pb-4 text-center flex flex-col items-center justify-between bg-[#EFEDE6] text-[#767D8A]"
+                    style={{ height: `${heights[r.rank] ?? 120}px` }}
+                  >
+                    <div
+                      aria-hidden="true"
+                      className="absolute -top-9 left-1/2 -translate-x-1/2 w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-full bg-[#FFFFFF] sheet flex items-center justify-center font-mono-tabular text-2xl sm:text-3xl font-bold text-[#1D3557]"
+                    >
+                      ?
+                    </div>
+                    <div className="font-mono-tabular text-2xl sm:text-3xl font-bold leading-none opacity-65">
+                      #{r.rank}
+                    </div>
+                    <div className="w-full space-y-1.5">
+                      <div className="h-3.5 w-2/3 mx-auto rounded bg-[#E3E0D6]" />
+                      <div className="h-2.5 w-1/2 mx-auto rounded bg-[#E3E0D6]" />
+                    </div>
+                  </div>
+                );
+              }
+
+              return (
+                <div
+                  key={`${r.id}-revealed`}
+                  className={`buzz-anim-rise buzz-pod-${r.rank} relative flex-1 max-w-[210px] rounded-t-2xl px-3 pt-10 pb-4 text-center flex flex-col items-center justify-between`}
+                  style={{ height: `${heights[r.rank] ?? 120}px` }}
                 >
-                  <LiveAvatar avatar={r.avatar} className="w-14 h-14 sm:w-16 sm:h-16" />
-                </button>
-                <div className="font-mono-tabular text-2xl sm:text-3xl font-bold leading-none">
-                  #{r.rank}
-                </div>
-                <div className="w-full space-y-0.5">
-                  <div className="font-semibold text-sm sm:text-base truncate">{r.nickname}</div>
-                  <div className="font-mono-tabular text-xs sm:text-sm font-bold opacity-90">
-                    {r.score} {t.live.pointsUnit}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (soundEnabled) playAvatarSound(r.avatar);
+                    }}
+                    aria-label={r.nickname}
+                    className="buzz-anim-pop absolute -top-9 left-1/2 -translate-x-1/2 p-1 rounded-full bg-[#FFFFFF] sheet cursor-pointer transition-transform active:scale-95"
+                  >
+                    <LiveAvatar avatar={r.avatar} className="w-14 h-14 sm:w-16 sm:h-16" />
+                  </button>
+                  <div className="font-mono-tabular text-2xl sm:text-3xl font-bold leading-none">
+                    #{r.rank}
+                  </div>
+                  <div className="w-full space-y-0.5">
+                    <div className="font-semibold text-sm sm:text-base truncate">{r.nickname}</div>
+                    <div className="font-mono-tabular text-xs sm:text-sm font-bold opacity-90">
+                      {r.score} {t.live.pointsUnit}
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
 
-        {/* Ranks #4..#10 */}
+        {/* Ranks #4..#10 — Announced FIRST to build suspense before Top 3 */}
         {top.length > 3 && (
           <div className="space-y-2 max-w-2xl mx-auto">
-            {top.slice(3).map((r) => (
+            {top.slice(3).map((r, idx) => (
               <div
                 key={r.id}
-                className="rounded-lg bg-[#F6F5F0] px-4 py-2.5 flex items-center justify-between gap-3"
+                className="buzz-anim-rise rounded-lg bg-[#F6F5F0] px-4 py-2.5 flex items-center justify-between gap-3"
+                style={{ animationDelay: `${0.08 + idx * 0.14}s` }}
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <span className="font-mono-tabular text-sm font-bold text-[#767D8A] w-6">
