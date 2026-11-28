@@ -2069,8 +2069,10 @@ function revealDemoLiveGame(store: DemoStore, game: DemoLiveGame): void {
 
   game.phase = 'reveal';
   game.question_ends_at = null;
+  const hasNextQuestion = game.question_index + 1 < game.question_order.length;
   const autoSec = game.auto_advance_sec ?? 4;
-  game.reveal_ends_at = autoSec > 0 ? new Date(Date.now() + autoSec * 1000).toISOString() : null;
+  game.reveal_ends_at =
+    hasNextQuestion && autoSec > 0 ? new Date(Date.now() + autoSec * 1000).toISOString() : null;
 }
 
 function advanceDemoLiveFromReveal(store: DemoStore, game: DemoLiveGame): void {
@@ -2090,8 +2092,7 @@ function advanceDemoLiveFromReveal(store: DemoStore, game: DemoLiveGame): void {
     game.question_ends_at = new Date(nowMs + qTime * 1000).toISOString();
     game.reveal_ends_at = null;
   } else {
-    game.phase = 'final';
-    game.question_ends_at = null;
+    // Last question: wait for admin to open final results manually
     game.reveal_ends_at = null;
   }
 }

@@ -284,12 +284,12 @@ export const LiveBoard: React.FC<LiveBoardProps> = ({
           </span>
         </div>
 
-        {view.reveal_ends_at && autoSec > 0 && (
+        {!isLastQ && view.reveal_ends_at && autoSec > 0 && (
           <TimerBar
             endsAt={view.reveal_ends_at}
             totalSeconds={autoSec}
             serverOffsetMs={serverOffsetMs}
-            label={isLastQ ? t.live.podiumIn : t.room.nextIn}
+            label={t.room.nextIn}
             onExpire={onTimerExpire}
           />
         )}

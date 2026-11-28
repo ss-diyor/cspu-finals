@@ -540,21 +540,19 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
           </div>
         )}
 
-        {view.reveal_ends_at && (view.auto_advance_sec ?? 4) > 0 && (
-          <div className="w-full max-w-sm mt-4 rounded-xl bg-[#FFFFFF] text-[#181A1F] px-4 py-3 text-left">
-            <TimerBar
-              endsAt={view.reveal_ends_at}
-              totalSeconds={view.auto_advance_sec ?? 4}
-              serverOffsetMs={serverOffsetMs}
-              label={
-                view.question_index + 1 >= view.total_questions
-                  ? t.live.podiumIn
-                  : t.room.nextIn
-              }
-              onExpire={() => void fetchView()}
-            />
-          </div>
-        )}
+        {view.question_index + 1 < view.total_questions &&
+          view.reveal_ends_at &&
+          (view.auto_advance_sec ?? 4) > 0 && (
+            <div className="w-full max-w-sm mt-4 rounded-xl bg-[#FFFFFF] text-[#181A1F] px-4 py-3 text-left">
+              <TimerBar
+                endsAt={view.reveal_ends_at}
+                totalSeconds={view.auto_advance_sec ?? 4}
+                serverOffsetMs={serverOffsetMs}
+                label={t.room.nextIn}
+                onExpire={() => void fetchView()}
+              />
+            </div>
+          )}
       </div>
     );
   }
