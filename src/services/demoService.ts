@@ -1821,7 +1821,7 @@ export const demoService: QuizService = {
     }
 
     saveStore(store);
-    broadcastDemoLivePulse(cleanPin);
+    broadcastDemoLivePulse(cleanPin, game.phase);
     return buildDemoLiveView(store, game, 'host', null);
   },
 
@@ -1878,7 +1878,7 @@ export const demoService: QuizService = {
     };
     store.livePlayers.push(player);
     saveStore(store);
-    broadcastDemoLivePulse(cleanPin);
+    broadcastDemoLivePulse(cleanPin, 'player_joined');
 
     return {
       player_id: player.id,
@@ -1899,8 +1899,10 @@ export const demoService: QuizService = {
 
     if (game.phase === 'question') {
       const nowMs = Date.now();
+      let revealed = false;
       if (game.question_ends_at && nowMs > Date.parse(game.question_ends_at) + 1000) {
         revealDemoLiveGame(store, game);
+        revealed = true;
       } else {
         const already = store.liveAnswers.some(
           (a) =>
@@ -1928,11 +1930,12 @@ export const demoService: QuizService = {
           ).length;
           if (totalPlayers > 0 && answered >= totalPlayers) {
             revealDemoLiveGame(store, game);
+            revealed = true;
           }
         }
       }
       saveStore(store);
-      broadcastDemoLivePulse(game.pin);
+      broadcastDemoLivePulse(game.pin, revealed ? 'reveal' : 'answer');
     }
 
     return buildDemoLiveView(store, game, 'player', playerToken);
@@ -1955,7 +1958,7 @@ export const demoService: QuizService = {
     ) {
       revealDemoLiveGame(store, game);
       saveStore(store);
-      broadcastDemoLivePulse(cleanPin);
+      broadcastDemoLivePulse(cleanPin, 'reveal');
     }
 
     if (
@@ -1965,13 +1968,13 @@ export const demoService: QuizService = {
     ) {
       advanceDemoLiveFromReveal(store, game);
       saveStore(store);
-      broadcastDemoLivePulse(cleanPin);
+      broadcastDemoLivePulse(cleanPin, game.phase);
     }
 
     return buildDemoLiveView(store, game, role, playerToken ?? null);
   },
 
-  subscribeLiveGamePulse(pin: string, onPulse: () => void): () => void {
+  subscribeLiveGamePulse(pin: string, onPulse: (event?: string) => void): () => void {
     const cleanPin = pin.replace(/[^0-9]/g, '');
     let set = demoLiveListeners.get(cleanPin);
     if (!set) {
@@ -1989,7 +1992,12 @@ export const demoService: QuizService = {
     if (typeof BroadcastChannel !== 'undefined') {
       bc = new BroadcastChannel('cspu_live_arena');
       bc.onmessage = (ev) => {
-        if (ev.data === cleanPin) onPulse();
+        const msg = ev.data as { pin?: string; event?: string } | string;
+        if (typeof msg === 'string') {
+          if (msg === cleanPin) onPulse();
+        } else if (msg?.pin === cleanPin) {
+          onPulse(msg.event);
+        }
       };
     }
 
@@ -2001,15 +2009,15 @@ export const demoService: QuizService = {
   },
 };
 
-const demoLiveListeners = new Map<string, Set<() => void>>();
+const demoLiveListeners = new Map<string, Set<(event?: string) => void>>();
 
-function broadcastDemoLivePulse(pin: string): void {
+function broadcastDemoLivePulse(pin: string, event?: string): void {
   const cleanPin = pin.replace(/[^0-9]/g, '');
-  demoLiveListeners.get(cleanPin)?.forEach((fn) => fn());
+  demoLiveListeners.get(cleanPin)?.forEach((fn) => fn(event));
   if (typeof BroadcastChannel !== 'undefined') {
     try {
       const bc = new BroadcastChannel('cspu_live_arena');
-      bc.postMessage(cleanPin);
+      bc.postMessage({ pin: cleanPin, event });
       bc.close();
     } catch {
       // ignore broadcast errors

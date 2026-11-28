@@ -837,7 +837,7 @@ export const supabaseService: QuizService = {
     return data as LiveGameView;
   },
 
-  subscribeLiveGamePulse(pin: string, onPulse: () => void): () => void {
+  subscribeLiveGamePulse(pin: string, onPulse: (event?: string) => void): () => void {
     const client = requireClient();
     const cleanPin = pin.replace(/[^0-9]/g, '');
     const channel = client
@@ -850,8 +850,9 @@ export const supabaseService: QuizService = {
           table: 'live_game_pulse',
           filter: `pin=eq.${cleanPin}`,
         },
-        () => {
-          onPulse();
+        (payload) => {
+          const nextRow = payload.new as { last_event?: string } | null;
+          onPulse(nextRow?.last_event);
         }
       )
       .subscribe();

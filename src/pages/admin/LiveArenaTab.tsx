@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '../../i18n';
 import type {
   LiveGameSummary,
@@ -78,8 +78,18 @@ export const LiveArenaTab: React.FC = () => {
     void loadList();
   }, [loadList]);
 
+  const hostInFlightRef = useRef(false);
+  const hostQueuedRef = useRef(false);
+  const hostBurstTimerRef = useRef<number | null>(null);
+  const hostLastBurstRef = useRef(0);
+
   const fetchHostView = useCallback(async () => {
     if (!activePin) return;
+    if (hostInFlightRef.current) {
+      hostQueuedRef.current = true;
+      return;
+    }
+    hostInFlightRef.current = true;
     try {
       const next = await quizService.liveGetView(activePin, 'host');
       setServerOffsetMs(Date.parse(next.server_now) - Date.now());
@@ -87,21 +97,51 @@ export const LiveArenaTab: React.FC = () => {
       setError(null);
     } catch (err) {
       setError(errorText(err));
+    } finally {
+      hostInFlightRef.current = false;
+      if (hostQueuedRef.current) {
+        hostQueuedRef.current = false;
+        void fetchHostView();
+      }
     }
   }, [activePin, errorText]);
 
   useEffect(() => {
     if (!activePin) return;
     void fetchHostView();
-    const unsub = quizService.subscribeLiveGamePulse(activePin, () => {
+    const unsub = quizService.subscribeLiveGamePulse(activePin, (event) => {
+      if (event === 'answer' || event === 'player_joined') {
+        const elapsed = Date.now() - hostLastBurstRef.current;
+        if (elapsed >= 400) {
+          hostLastBurstRef.current = Date.now();
+          void fetchHostView();
+        } else if (hostBurstTimerRef.current === null) {
+          hostBurstTimerRef.current = window.setTimeout(() => {
+            hostBurstTimerRef.current = null;
+            hostLastBurstRef.current = Date.now();
+            void fetchHostView();
+          }, 400 - elapsed);
+        }
+        return;
+      }
+
+      if (hostBurstTimerRef.current !== null) {
+        window.clearTimeout(hostBurstTimerRef.current);
+        hostBurstTimerRef.current = null;
+      }
       void fetchHostView();
     });
     const poll = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       void fetchHostView();
-    }, 4000);
+    }, 7000);
     return () => {
       unsub();
       window.clearInterval(poll);
+      if (hostBurstTimerRef.current !== null) {
+        window.clearTimeout(hostBurstTimerRef.current);
+        hostBurstTimerRef.current = null;
+      }
     };
   }, [activePin, fetchHostView]);
 

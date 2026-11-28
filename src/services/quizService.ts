@@ -62,7 +62,7 @@ export interface QuizService {
   liveJoinPlayer(pin: string, nickname: string, avatar: number, existingToken?: string | null): Promise<LiveJoinResult>;
   liveSubmitAnswer(playerToken: string, optionId: string): Promise<LiveGameView>;
   liveGetView(pin: string, role: 'host' | 'display' | 'player', playerToken?: string | null): Promise<LiveGameView>;
-  subscribeLiveGamePulse(pin: string, onPulse: () => void): () => void;
+  subscribeLiveGamePulse(pin: string, onPulse: (event?: string) => void): () => void;
 
   // Admin Groups
   listGroups(): Promise<Group[]>;

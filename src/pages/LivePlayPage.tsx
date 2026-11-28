@@ -114,8 +114,18 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
     setError(null);
   }, []);
 
+  const fetchInFlightRef = useRef(false);
+  const fetchQueuedRef = useRef(false);
+  const pulseJitterRef = useRef<number | null>(null);
+  const expireJitterRef = useRef<number | null>(null);
+
   const fetchView = useCallback(async () => {
     if (!player) return;
+    if (fetchInFlightRef.current) {
+      fetchQueuedRef.current = true;
+      return;
+    }
+    fetchInFlightRef.current = true;
     try {
       const next = await quizService.liveGetView(player.pin, 'player', player.player_token);
       setServerOffsetMs(Date.parse(next.server_now) - Date.now());
@@ -133,21 +143,66 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
       } else {
         setError(errorText(err));
       }
+    } finally {
+      fetchInFlightRef.current = false;
+      if (fetchQueuedRef.current) {
+        fetchQueuedRef.current = false;
+        void fetchView();
+      }
     }
   }, [player, leaveGame, t.live.gameNotFound, errorText]);
+
+  const scheduleTimerExpireFetch = useCallback(() => {
+    if (expireJitterRef.current !== null) return;
+    // Slight random jitter so Host/Projector trigger the transition at 0ms without a 60-phone lock stampede
+    const delayMs = 250 + Math.floor(Math.random() * 650);
+    expireJitterRef.current = window.setTimeout(() => {
+      expireJitterRef.current = null;
+      void fetchView();
+    }, delayMs);
+  }, [fetchView]);
 
   useEffect(() => {
     if (!player) return;
     void fetchView();
-    const unsub = quizService.subscribeLiveGamePulse(player.pin, () => {
-      void fetchView();
+    const unsub = quizService.subscribeLiveGamePulse(player.pin, (event) => {
+      // Student phones do not render live answer counts or lobby player lists;
+      // ignoring counter bursts eliminates ~95% of database load at 60+ students.
+      if (event === 'answer' || event === 'player_joined') return;
+
+      if (expireJitterRef.current !== null) {
+        window.clearTimeout(expireJitterRef.current);
+        expireJitterRef.current = null;
+      }
+      if (pulseJitterRef.current !== null) {
+        window.clearTimeout(pulseJitterRef.current);
+      }
+      // Spread phase-change fetches across 0..180ms to avoid a synchronized spike
+      const jitterMs = Math.floor(Math.random() * 180);
+      pulseJitterRef.current = window.setTimeout(() => {
+        pulseJitterRef.current = null;
+        void fetchView();
+      }, jitterMs);
     });
+
+    // Safety-net fallback poll with desynchronized interval (8.5s..11.5s)
+    const pollMs = 8500 + Math.floor(Math.random() * 3000);
     const poll = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       void fetchView();
-    }, 3500);
+    }, pollMs);
+
     return () => {
       unsub();
       window.clearInterval(poll);
+      if (pulseJitterRef.current !== null) {
+        window.clearTimeout(pulseJitterRef.current);
+        pulseJitterRef.current = null;
+      }
+      if (expireJitterRef.current !== null) {
+        window.clearTimeout(expireJitterRef.current);
+        expireJitterRef.current = null;
+      }
     };
   }, [player, fetchView]);
 
@@ -430,7 +485,7 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
           totalSeconds={q.time_sec}
           serverOffsetMs={serverOffsetMs}
           label={t.room.timeRemaining}
-          onExpire={() => void fetchView()}
+          onExpire={scheduleTimerExpireFetch}
         />
 
         {showText && (
@@ -549,7 +604,7 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
                 totalSeconds={view.auto_advance_sec ?? 4}
                 serverOffsetMs={serverOffsetMs}
                 label={t.room.nextIn}
-                onExpire={() => void fetchView()}
+                onExpire={scheduleTimerExpireFetch}
               />
             </div>
           )}

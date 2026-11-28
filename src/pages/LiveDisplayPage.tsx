@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
 import { useTheme } from '../lib/theme';
 import type { LiveGameView } from '../types/quiz';
@@ -29,7 +29,17 @@ export const LiveDisplayPage: React.FC<LiveDisplayPageProps> = ({ pin, onExit })
   const [congratulatedCount, setCongratulatedCount] = useState(0);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(readLiveSoundEnabled);
 
+  const inFlightRef = useRef(false);
+  const queuedRef = useRef(false);
+  const burstTimerRef = useRef<number | null>(null);
+  const lastBurstFetchRef = useRef(0);
+
   const fetchDisplay = useCallback(async () => {
+    if (inFlightRef.current) {
+      queuedRef.current = true;
+      return;
+    }
+    inFlightRef.current = true;
     try {
       const next = await quizService.liveGetView(pin, 'display');
       setServerOffsetMs(Date.parse(next.server_now) - Date.now());
@@ -39,20 +49,49 @@ export const LiveDisplayPage: React.FC<LiveDisplayPageProps> = ({ pin, onExit })
       setError(errorText(err));
     } finally {
       setLoading(false);
+      inFlightRef.current = false;
+      if (queuedRef.current) {
+        queuedRef.current = false;
+        void fetchDisplay();
+      }
     }
   }, [pin, errorText]);
 
   useEffect(() => {
     void fetchDisplay();
-    const unsub = quizService.subscribeLiveGamePulse(pin, () => {
+    const unsub = quizService.subscribeLiveGamePulse(pin, (event) => {
+      if (event === 'answer' || event === 'player_joined') {
+        const elapsed = Date.now() - lastBurstFetchRef.current;
+        if (elapsed >= 400) {
+          lastBurstFetchRef.current = Date.now();
+          void fetchDisplay();
+        } else if (burstTimerRef.current === null) {
+          burstTimerRef.current = window.setTimeout(() => {
+            burstTimerRef.current = null;
+            lastBurstFetchRef.current = Date.now();
+            void fetchDisplay();
+          }, 400 - elapsed);
+        }
+        return;
+      }
+
+      if (burstTimerRef.current !== null) {
+        window.clearTimeout(burstTimerRef.current);
+        burstTimerRef.current = null;
+      }
       void fetchDisplay();
     });
     const poll = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       void fetchDisplay();
-    }, 4000);
+    }, 7000);
     return () => {
       unsub();
       window.clearInterval(poll);
+      if (burstTimerRef.current !== null) {
+        window.clearTimeout(burstTimerRef.current);
+        burstTimerRef.current = null;
+      }
     };
   }, [pin, fetchDisplay]);
 
