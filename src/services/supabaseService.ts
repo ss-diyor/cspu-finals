@@ -610,6 +610,7 @@ export const supabaseService: QuizService = {
       p_time_per_question: input.time_per_question,
       p_show_question_on_player: input.show_question_on_player,
       p_double_points_every: input.double_points_every,
+      p_auto_advance_sec: input.auto_advance_sec ?? 4,
     });
     if (error) throw new Error(error.message);
     return data as { id: string; pin: string; title: string; total_questions: number };

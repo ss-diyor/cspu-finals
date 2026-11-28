@@ -250,6 +250,8 @@ export const LiveBoard: React.FC<LiveBoardProps> = ({
     const distCounts = q.options.map((o) => q.dist?.find((d) => d.option_id === o.id)?.count ?? 0);
     const maxVotes = Math.max(1, ...distCounts);
     const correctIds = q.correct_option_ids ?? [];
+    const isLastQ = q.index + 1 >= view.total_questions;
+    const autoSec = view.auto_advance_sec ?? 4;
 
     return (
       <div className="space-y-6">
@@ -270,6 +272,16 @@ export const LiveBoard: React.FC<LiveBoardProps> = ({
               .replace('{total}', String(view.player_count))}
           </span>
         </div>
+
+        {view.reveal_ends_at && autoSec > 0 && (
+          <TimerBar
+            endsAt={view.reveal_ends_at}
+            totalSeconds={autoSec}
+            serverOffsetMs={serverOffsetMs}
+            label={isLastQ ? t.live.podiumIn : t.room.nextIn}
+            onExpire={onTimerExpire}
+          />
+        )}
 
         {q.text && (
           <h2 className="font-academic text-lg sm:text-2xl font-semibold text-[#181A1F] leading-snug">

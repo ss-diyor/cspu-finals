@@ -42,6 +42,7 @@ export const LiveArenaTab: React.FC = () => {
   const [questionCount, setQuestionCount] = useState<number>(20);
   const [selectionMode, setSelectionMode] = useState<QuestionSelectionMode>('random_all');
   const [timePerQ, setTimePerQ] = useState<number>(20);
+  const [autoAdvanceSec, setAutoAdvanceSec] = useState<number>(4);
   const [doubleEvery, setDoubleEvery] = useState<number>(5);
   const [showOnPlayer, setShowOnPlayer] = useState<boolean>(false);
   const [creating, setCreating] = useState(false);
@@ -152,6 +153,7 @@ export const LiveArenaTab: React.FC = () => {
         time_per_question: timePerQ,
         show_question_on_player: showOnPlayer,
         double_points_every: doubleEvery,
+        auto_advance_sec: autoAdvanceSec,
       });
       setCreateOpen(false);
       setActivePin(created.pin);
@@ -632,6 +634,31 @@ export const LiveArenaTab: React.FC = () => {
                   }`}
                 >
                   {m.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Auto-Advance Countdown After Reveal */}
+          <div className="space-y-2">
+            <div className="text-xs font-medium uppercase tracking-wider text-[#4E5563]">
+              {t.live.autoAdvanceLabel}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {[4, 3, 6, 8, 0].map((sec) => (
+                <button
+                  key={sec}
+                  type="button"
+                  onClick={() => setAutoAdvanceSec(sec)}
+                  className={`px-3 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
+                    autoAdvanceSec === sec
+                      ? 'bg-[#1D3557] text-[#FFFFFF]'
+                      : 'bg-[#EFEDE6] text-[#181A1F] hover:bg-[#E5E2D9]'
+                  }`}
+                >
+                  {sec === 0
+                    ? t.live.autoAdvanceManual
+                    : t.live.autoAdvanceSec.replace('{sec}', String(sec))}
                 </button>
               ))}
             </div>

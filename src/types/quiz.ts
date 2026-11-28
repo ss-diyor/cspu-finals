@@ -81,6 +81,7 @@ export interface LiveGameSummary {
   show_question_on_player: boolean;
   question_time_sec: number;
   double_points_every: number;
+  auto_advance_sec?: number;
   created_at: string;
 }
 
@@ -148,6 +149,8 @@ export interface LiveGameView {
   show_question_on_player: boolean;
   double_points_every: number;
   question_time_sec: number;
+  auto_advance_sec?: number;
+  reveal_ends_at?: string | null;
   players: LivePlayerChip[];
   question: LiveQuestionPayload | null;
   top: LiveLeaderboardEntry[];
@@ -171,6 +174,7 @@ export interface CreateLiveGameInput {
   time_per_question: number;
   show_question_on_player: boolean;
   double_points_every: number;
+  auto_advance_sec?: number;
 }
 
 export interface Question {

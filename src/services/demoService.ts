@@ -73,6 +73,8 @@ interface DemoLiveGame {
   question_time_sec: number;
   double_points_every: number;
   show_question_on_player: boolean;
+  auto_advance_sec?: number;
+  reveal_ends_at?: string | null;
   created_at: string;
 }
 
@@ -1622,6 +1624,7 @@ export const demoService: QuizService = {
         show_question_on_player: g.show_question_on_player,
         question_time_sec: g.question_time_sec,
         double_points_every: g.double_points_every,
+        auto_advance_sec: g.auto_advance_sec ?? 4,
         created_at: g.created_at,
       }))
       .sort((a, b) => b.created_at.localeCompare(a.created_at));
@@ -1674,6 +1677,8 @@ export const demoService: QuizService = {
       question_time_sec: Math.min(180, Math.max(5, input.time_per_question || 20)),
       double_points_every: Math.max(0, input.double_points_every || 0),
       show_question_on_player: Boolean(input.show_question_on_player),
+      auto_advance_sec: Math.min(30, Math.max(0, input.auto_advance_sec ?? 4)),
+      reveal_ends_at: null,
       created_at: new Date().toISOString(),
     };
 
@@ -1717,9 +1722,11 @@ export const demoService: QuizService = {
         game.question_index = nextIdx;
         game.question_started_at = nowIso;
         game.question_ends_at = new Date(nowMs + qTime * 1000).toISOString();
+        game.reveal_ends_at = null;
       } else {
         game.phase = 'final';
         game.question_ends_at = null;
+        game.reveal_ends_at = null;
       }
     } else if (game.phase === 'question') {
       revealDemoLiveGame(store, game);
@@ -1863,6 +1870,16 @@ export const demoService: QuizService = {
       broadcastDemoLivePulse(cleanPin);
     }
 
+    if (
+      game.phase === 'reveal' &&
+      game.reveal_ends_at &&
+      Date.now() >= Date.parse(game.reveal_ends_at)
+    ) {
+      advanceDemoLiveFromReveal(store, game);
+      saveStore(store);
+      broadcastDemoLivePulse(cleanPin);
+    }
+
     return buildDemoLiveView(store, game, role, playerToken ?? null);
   },
 
@@ -1963,6 +1980,32 @@ function revealDemoLiveGame(store: DemoStore, game: DemoLiveGame): void {
   }
 
   game.phase = 'reveal';
+  game.question_ends_at = null;
+  const autoSec = game.auto_advance_sec ?? 4;
+  game.reveal_ends_at = autoSec > 0 ? new Date(Date.now() + autoSec * 1000).toISOString() : null;
+}
+
+function advanceDemoLiveFromReveal(store: DemoStore, game: DemoLiveGame): void {
+  if (game.phase !== 'reveal') return;
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const nextIdx = game.question_index + 1;
+  if (nextIdx < game.question_order.length) {
+    const q = store.questions.find((x) => x.id === game.question_order[nextIdx]);
+    const qTime =
+      q?.time_limit_sec && q.time_limit_sec >= 5 && q.time_limit_sec <= 180
+        ? q.time_limit_sec
+        : game.question_time_sec;
+    game.phase = 'question';
+    game.question_index = nextIdx;
+    game.question_started_at = nowIso;
+    game.question_ends_at = new Date(nowMs + qTime * 1000).toISOString();
+    game.reveal_ends_at = null;
+  } else {
+    game.phase = 'final';
+    game.question_ends_at = null;
+    game.reveal_ends_at = null;
+  }
 }
 
 function buildDemoLiveView(
@@ -2075,6 +2118,8 @@ function buildDemoLiveView(
     show_question_on_player: game.show_question_on_player,
     double_points_every: game.double_points_every,
     question_time_sec: game.question_time_sec,
+    auto_advance_sec: game.auto_advance_sec ?? 4,
+    reveal_ends_at: game.reveal_ends_at ?? null,
     players:
       role !== 'player'
         ? players.map((p) => ({ id: p.id, nickname: p.nickname, avatar: p.avatar, score: p.score }))
