@@ -1772,7 +1772,7 @@ export const demoService: QuizService = {
       id: uid(),
       game_id: game.id,
       nickname: cleanNick,
-      avatar: Math.min(15, Math.max(0, Math.floor(avatar || 0))),
+      avatar: Math.min(19, Math.max(0, Math.floor(avatar || 0))),
       player_token: uid() + '-' + Math.random().toString(36).slice(2, 10),
       score: 0,
       streak: 0,

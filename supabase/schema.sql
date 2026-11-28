@@ -4336,7 +4336,7 @@ CREATE TABLE IF NOT EXISTS public.live_players (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   game_id uuid NOT NULL REFERENCES public.live_games(id) ON DELETE CASCADE,
   nickname text NOT NULL,
-  avatar integer NOT NULL DEFAULT 0 CHECK (avatar BETWEEN 0 AND 15),
+  avatar integer NOT NULL DEFAULT 0 CHECK (avatar BETWEEN 0 AND 19),
   player_token text NOT NULL UNIQUE,
   score integer NOT NULL DEFAULT 0,
   streak integer NOT NULL DEFAULT 0,
@@ -4887,7 +4887,7 @@ AS $$
 DECLARE
   v_clean_pin text := regexp_replace(coalesce(p_pin, ''), '[^0-9]', '', 'g');
   v_nick text := left(trim(coalesce(p_nickname, '')), 20);
-  v_av integer := least(15, greatest(0, coalesce(p_avatar, 0)));
+  v_av integer := least(19, greatest(0, coalesce(p_avatar, 0)));
   v_game public.live_games%ROWTYPE;
   v_player public.live_players%ROWTYPE;
   v_token text;

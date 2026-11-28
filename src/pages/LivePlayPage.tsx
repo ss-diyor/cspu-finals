@@ -237,7 +237,7 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
               <div className="text-xs font-medium uppercase tracking-wider text-[#4E5563]">
                 {t.live.pickAvatar}
               </div>
-              <div className="grid grid-cols-4 sm:grid-cols-8 gap-2.5">
+              <div className="grid grid-cols-4 sm:grid-cols-5 gap-2.5">
                 {Array.from({ length: LIVE_AVATAR_COUNT }, (_, idx) => {
                   const selected = avatar === idx;
                   return (
