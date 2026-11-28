@@ -463,6 +463,31 @@ export interface AdminSessionMonitorData {
 export interface AdminUser {
   id: string;
   email: string;
+  mfaRequired?: boolean;
+  mfaFactorId?: string | null;
+  aal?: 'aal1' | 'aal2' | null;
+}
+
+export interface AdminMfaFactor {
+  id: string;
+  friendly_name: string | null;
+  status: 'verified' | 'unverified';
+  created_at: string;
+}
+
+export interface AdminMfaEnrollment {
+  factorId: string;
+  qrCode: string;
+  secret: string;
+  uri: string;
+}
+
+export interface AdminSecurityStatus {
+  is_admin: boolean;
+  role: string | null;
+  aal: string | null;
+  total_admins: number;
+  strict_migration_ready?: boolean;
 }
 
 export interface GenerateOtpInput {

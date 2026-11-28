@@ -1,5 +1,9 @@
 import { supabase } from '../lib/supabase';
+import { setEphemeralAdminSession } from '../lib/adminSecurity';
 import type {
+  AdminMfaEnrollment,
+  AdminMfaFactor,
+  AdminSecurityStatus,
   AdminSessionMonitorData,
   AdminUser,
   CreateLiveGameInput,
@@ -29,6 +33,50 @@ function requireClient() {
   return supabase;
 }
 
+async function resolveVerifiedAdminUser(
+  rawUser: { id: string; email?: string | null },
+  throwOnDenied: boolean
+): Promise<AdminUser | null> {
+  const client = requireClient();
+
+  const { data: isAdmin, error: adminErr } = await client.rpc('is_admin');
+  if (adminErr || isAdmin !== true) {
+    await client.auth.signOut({ scope: 'local' });
+    if (throwOnDenied) {
+      throw new Error('ADMIN_ACCESS_DENIED');
+    }
+    return null;
+  }
+
+  let aal: 'aal1' | 'aal2' | null = 'aal1';
+  let mfaRequired = false;
+  let mfaFactorId: string | null = null;
+
+  try {
+    const { data: aalData } = await client.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (aalData?.currentLevel === 'aal2') {
+      aal = 'aal2';
+    } else if (aalData?.nextLevel === 'aal2') {
+      const { data: factorsData } = await client.auth.mfa.listFactors();
+      const verifiedTotp = factorsData?.totp?.find((f) => f.status === 'verified');
+      if (verifiedTotp) {
+        mfaRequired = true;
+        mfaFactorId = verifiedTotp.id;
+      }
+    }
+  } catch {
+    // MFA API unavailable or not enabled on project; keep aal1 gracefully
+  }
+
+  return {
+    id: rawUser.id,
+    email: rawUser.email ?? '',
+    mfaRequired,
+    mfaFactorId,
+    aal,
+  };
+}
+
 export const supabaseService: QuizService = {
   isDemo: false,
 
@@ -36,33 +84,145 @@ export const supabaseService: QuizService = {
     const client = requireClient();
     const { data, error } = await client.auth.getUser();
     if (error || !data.user) return null;
-    return { id: data.user.id, email: data.user.email ?? '' };
+    return resolveVerifiedAdminUser(data.user, false);
   },
 
-  async signInAdmin(email: string, password: string): Promise<AdminUser> {
+  async signInAdmin(
+    email: string,
+    password: string,
+    options?: { ephemeral?: boolean }
+  ): Promise<AdminUser> {
     const client = requireClient();
+    setEphemeralAdminSession(Boolean(options?.ephemeral));
     const { data, error } = await client.auth.signInWithPassword({ email, password });
     if (error || !data.user) {
-      throw new Error(error?.message ?? 'Authentication failed');
+      throw new Error('INVALID_ADMIN_CREDENTIALS');
     }
-    return { id: data.user.id, email: data.user.email ?? email };
+    const verified = await resolveVerifiedAdminUser(data.user, true);
+    if (!verified) {
+      throw new Error('ADMIN_ACCESS_DENIED');
+    }
+    return verified;
   },
 
-  async signOutAdmin(): Promise<void> {
+  async signOutAdmin(scope: 'local' | 'global' = 'local'): Promise<void> {
     const client = requireClient();
-    await client.auth.signOut();
+    await client.auth.signOut({ scope });
+    setEphemeralAdminSession(false);
   },
 
   onAuthChange(cb: (user: AdminUser | null) => void): () => void {
     const client = requireClient();
     const { data } = client.auth.onAuthStateChange((_event, session) => {
-      if (session?.user) {
-        cb({ id: session.user.id, email: session.user.email ?? '' });
-      } else {
+      if (!session?.user) {
         cb(null);
+        return;
       }
+      const u = session.user;
+      // Defer async RPC outside Supabase auth lock callback to prevent deadlocks
+      window.setTimeout(() => {
+        void resolveVerifiedAdminUser(u, false).then((verified) => {
+          cb(verified);
+        });
+      }, 0);
     });
     return () => data.subscription.unsubscribe();
+  },
+
+  async verifyAdminMfa(factorId: string, code: string): Promise<AdminUser> {
+    const client = requireClient();
+    const cleaned = code.replace(/\D/g, '').trim();
+    if (cleaned.length !== 6) {
+      throw new Error('MFA_INVALID_CODE');
+    }
+    const { error } = await client.auth.mfa.challengeAndVerify({
+      factorId,
+      code: cleaned,
+    });
+    if (error) {
+      throw new Error('MFA_INVALID_CODE');
+    }
+    const { data: userData, error: userErr } = await client.auth.getUser();
+    if (userErr || !userData.user) {
+      throw new Error('ADMIN_ACCESS_DENIED');
+    }
+    const verified = await resolveVerifiedAdminUser(userData.user, true);
+    if (!verified) {
+      throw new Error('ADMIN_ACCESS_DENIED');
+    }
+    return verified;
+  },
+
+  async listAdminMfaFactors(): Promise<AdminMfaFactor[]> {
+    const client = requireClient();
+    const { data, error } = await client.auth.mfa.listFactors();
+    if (error) throw new Error(error.message);
+    return (data?.totp ?? []).map((f) => ({
+      id: f.id,
+      friendly_name: f.friendly_name ?? null,
+      status: f.status === 'verified' ? 'verified' : 'unverified',
+      created_at: f.created_at,
+    }));
+  },
+
+  async enrollAdminMfa(friendlyName = 'CSPU Finals Admin'): Promise<AdminMfaEnrollment> {
+    const client = requireClient();
+    // Clean up any stale unverified TOTP factors first so re-enrolling never collides
+    const { data: existing } = await client.auth.mfa.listFactors();
+    for (const f of existing?.all ?? []) {
+      if (f.factor_type === 'totp' && f.status === 'unverified') {
+        await client.auth.mfa.unenroll({ factorId: f.id });
+      }
+    }
+    const { data, error } = await client.auth.mfa.enroll({
+      factorType: 'totp',
+      friendlyName,
+      issuer: 'CSPU Finals',
+    });
+    if (error || !data) {
+      throw new Error(error?.message ?? 'MFA_ENROLL_FAILED');
+    }
+    return {
+      factorId: data.id,
+      qrCode: data.totp.qr_code,
+      secret: data.totp.secret,
+      uri: data.totp.uri,
+    };
+  },
+
+  async unenrollAdminMfa(factorId: string): Promise<void> {
+    const client = requireClient();
+    const { error } = await client.auth.mfa.unenroll({ factorId });
+    if (error) throw new Error(error.message);
+  },
+
+  async getAdminSecurityStatus(): Promise<AdminSecurityStatus> {
+    const client = requireClient();
+    const { data, error } = await client.rpc('get_admin_security_status');
+    if (!error && data && typeof data === 'object') {
+      const obj = data as Partial<AdminSecurityStatus>;
+      return {
+        is_admin: Boolean(obj.is_admin),
+        role: obj.role ?? null,
+        aal: obj.aal ?? 'aal1',
+        total_admins: typeof obj.total_admins === 'number' ? obj.total_admins : 1,
+        strict_migration_ready: true,
+      };
+    }
+    let aal = 'aal1';
+    try {
+      const { data: aalData } = await client.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (aalData?.currentLevel) aal = aalData.currentLevel;
+    } catch {
+      // ignore
+    }
+    return {
+      is_admin: true,
+      role: 'admin',
+      aal,
+      total_admins: 1,
+      strict_migration_ready: false,
+    };
   },
 
   async joinWithOtp(code: string, displayName: string, studentIdentifier?: string): Promise<JoinSessionResult> {

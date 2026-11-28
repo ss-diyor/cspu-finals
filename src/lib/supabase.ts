@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { adminAuthStorage } from './adminSecurity';
 
 function normalizeSupabaseUrl(raw: string | undefined): string {
   const trimmed = (raw ?? '').trim();
@@ -31,6 +32,7 @@ export const supabase: SupabaseClient | null = isSupabaseConfigured
       auth: {
         persistSession: true,
         autoRefreshToken: true,
+        storage: adminAuthStorage,
       },
       realtime: {
         params: {

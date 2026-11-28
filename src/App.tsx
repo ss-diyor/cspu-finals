@@ -1,6 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { I18nProvider } from './i18n';
 import { ThemeProvider } from './lib/theme';
+import {
+  ADMIN_IDLE_TIMEOUT_MS,
+  ADMIN_PORTAL_PATH,
+  isAdminRoutePath,
+  isDecoyAdminPath,
+  setAdminNoIndexMeta,
+} from './lib/adminSecurity';
 import type { AdminUser, JoinSessionResult } from './types/quiz';
 import { quizService } from './services/quizService';
 import { AppHeader, type AppRoute } from './components/AppHeader';
@@ -23,7 +30,7 @@ function readDisplayPinFromPath(pathname: string): string | null {
 
 function readInitialRoute(): AppRoute {
   const p = window.location.pathname;
-  if (p.startsWith('/admin')) return 'admin';
+  if (isAdminRoutePath(p)) return 'admin';
   if (p.startsWith('/practice')) return 'practice';
   if (p.startsWith('/live')) return 'live';
   return 'student';
@@ -45,6 +52,7 @@ const AppShell: React.FC = () => {
   );
   const [adminUser, setAdminUser] = useState<AdminUser | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
+  const [idleLogoutNotice, setIdleLogoutNotice] = useState(false);
 
   const [savedSession, setSavedSession] = useState<JoinSessionResult | null>(readSavedStudentSession);
   const [activeStudentSession, setActiveStudentSession] = useState<JoinSessionResult | null>(null);
@@ -52,14 +60,61 @@ const AppShell: React.FC = () => {
   const [hasBottomDock, setHasBottomDock] = useState(false);
   const [liveFullScreen, setLiveFullScreen] = useState(false);
 
+  // Stealth decoy handling: when a custom VITE_ADMIN_PATH is configured, visiting /admin silently normalizes to /
+  useEffect(() => {
+    if (isDecoyAdminPath(window.location.pathname)) {
+      window.history.replaceState({}, '', '/');
+    }
+  }, []);
+
+  // Inject noindex/nofollow meta while on the admin portal route
+  useEffect(() => {
+    setAdminNoIndexMeta(route === 'admin');
+    return () => setAdminNoIndexMeta(false);
+  }, [route]);
+
   useEffect(() => {
     const onPop = () => {
+      if (isDecoyAdminPath(window.location.pathname)) {
+        window.history.replaceState({}, '', '/');
+      }
       setDisplayPin(readDisplayPinFromPath(window.location.pathname));
       setRoute(readInitialRoute());
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
+
+  // Automatic idle sign-out for logged-in administrators (classroom computer protection)
+  useEffect(() => {
+    if (!adminUser) return;
+    let timerId = 0;
+
+    const triggerIdleLogout = () => {
+      void quizService.signOutAdmin('local').finally(() => {
+        setAdminUser(null);
+        setIdleLogoutNotice(true);
+      });
+    };
+
+    let lastReset = 0;
+    const resetTimer = () => {
+      const now = Date.now();
+      if (now - lastReset < 1000 && timerId !== 0) return;
+      lastReset = now;
+      window.clearTimeout(timerId);
+      timerId = window.setTimeout(triggerIdleLogout, ADMIN_IDLE_TIMEOUT_MS);
+    };
+
+    resetTimer();
+    const events: Array<keyof WindowEventMap> = ['pointerdown', 'keydown', 'scroll', 'touchstart'];
+    events.forEach((ev) => window.addEventListener(ev, resetTimer, { passive: true }));
+
+    return () => {
+      window.clearTimeout(timerId);
+      events.forEach((ev) => window.removeEventListener(ev, resetTimer));
+    };
+  }, [adminUser]);
 
   useEffect(() => {
     let mounted = true;
@@ -91,7 +146,7 @@ const AppShell: React.FC = () => {
     setRoute(target);
     const nextPath =
       target === 'admin'
-        ? '/admin'
+        ? ADMIN_PORTAL_PATH
         : target === 'practice'
           ? '/practice'
           : target === 'live'
@@ -102,12 +157,14 @@ const AppShell: React.FC = () => {
     }
   };
 
+  const isFullyAuthenticatedAdmin = Boolean(adminUser && !adminUser.mfaRequired);
+
   // Dedicated full-screen projector display route (/live/display/:pin)
   if (displayPin) {
     return (
       <LiveDisplayPage
         pin={displayPin}
-        onExit={() => navigate('admin')}
+        onExit={() => navigate(isFullyAuthenticatedAdmin ? 'admin' : 'live')}
       />
     );
   }
@@ -139,8 +196,9 @@ const AppShell: React.FC = () => {
   };
 
   const handleAdminSignOut = async () => {
-    await quizService.signOutAdmin();
+    await quizService.signOutAdmin('local');
     setAdminUser(null);
+    setIdleLogoutNotice(false);
   };
 
   const hideChrome = route === 'live' && liveFullScreen;
@@ -151,7 +209,7 @@ const AppShell: React.FC = () => {
         <AppHeader
           route={route}
           onNavigate={navigate}
-          adminUser={adminUser}
+          adminUser={isFullyAuthenticatedAdmin ? adminUser : null}
           onAdminSignOut={() => void handleAdminSignOut()}
         />
       )}
@@ -187,10 +245,24 @@ const AppShell: React.FC = () => {
         <div className="max-w-md mx-auto py-20">
           <BrandLoader size="md" />
         </div>
-      ) : adminUser ? (
-        <AdminLayout />
+      ) : isFullyAuthenticatedAdmin && adminUser ? (
+        <AdminLayout
+          adminUser={adminUser}
+          onSignedOut={() => {
+            setAdminUser(null);
+            setIdleLogoutNotice(false);
+          }}
+        />
       ) : (
-        <AdminLoginPage onSignedIn={(user) => setAdminUser(user)} />
+        <AdminLoginPage
+          pendingMfaUser={adminUser?.mfaRequired ? adminUser : null}
+          idleLogoutNotice={idleLogoutNotice}
+          onSignedIn={(user) => {
+            setIdleLogoutNotice(false);
+            setAdminUser(user);
+          }}
+          onCancelMfa={() => void handleAdminSignOut()}
+        />
       )}
 
       {!hideChrome && <ScrollToTopButton hasBottomDock={hasBottomDock} />}

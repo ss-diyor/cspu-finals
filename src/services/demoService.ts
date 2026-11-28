@@ -1,4 +1,7 @@
 import type {
+  AdminMfaEnrollment,
+  AdminMfaFactor,
+  AdminSecurityStatus,
   AdminSessionMonitorData,
   AdminUser,
   CreateLiveGameInput,
@@ -490,25 +493,69 @@ export const demoService: QuizService = {
   isDemo: true,
 
   async getAdminUser(): Promise<AdminUser | null> {
-    const raw = localStorage.getItem(AUTH_KEY);
+    const raw = sessionStorage.getItem(AUTH_KEY) ?? localStorage.getItem(AUTH_KEY);
     return raw ? (JSON.parse(raw) as AdminUser) : null;
   },
 
-  async signInAdmin(email: string): Promise<AdminUser> {
-    const user: AdminUser = { id: 'demo-admin', email: email.trim() || 'admin@cspu.uz' };
-    localStorage.setItem(AUTH_KEY, JSON.stringify(user));
+  async signInAdmin(email: string, _password: string, options?: { ephemeral?: boolean }): Promise<AdminUser> {
+    const user: AdminUser = { id: 'demo-admin', email: email.trim() || 'admin@cspu.uz', aal: 'aal1' };
+    if (options?.ephemeral) {
+      sessionStorage.setItem(AUTH_KEY, JSON.stringify(user));
+      localStorage.removeItem(AUTH_KEY);
+    } else {
+      localStorage.setItem(AUTH_KEY, JSON.stringify(user));
+      sessionStorage.removeItem(AUTH_KEY);
+    }
     authListeners.forEach((cb) => cb(user));
     return user;
   },
 
   async signOutAdmin(): Promise<void> {
     localStorage.removeItem(AUTH_KEY);
+    sessionStorage.removeItem(AUTH_KEY);
     authListeners.forEach((cb) => cb(null));
   },
 
   onAuthChange(cb): () => void {
     authListeners.add(cb);
     return () => authListeners.delete(cb);
+  },
+
+  async verifyAdminMfa(_factorId: string, code: string): Promise<AdminUser> {
+    if (code.replace(/\D/g, '').length !== 6) {
+      throw new Error('MFA_INVALID_CODE');
+    }
+    const existing = await this.getAdminUser();
+    const user: AdminUser = {
+      id: existing?.id ?? 'demo-admin',
+      email: existing?.email ?? 'admin@cspu.uz',
+      mfaRequired: false,
+      aal: 'aal2',
+    };
+    authListeners.forEach((cb) => cb(user));
+    return user;
+  },
+
+  async listAdminMfaFactors(): Promise<AdminMfaFactor[]> {
+    return [];
+  },
+
+  async enrollAdminMfa(): Promise<AdminMfaEnrollment> {
+    throw new Error('MFA_DEMO_UNSUPPORTED');
+  },
+
+  async unenrollAdminMfa(): Promise<void> {
+    // no-op in demo
+  },
+
+  async getAdminSecurityStatus(): Promise<AdminSecurityStatus> {
+    return {
+      is_admin: true,
+      role: 'super_admin',
+      aal: 'aal1',
+      total_admins: 1,
+      strict_migration_ready: true,
+    };
   },
 
   async joinWithOtp(code, displayName, studentIdentifier): Promise<JoinSessionResult> {

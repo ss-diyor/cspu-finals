@@ -1,4 +1,7 @@
 import type {
+  AdminMfaEnrollment,
+  AdminMfaFactor,
+  AdminSecurityStatus,
   AdminSessionMonitorData,
   AdminUser,
   CreateLiveGameInput,
@@ -27,11 +30,16 @@ import { demoService } from './demoService';
 export interface QuizService {
   readonly isDemo: boolean;
 
-  // Admin Auth
+  // Admin Auth & Security (Strict Whitelist + TOTP 2FA)
   getAdminUser(): Promise<AdminUser | null>;
-  signInAdmin(email: string, password: string): Promise<AdminUser>;
-  signOutAdmin(): Promise<void>;
+  signInAdmin(email: string, password: string, options?: { ephemeral?: boolean }): Promise<AdminUser>;
+  signOutAdmin(scope?: 'local' | 'global'): Promise<void>;
   onAuthChange(cb: (user: AdminUser | null) => void): () => void;
+  verifyAdminMfa(factorId: string, code: string): Promise<AdminUser>;
+  listAdminMfaFactors(): Promise<AdminMfaFactor[]>;
+  enrollAdminMfa(friendlyName?: string): Promise<AdminMfaEnrollment>;
+  unenrollAdminMfa(factorId: string): Promise<void>;
+  getAdminSecurityStatus(): Promise<AdminSecurityStatus>;
 
   // Student Flow
   joinWithOtp(code: string, displayName: string, studentIdentifier?: string): Promise<JoinSessionResult>;

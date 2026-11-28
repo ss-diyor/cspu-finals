@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useI18n } from '../../i18n';
-import type { Group } from '../../types/quiz';
+import type { AdminUser, Group } from '../../types/quiz';
 import { GroupsTab } from './GroupsTab';
 import { GroupDetailView } from './GroupDetailView';
 import { QuizzesTab } from './QuizzesTab';
@@ -8,6 +8,7 @@ import { QuizEditorView } from './QuizEditorView';
 import { SessionsTab } from './SessionsTab';
 import { SessionMonitorView } from './SessionMonitorView';
 import { LiveArenaTab } from './LiveArenaTab';
+import { AdminSecurityTab } from './AdminSecurityTab';
 
 type AdminView =
   | { tab: 'groups' }
@@ -16,20 +17,28 @@ type AdminView =
   | { tab: 'quiz_editor'; quizId: string }
   | { tab: 'sessions' }
   | { tab: 'session_monitor'; sessionId: string; returnGroup?: Group }
-  | { tab: 'live' };
+  | { tab: 'live' }
+  | { tab: 'security' };
 
-export const AdminLayout: React.FC = () => {
+interface AdminLayoutProps {
+  adminUser: AdminUser;
+  onSignedOut: () => void;
+}
+
+export const AdminLayout: React.FC<AdminLayoutProps> = ({ adminUser, onSignedOut }) => {
   const { t } = useI18n();
   const [view, setView] = useState<AdminView>({ tab: 'groups' });
 
-  const activeNav: 'groups' | 'quizzes' | 'sessions' | 'live' =
+  const activeNav: 'groups' | 'quizzes' | 'sessions' | 'live' | 'security' =
     view.tab === 'groups' || view.tab === 'group_detail'
       ? 'groups'
       : view.tab === 'quizzes' || view.tab === 'quiz_editor'
         ? 'quizzes'
         : view.tab === 'live'
           ? 'live'
-          : 'sessions';
+          : view.tab === 'security'
+            ? 'security'
+            : 'sessions';
 
   return (
     <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 space-y-6">
@@ -78,6 +87,17 @@ export const AdminLayout: React.FC = () => {
         >
           {t.admin.navLive}
         </button>
+        <button
+          type="button"
+          onClick={() => setView({ tab: 'security' })}
+          className={`px-4 py-2 rounded text-sm font-medium cursor-pointer transition-colors ${
+            activeNav === 'security'
+              ? 'bg-[#FFFFFF] text-[#181A1F]'
+              : 'bg-transparent text-[#4E5563] hover:text-[#181A1F]'
+          }`}
+        >
+          {t.admin.navSecurity}
+        </button>
       </nav>
 
       {view.tab === 'groups' && (
@@ -120,6 +140,10 @@ export const AdminLayout: React.FC = () => {
       )}
 
       {view.tab === 'live' && <LiveArenaTab />}
+
+      {view.tab === 'security' && (
+        <AdminSecurityTab adminUser={adminUser} onSignedOut={onSignedOut} />
+      )}
     </main>
   );
 };
