@@ -3,6 +3,7 @@ import { useI18n } from '../i18n';
 import type { JoinSessionResult, PublicQuizSummary } from '../types/quiz';
 import { normalizeOtpInput } from '../lib/format';
 import { quizService } from '../services/quizService';
+import { BrandLoader } from '../components/BrandLoader';
 
 interface JoinPageProps {
   savedSession: JoinSessionResult | null;
@@ -224,8 +225,8 @@ export const JoinPage: React.FC<JoinPageProps> = ({
           </div>
 
           {publicLoading ? (
-            <div className="sheet rounded-lg p-10 text-center text-sm text-[#767D8A]">
-              {t.app.loading}
+            <div className="sheet rounded-lg p-10">
+              <BrandLoader size="sm" />
             </div>
           ) : publicQuizzes.length === 0 ? (
             <div className="sheet rounded-lg p-8 space-y-2">

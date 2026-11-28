@@ -6,6 +6,7 @@ import { deterministicShuffle } from '../lib/shuffle';
 import { formatDurationMs, optionLetter } from '../lib/format';
 import { TimerBar } from '../components/TimerBar';
 import { StatisticsView } from '../components/StatisticsView';
+import { BrandLoader } from '../components/BrandLoader';
 
 interface SessionRoomPageProps {
   sessionInfo: JoinSessionResult;
@@ -203,8 +204,8 @@ export const SessionRoomPage: React.FC<SessionRoomPageProps> = ({
 
   if (loading && !state) {
     return (
-      <main className="max-w-3xl mx-auto px-4 py-16 text-center text-sm text-[#4E5563]">
-        {t.app.loading}
+      <main className="max-w-3xl mx-auto px-4 py-16">
+        <BrandLoader size="md" />
       </main>
     );
   }

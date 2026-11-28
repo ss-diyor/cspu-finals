@@ -16,6 +16,7 @@ import { formatDurationMs, formatSecondsClock, optionLetter } from '../lib/forma
 import { TimerBar } from '../components/TimerBar';
 import { ToggleSwitch } from '../components/ToggleSwitch';
 import { QuestionRangePicker } from '../components/QuestionRangePicker';
+import { BrandLoader } from '../components/BrandLoader';
 
 interface PracticePageProps {
   initialQuizId?: string | null;
@@ -440,8 +441,8 @@ export const PracticePage: React.FC<PracticePageProps> = ({
         )}
 
         {catalogLoading ? (
-          <div className="sheet rounded-lg p-12 text-center text-sm text-[#767D8A]">
-            {t.app.loading}
+          <div className="sheet rounded-lg p-12">
+            <BrandLoader size="md" />
           </div>
         ) : filteredCatalog.length === 0 ? (
           <div className="sheet rounded-lg p-10 sm:p-14 text-center space-y-3 max-w-2xl mx-auto">
@@ -519,8 +520,8 @@ export const PracticePage: React.FC<PracticePageProps> = ({
   if (phase === 'setup') {
     if (bundleLoading || !bundle) {
       return (
-        <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 text-center text-sm text-[#767D8A]">
-          {t.app.loading}
+        <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
+          <BrandLoader size="md" />
         </main>
       );
     }

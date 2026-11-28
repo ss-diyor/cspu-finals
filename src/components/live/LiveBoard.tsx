@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useI18n } from '../../i18n';
 import type { LiveGameView } from '../../types/quiz';
 import { TimerBar } from '../TimerBar';
+import { BrandLogo } from '../BrandLogo';
 import { LiveAvatar, LiveOptionShape } from './LiveAvatars';
 import {
   playAvatarSound,
@@ -114,30 +115,40 @@ export const LiveBoard: React.FC<LiveBoardProps> = ({
     const digits = view.pin.split('');
     return (
       <div className="space-y-8 text-center py-4 sm:py-6">
-        <div className="space-y-3">
-          <div className="text-xs sm:text-sm uppercase tracking-wider font-medium text-[#4E5563]">
-            {t.live.joinWithPinAt.replace('{host}', window.location.host)}
-          </div>
-          <div
-            aria-label={`PIN ${view.pin}`}
-            className="flex items-center justify-center gap-2 sm:gap-3.5 flex-wrap py-2"
-          >
-            {digits.map((d, i) => (
-              <span
-                key={`${view.pin}-d-${i}`}
-                className={`buzz-dg buzz-anim-drop buzz-dg-${i % 4} font-mono-tabular font-bold rounded-xl px-3.5 sm:px-5 py-2.5 sm:py-3.5 leading-none ${
-                  isProjector
-                    ? 'text-5xl sm:text-7xl lg:text-8xl'
-                    : 'text-3xl sm:text-5xl lg:text-6xl'
-                }`}
-                style={{ animationDelay: `${i * 65}ms` }}
-              >
-                {d}
-              </span>
-            ))}
-          </div>
-          <div className="font-academic text-xl sm:text-2xl font-semibold text-[#181A1F]">
-            {view.title}
+        <div className="space-y-4">
+          <BrandLogo
+            mode={isProjector ? 'loop' : 'once'}
+            className={
+              isProjector
+                ? 'w-16 h-16 sm:w-20 sm:h-20 mx-auto'
+                : 'w-12 h-12 sm:w-14 sm:h-14 mx-auto'
+            }
+          />
+          <div className="space-y-3">
+            <div className="text-xs sm:text-sm uppercase tracking-wider font-medium text-[#4E5563]">
+              {t.live.joinWithPinAt.replace('{host}', window.location.host)}
+            </div>
+            <div
+              aria-label={`PIN ${view.pin}`}
+              className="flex items-center justify-center gap-2 sm:gap-3.5 flex-wrap py-2"
+            >
+              {digits.map((d, i) => (
+                <span
+                  key={`${view.pin}-d-${i}`}
+                  className={`buzz-dg buzz-anim-drop buzz-dg-${i % 4} font-mono-tabular font-bold rounded-xl px-3.5 sm:px-5 py-2.5 sm:py-3.5 leading-none ${
+                    isProjector
+                      ? 'text-5xl sm:text-7xl lg:text-8xl'
+                      : 'text-3xl sm:text-5xl lg:text-6xl'
+                  }`}
+                  style={{ animationDelay: `${i * 65}ms` }}
+                >
+                  {d}
+                </span>
+              ))}
+            </div>
+            <div className="font-academic text-xl sm:text-2xl font-semibold text-[#181A1F]">
+              {view.title}
+            </div>
           </div>
         </div>
 

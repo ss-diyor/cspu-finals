@@ -3,6 +3,7 @@ import { useI18n } from '../i18n';
 import type { LiveGameView, LiveJoinResult } from '../types/quiz';
 import { quizService } from '../services/quizService';
 import { TimerBar } from '../components/TimerBar';
+import { BrandLoader } from '../components/BrandLoader';
 import {
   LIVE_AVATAR_COUNT,
   LiveAvatar,
@@ -326,8 +327,8 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
   // Loading connected game view
   if (!view || !view.me) {
     return (
-      <div className="min-h-[60vh] flex flex-col items-center justify-center gap-4 px-4">
-        <div className="text-sm text-[#4E5563]">{t.app.loading}</div>
+      <div className="min-h-[60vh] flex flex-col items-center justify-center gap-5 px-4">
+        <BrandLoader size="md" />
         <button type="button" onClick={leaveGame} className="btn-secondary text-xs">
           {t.live.leaveGame}
         </button>

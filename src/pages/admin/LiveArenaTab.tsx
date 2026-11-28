@@ -9,6 +9,7 @@ import type {
 import { quizService } from '../../services/quizService';
 import { Modal } from '../../components/Modal';
 import { QuestionRangePicker } from '../../components/QuestionRangePicker';
+import { BrandLoader } from '../../components/BrandLoader';
 import {
   LiveBoard,
   LiveCelebrateControls,
@@ -402,8 +403,8 @@ export const LiveArenaTab: React.FC = () => {
       )}
 
       {loading ? (
-        <div className="sheet rounded-lg p-12 text-center text-sm text-[#767D8A]">
-          {t.app.loading}
+        <div className="sheet rounded-lg p-12">
+          <BrandLoader size="sm" />
         </div>
       ) : games.length === 0 ? (
         <div className="sheet rounded-lg p-12 text-center space-y-4">

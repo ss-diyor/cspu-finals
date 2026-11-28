@@ -5,6 +5,7 @@ import { quizService } from '../../services/quizService';
 import { optionLetter } from '../../lib/format';
 import { TimerBar } from '../../components/TimerBar';
 import { StatisticsView } from '../../components/StatisticsView';
+import { BrandLoader } from '../../components/BrandLoader';
 
 interface SessionMonitorViewProps {
   sessionId: string;
@@ -80,8 +81,8 @@ export const SessionMonitorView: React.FC<SessionMonitorViewProps> = ({ sessionI
 
   if (loading && !data) {
     return (
-      <div className="sheet rounded-lg p-12 text-center text-sm text-[#767D8A]">
-        {t.app.loading}
+      <div className="sheet rounded-lg p-12">
+        <BrandLoader size="md" />
       </div>
     );
   }

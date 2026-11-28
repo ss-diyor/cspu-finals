@@ -4,6 +4,7 @@ import type { Quiz } from '../../types/quiz';
 import { quizService } from '../../services/quizService';
 import { Modal } from '../../components/Modal';
 import { ToggleSwitch } from '../../components/ToggleSwitch';
+import { BrandLoader } from '../../components/BrandLoader';
 
 interface QuizzesTabProps {
   onEditQuiz: (quizId: string) => void;
@@ -109,8 +110,8 @@ export const QuizzesTab: React.FC<QuizzesTabProps> = ({ onEditQuiz }) => {
       )}
 
       {loading ? (
-        <div className="sheet rounded-lg p-12 text-center text-sm text-[#767D8A]">
-          {t.app.loading}
+        <div className="sheet rounded-lg p-12">
+          <BrandLoader size="sm" />
         </div>
       ) : quizzes.length === 0 ? (
         <div className="sheet rounded-lg p-12 text-center space-y-4">

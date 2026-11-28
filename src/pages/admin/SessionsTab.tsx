@@ -3,6 +3,7 @@ import { useI18n } from '../../i18n';
 import type { QuizSession } from '../../types/quiz';
 import { quizService } from '../../services/quizService';
 import { formatDateTime } from '../../lib/format';
+import { BrandLoader } from '../../components/BrandLoader';
 
 interface SessionsTabProps {
   onOpenMonitor: (sessionId: string) => void;
@@ -45,8 +46,8 @@ export const SessionsTab: React.FC<SessionsTabProps> = ({ onOpenMonitor }) => {
       )}
 
       {loading ? (
-        <div className="sheet rounded-lg p-12 text-center text-sm text-[#767D8A]">
-          {t.app.loading}
+        <div className="sheet rounded-lg p-12">
+          <BrandLoader size="sm" />
         </div>
       ) : sessions.length === 0 ? (
         <div className="sheet rounded-lg p-12 text-center text-sm text-[#4E5563]">

@@ -6,6 +6,7 @@ import { optionLetter } from '../../lib/format';
 import { filterQuestionsByQuery } from '../../lib/questionSearch';
 import { ToggleSwitch } from '../../components/ToggleSwitch';
 import { BulkImportModal } from '../../components/BulkImportModal';
+import { BrandLoader } from '../../components/BrandLoader';
 
 const PAGE_SIZE = 25;
 
@@ -283,8 +284,8 @@ export const QuizEditorView: React.FC<QuizEditorViewProps> = ({ quizId, onBack }
 
   if (loading || !quiz) {
     return (
-      <div className="sheet rounded-lg p-12 text-center text-sm text-[#767D8A]">
-        {t.app.loading}
+      <div className="sheet rounded-lg p-12">
+        <BrandLoader size="md" />
       </div>
     );
   }

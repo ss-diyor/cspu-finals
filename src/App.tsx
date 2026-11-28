@@ -4,6 +4,7 @@ import { ThemeProvider } from './lib/theme';
 import type { AdminUser, JoinSessionResult } from './types/quiz';
 import { quizService } from './services/quizService';
 import { AppHeader, type AppRoute } from './components/AppHeader';
+import { BrandLoader } from './components/BrandLoader';
 import { ScrollToTopButton } from './components/ScrollToTopButton';
 import { JoinPage } from './pages/JoinPage';
 import { PracticePage } from './pages/PracticePage';
@@ -183,7 +184,9 @@ const AppShell: React.FC = () => {
       ) : route === 'live' ? (
         <LivePlayPage onFullScreenModeChange={setLiveFullScreen} />
       ) : !authChecked ? (
-        <div className="max-w-md mx-auto py-20 text-center text-sm text-[#767D8A]">...</div>
+        <div className="max-w-md mx-auto py-20">
+          <BrandLoader size="md" />
+        </div>
       ) : adminUser ? (
         <AdminLayout />
       ) : (

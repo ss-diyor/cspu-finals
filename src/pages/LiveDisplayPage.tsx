@@ -9,6 +9,8 @@ import {
   readLiveSoundEnabled,
   writeLiveSoundEnabled,
 } from '../components/live/LiveBoard';
+import { BrandLogo } from '../components/BrandLogo';
+import { BrandLoader } from '../components/BrandLoader';
 import { playCongratulateFanfare, unlockAudio } from '../lib/avatarSounds';
 
 interface LiveDisplayPageProps {
@@ -79,6 +81,7 @@ export const LiveDisplayPage: React.FC<LiveDisplayPageProps> = ({ pin, onExit })
       {/* Minimal Projector Top Strip */}
       <div className="max-w-7xl w-full mx-auto px-4 sm:px-8 pt-4 pb-2 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
+          <BrandLogo mode="once" className="w-8 h-8 shrink-0" />
           <span className="font-academic text-lg font-semibold text-[#181A1F]">{t.app.title}</span>
           <span className="px-2.5 py-0.5 rounded bg-[#E7EEF6] text-[#1D3557] font-mono-tabular text-xs font-semibold">
             PIN {pin}
@@ -113,7 +116,7 @@ export const LiveDisplayPage: React.FC<LiveDisplayPageProps> = ({ pin, onExit })
       {/* Main Projector Board */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-8 py-4 sm:py-6 flex flex-col justify-center gap-5">
         {loading && !view ? (
-          <div className="text-center text-base text-[#767D8A]">{t.app.loading}</div>
+          <BrandLoader size="lg" className="py-12" />
         ) : error && !view ? (
           <div className="sheet rounded-xl p-10 max-w-lg mx-auto text-center space-y-4">
             <div className="font-academic text-2xl font-semibold text-[#181A1F]">

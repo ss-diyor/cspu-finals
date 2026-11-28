@@ -15,6 +15,7 @@ import { exportOtpsCsv } from '../../lib/csvExport';
 import { Modal } from '../../components/Modal';
 import { ToggleSwitch } from '../../components/ToggleSwitch';
 import { QuestionRangePicker } from '../../components/QuestionRangePicker';
+import { BrandLoader } from '../../components/BrandLoader';
 
 interface GroupDetailViewProps {
   group: Group;
@@ -309,8 +310,8 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
         </h2>
 
         {loading ? (
-          <div className="sheet rounded-lg p-8 text-center text-sm text-[#767D8A]">
-            {t.app.loading}
+          <div className="sheet rounded-lg p-8">
+            <BrandLoader size="sm" />
           </div>
         ) : sessions.length === 0 ? (
           <div className="sheet rounded-lg p-8 text-center text-sm text-[#4E5563]">

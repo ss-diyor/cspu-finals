@@ -4,6 +4,7 @@ import type { Group } from '../../types/quiz';
 import { quizService } from '../../services/quizService';
 import { formatDateTime } from '../../lib/format';
 import { Modal } from '../../components/Modal';
+import { BrandLoader } from '../../components/BrandLoader';
 
 interface GroupsTabProps {
   onSelectGroup: (group: Group) => void;
@@ -89,8 +90,8 @@ export const GroupsTab: React.FC<GroupsTabProps> = ({ onSelectGroup }) => {
       )}
 
       {loading ? (
-        <div className="sheet rounded-lg p-12 text-center text-sm text-[#767D8A]">
-          {t.app.loading}
+        <div className="sheet rounded-lg p-12">
+          <BrandLoader size="sm" />
         </div>
       ) : groups.length === 0 ? (
         <div className="sheet rounded-lg p-12 text-center space-y-4">

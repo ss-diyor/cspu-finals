@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useI18n } from '../i18n';
 import { useTheme } from '../lib/theme';
 import type { AdminUser, Locale } from '../types/quiz';
 import { quizService } from '../services/quizService';
+import { BrandLogo } from './BrandLogo';
 
 export type AppRoute = 'student' | 'practice' | 'live' | 'admin';
 
@@ -27,6 +28,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
 }) => {
   const { locale, setLocale, t } = useI18n();
   const { theme, toggleTheme } = useTheme();
+  const [logoReplayKey, setLogoReplayKey] = useState(0);
 
   return (
     <header className="w-full">
@@ -38,17 +40,13 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-5 flex flex-wrap items-center justify-between gap-3 sm:gap-4">
         <button
           type="button"
-          onClick={() => onNavigate('student')}
+          onClick={() => {
+            setLogoReplayKey((n) => n + 1);
+            onNavigate('student');
+          }}
           className="flex items-center gap-3 text-left cursor-pointer bg-transparent p-0"
         >
-          <span
-            aria-hidden="true"
-            className="w-9 h-9 rounded-md bg-[#1D3557] flex flex-col justify-center gap-1 px-2 shrink-0"
-          >
-            <span className="block h-1 w-full bg-white/95 rounded-xs" />
-            <span className="block h-1 w-3.5 bg-white/90 rounded-xs" />
-            <span className="block h-1 w-2.5 bg-white/60 rounded-xs" />
-          </span>
+          <BrandLogo mode="once" replayKey={logoReplayKey} className="w-9 h-9 shrink-0" />
           <span>
             <span className="block font-academic text-lg font-semibold text-[#181A1F] leading-tight">
               {t.app.title}
