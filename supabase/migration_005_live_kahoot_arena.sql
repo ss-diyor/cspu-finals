@@ -586,7 +586,7 @@ CREATE OR REPLACE FUNCTION public.live_join_player(
 RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
 DECLARE
   v_clean_pin text := regexp_replace(coalesce(p_pin, ''), '[^0-9]', '', 'g');
@@ -632,7 +632,7 @@ BEGIN
     RAISE EXCEPTION 'NICKNAME_TAKEN';
   END IF;
 
-  v_token := encode(gen_random_bytes(18), 'hex');
+  v_token := replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '');
 
   INSERT INTO public.live_players (game_id, nickname, avatar, player_token)
   VALUES (v_game.id, v_nick, v_av, v_token)
