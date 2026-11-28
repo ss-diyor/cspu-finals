@@ -9,9 +9,11 @@ import {
   LiveOptionShape,
 } from '../components/live/LiveAvatars';
 import { LiveBoard } from '../components/live/LiveBoard';
+import { playAvatarSound } from '../lib/avatarSounds';
 
 const SAVED_LIVE_PLAYER_KEY = 'cspu_finals_live_player';
 const SAVED_LIVE_AVATAR_KEY = 'cspu_finals_live_avatar';
+const SAVED_LIVE_SOUND_KEY = 'cspu_finals_live_sound';
 const OPTION_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 
 interface LivePlayPageProps {
@@ -74,6 +76,13 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
   const [pinInput, setPinInput] = useState(initialPinFromUrl.replace(/[^0-9]/g, '').slice(0, 6));
   const [nickname, setNickname] = useState('');
   const [avatar, setAvatar] = useState<number>(readSavedAvatar);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(SAVED_LIVE_SOUND_KEY) !== 'off';
+    } catch {
+      return true;
+    }
+  });
   const [joining, setJoining] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -234,8 +243,30 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
             </div>
 
             <div className="space-y-2.5">
-              <div className="text-xs font-medium uppercase tracking-wider text-[#4E5563]">
-                {t.live.pickAvatar}
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium uppercase tracking-wider text-[#4E5563]">
+                  {t.live.pickAvatar}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !soundEnabled;
+                    setSoundEnabled(next);
+                    try {
+                      localStorage.setItem(SAVED_LIVE_SOUND_KEY, next ? 'on' : 'off');
+                    } catch {
+                      // ignore
+                    }
+                    if (next) playAvatarSound(avatar);
+                  }}
+                  className={`px-2.5 py-1 rounded-md text-xs font-medium cursor-pointer transition-colors ${
+                    soundEnabled
+                      ? 'bg-[#E7EEF6] text-[#1D3557]'
+                      : 'bg-[#EFEDE6] text-[#767D8A]'
+                  }`}
+                >
+                  {soundEnabled ? t.live.soundOn : t.live.soundOff}
+                </button>
               </div>
               <div className="grid grid-cols-4 sm:grid-cols-5 gap-2.5">
                 {Array.from({ length: LIVE_AVATAR_COUNT }, (_, idx) => {
@@ -249,8 +280,9 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
                       onClick={() => {
                         setAvatar(idx);
                         localStorage.setItem(SAVED_LIVE_AVATAR_KEY, String(idx));
+                        if (soundEnabled) playAvatarSound(idx);
                       }}
-                      className={`p-1.5 rounded-full aspect-square flex items-center justify-center cursor-pointer transition-transform ${
+                      className={`p-1.5 rounded-full aspect-square flex items-center justify-center cursor-pointer transition-transform active:scale-95 ${
                         selected
                           ? 'bg-[#E7EEF6] scale-105'
                           : 'bg-[#F2F0EA] hover:bg-[#E5E2D9]'
@@ -304,9 +336,16 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
   if (view.phase === 'lobby') {
     return (
       <div className="buzz-full-idle min-h-dvh flex flex-col items-center justify-center text-center px-6 py-10 gap-5">
-        <div className="p-1.5 rounded-full bg-white/95">
+        <button
+          type="button"
+          onClick={() => {
+            if (soundEnabled) playAvatarSound(me.avatar);
+          }}
+          aria-label={me.nickname}
+          className="p-1.5 rounded-full bg-white/95 cursor-pointer transition-transform active:scale-95"
+        >
           <LiveAvatar avatar={me.avatar} className="w-28 h-28 sm:w-32 sm:h-32" />
-        </div>
+        </button>
         <h1 className="buzz-anim-rise font-academic text-4xl sm:text-5xl font-bold">
           {t.live.youAreIn}
         </h1>

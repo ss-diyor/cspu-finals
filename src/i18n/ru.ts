@@ -112,6 +112,8 @@ export const ru: TranslationDict = {
     nicknameLabel: 'Никнейм',
     nicknamePlaceholder: 'Как вас назвать?',
     pickAvatar: 'Выберите персонажа',
+    soundOn: 'Звук включён',
+    soundOff: 'Без звука',
     joinButton: 'Войти в игру',
     joining: 'Подключение...',
     joinFootNote: 'Вопросы отображаются на главном экране. Нажимайте нужный цвет здесь.',

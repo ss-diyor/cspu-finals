@@ -112,6 +112,8 @@ export const en: TranslationDict = {
     nicknameLabel: 'Nickname',
     nicknamePlaceholder: 'What should we call you?',
     pickAvatar: 'Pick your character',
+    soundOn: 'Sound on',
+    soundOff: 'Sound muted',
     joinButton: 'Join Game',
     joining: 'Joining...',
     joinFootNote: 'Questions appear on the main screen. Tap your answer color here.',

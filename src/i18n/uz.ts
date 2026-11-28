@@ -110,6 +110,8 @@ export const uz = {
     nicknameLabel: 'Taxallus (Nickname)',
     nicknamePlaceholder: 'Ismingiz yoki taxallusingiz',
     pickAvatar: 'Qahramoningizni tanlang',
+    soundOn: 'Ovoz yoqilgan',
+    soundOff: 'Ovoz oʻchirilgan',
     joinButton: 'Oʻyinga kirish',
     joining: 'Ulanmoqda...',
     joinFootNote: 'Savollar asosiy ekranda (proyektorda) koʻrinadi, javobni esa telefoningizdan bosasiz.',
