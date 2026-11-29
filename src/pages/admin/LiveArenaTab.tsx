@@ -277,6 +277,16 @@ export const LiveArenaTab: React.FC = () => {
     }
   };
 
+  const handleRemovePlayer = async (playerId: string) => {
+    if (!activePin) return;
+    try {
+      await quizService.liveRemovePlayer(activePin, playerId);
+      await fetchHostView();
+    } catch (err) {
+      setError(errorText(err));
+    }
+  };
+
   const handleDeleteGame = async (pin: string) => {
     if (!window.confirm(`${t.app.confirmDelete}\nPIN ${pin}`)) return;
     try {
@@ -412,6 +422,7 @@ export const LiveArenaTab: React.FC = () => {
             soundEnabled={soundEnabled}
             onTimerExpire={() => void fetchHostView()}
             onClearPlayerAvatar={(pid) => void handleClearPlayerAvatar(pid)}
+            onRemovePlayer={(pid) => void handleRemovePlayer(pid)}
           />
         </div>
 

@@ -138,13 +138,24 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
     return () => onFullScreenModeChange?.(false);
   }, [isFocusedActive, onFullScreenModeChange]);
 
-  const leaveGame = useCallback(() => {
+  const resetLocalPlayer = useCallback(() => {
     localStorage.removeItem(SAVED_LIVE_PLAYER_KEY);
     setPlayer(null);
     setView(null);
     setCeremonyStage(0);
     setError(null);
   }, []);
+
+  const leaveGame = useCallback(() => {
+    const token = player?.player_token;
+    const shouldNotifyServer = Boolean(token) && (!view || view.phase === 'lobby');
+    resetLocalPlayer();
+    if (shouldNotifyServer && token) {
+      void quizService.liveLeavePlayer(token).catch(() => {
+        // ignore network errors on voluntary exit
+      });
+    }
+  }, [player, view, resetLocalPlayer]);
 
   const fetchInFlightRef = useRef(false);
   const fetchQueuedRef = useRef(false);
@@ -162,7 +173,7 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
       const next = await quizService.liveGetView(player.pin, 'player', player.player_token);
       setServerOffsetMs(Date.parse(next.server_now) - Date.now());
       if (!next.me) {
-        leaveGame();
+        resetLocalPlayer();
         return;
       }
       setView(next);
@@ -170,7 +181,7 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
     } catch (err) {
       const msg = err instanceof Error ? err.message : '';
       if (msg.includes('LIVE_GAME_NOT_FOUND')) {
-        leaveGame();
+        resetLocalPlayer();
         setError(t.live.gameNotFound);
       } else {
         setError(errorText(err));
@@ -182,7 +193,7 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
         void fetchView();
       }
     }
-  }, [player, leaveGame, t.live.gameNotFound, errorText]);
+  }, [player, resetLocalPlayer, t.live.gameNotFound, errorText]);
 
   const scheduleTimerExpireFetch = useCallback(() => {
     if (expireJitterRef.current !== null) return;
@@ -200,7 +211,7 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
     const unsub = quizService.subscribeLiveGamePulse(player.pin, (event) => {
       // Student phones do not render live answer counts or lobby player lists;
       // ignoring counter bursts eliminates ~95% of database load at 60+ students.
-      if (event === 'answer' || event === 'player_joined') return;
+      if (event === 'answer' || event === 'player_joined' || event === 'player_left') return;
 
       if (expireJitterRef.current !== null) {
         window.clearTimeout(expireJitterRef.current);

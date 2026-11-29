@@ -861,6 +861,25 @@ export const supabaseService: QuizService = {
     if (error) throw new Error(error.message);
   },
 
+  async liveLeavePlayer(playerToken: string): Promise<void> {
+    const client = requireClient();
+    const { error } = await client.rpc('live_leave_player', {
+      p_player_token: playerToken,
+    });
+    if (error && error.code !== 'PGRST202' && !/live_leave_player/i.test(error.message)) {
+      throw new Error(error.message);
+    }
+  },
+
+  async liveRemovePlayer(pin: string, playerId: string): Promise<void> {
+    const client = requireClient();
+    const { error } = await client.rpc('live_remove_player', {
+      p_pin: pin,
+      p_player_id: playerId,
+    });
+    if (error) throw new Error(error.message);
+  },
+
   async liveSubmitAnswer(playerToken: string, optionId: string): Promise<LiveGameView> {
     const client = requireClient();
     const { data, error } = await client.rpc('live_submit_answer', {

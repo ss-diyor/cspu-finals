@@ -1935,6 +1935,29 @@ export const demoService: QuizService = {
     }
   },
 
+  async liveLeavePlayer(playerToken: string): Promise<void> {
+    const store = loadStore();
+    const target = (store.livePlayers ?? []).find((p) => p.player_token === playerToken);
+    if (!target) return;
+    const game = (store.liveGames ?? []).find((g) => g.id === target.game_id);
+    if (!game || game.phase !== 'lobby') return;
+    store.livePlayers = (store.livePlayers ?? []).filter((p) => p.id !== target.id);
+    saveStore(store);
+    broadcastDemoLivePulse(game.pin, 'player_left');
+  },
+
+  async liveRemovePlayer(pin: string, playerId: string): Promise<void> {
+    const store = loadStore();
+    const cleanPin = pin.replace(/[^0-9]/g, '');
+    const game = (store.liveGames ?? []).find((g) => g.pin === cleanPin);
+    if (!game || game.phase !== 'lobby') return;
+    store.livePlayers = (store.livePlayers ?? []).filter(
+      (p) => !(p.game_id === game.id && p.id === playerId)
+    );
+    saveStore(store);
+    broadcastDemoLivePulse(cleanPin, 'player_removed');
+  },
+
   async liveSubmitAnswer(playerToken: string, optionId: string): Promise<LiveGameView> {
     const store = loadStore();
     store.liveAnswers = store.liveAnswers ?? [];

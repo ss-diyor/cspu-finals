@@ -123,6 +123,7 @@ export const ru: TranslationDict = {
     allowCustomAvatarLabel: 'Разрешить студентам загружать своё фото',
     allowCustomAvatarDesc: 'Если включено, игроки могут выбрать фото с телефона вместо персонажа. В лобби вы можете сбросить любое фото одним нажатием.',
     resetPlayerPhoto: 'Сбросить фото на персонажа',
+    removePlayerFromLobby: 'Удалить из лобби',
     soundOn: 'Звук включён',
     soundOff: 'Без звука',
     tapToPlayMusic: 'Включить музыку лобби',

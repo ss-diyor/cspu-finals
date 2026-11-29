@@ -121,6 +121,7 @@ export const uz = {
     allowCustomAvatarLabel: 'Talabalarga oʻz rasmini yuklashga ruxsat berish',
     allowCustomAvatarDesc: 'Yoqilganda talabalar 20 ta qahramondan tashqari telefonidan oʻz rasmini ham tanlay oladi. Lobby da istalgan rasmni bir bosishda qahramonga qaytarishingiz mumkin.',
     resetPlayerPhoto: 'Rasmni qahramonga qaytarish',
+    removePlayerFromLobby: 'Lobby dan chiqarish',
     soundOn: 'Ovoz yoqilgan',
     soundOff: 'Ovoz oʻchirilgan',
     tapToPlayMusic: 'Lobby musiqasini yoqish',

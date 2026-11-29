@@ -122,6 +122,7 @@ interface LiveBoardProps {
   soundEnabled?: boolean;
   onRevealStageChange?: (stage: number) => void;
   onClearPlayerAvatar?: (playerId: string) => void;
+  onRemovePlayer?: (playerId: string) => void;
 }
 
 const OPTION_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
@@ -202,6 +203,7 @@ export const LiveBoard: React.FC<LiveBoardProps> = ({
   soundEnabled = true,
   onRevealStageChange,
   onClearPlayerAvatar,
+  onRemovePlayer,
 }) => {
   const { t } = useI18n();
   const q = view.question;
@@ -409,18 +411,35 @@ export const LiveBoard: React.FC<LiveBoardProps> = ({
                       '0 4px 0 rgba(16, 20, 32, 0.22), 0 8px 18px rgba(16, 20, 32, 0.14)',
                   }}
                 >
-                  <div
-                    className={`flex items-center justify-center shrink-0 ${
-                      isProjector ? 'px-3 py-2.5' : 'px-2.5 py-2'
-                    }`}
-                    style={{ backgroundColor: palette.avatarBg }}
-                  >
-                    <LiveAvatar
-                      avatar={p.avatar}
-                      avatarUrl={p.avatar_url}
-                      className={isProjector ? 'w-11 h-11 sm:w-12 sm:h-12' : 'w-8 h-8 sm:w-9 sm:h-9'}
-                    />
-                  </div>
+                  {!isProjector && onClearPlayerAvatar && p.avatar_url ? (
+                    <button
+                      type="button"
+                      onClick={() => onClearPlayerAvatar(p.id)}
+                      title={t.live.resetPlayerPhoto}
+                      aria-label={t.live.resetPlayerPhoto}
+                      className="flex items-center justify-center shrink-0 px-2.5 py-2 cursor-pointer transition-opacity hover:opacity-80"
+                      style={{ backgroundColor: palette.avatarBg }}
+                    >
+                      <LiveAvatar
+                        avatar={p.avatar}
+                        avatarUrl={p.avatar_url}
+                        className="w-8 h-8 sm:w-9 sm:h-9"
+                      />
+                    </button>
+                  ) : (
+                    <div
+                      className={`flex items-center justify-center shrink-0 ${
+                        isProjector ? 'px-3 py-2.5' : 'px-2.5 py-2'
+                      }`}
+                      style={{ backgroundColor: palette.avatarBg }}
+                    >
+                      <LiveAvatar
+                        avatar={p.avatar}
+                        avatarUrl={p.avatar_url}
+                        className={isProjector ? 'w-11 h-11 sm:w-12 sm:h-12' : 'w-8 h-8 sm:w-9 sm:h-9'}
+                      />
+                    </div>
+                  )}
                   <div
                     className={`flex items-center gap-2 min-w-0 ${
                       isProjector ? 'px-4 sm:px-5 py-2.5' : 'px-3.5 sm:px-4 py-2'
@@ -433,12 +452,12 @@ export const LiveBoard: React.FC<LiveBoardProps> = ({
                     >
                       {p.nickname}
                     </span>
-                    {!isProjector && onClearPlayerAvatar && p.avatar_url && (
+                    {!isProjector && onRemovePlayer && (
                       <button
                         type="button"
-                        onClick={() => onClearPlayerAvatar(p.id)}
-                        title={t.live.resetPlayerPhoto}
-                        aria-label={t.live.resetPlayerPhoto}
+                        onClick={() => onRemovePlayer(p.id)}
+                        title={t.live.removePlayerFromLobby}
+                        aria-label={t.live.removePlayerFromLobby}
                         className="shrink-0 w-5 h-5 rounded-full bg-black/25 hover:bg-black/45 text-white text-xs font-bold leading-none flex items-center justify-center cursor-pointer transition-colors"
                       >
                         ×

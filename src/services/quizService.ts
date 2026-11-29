@@ -69,6 +69,8 @@ export interface QuizService {
     avatarUrl?: string | null
   ): Promise<LiveJoinResult>;
   liveClearPlayerAvatar(pin: string, playerId: string): Promise<void>;
+  liveLeavePlayer(playerToken: string): Promise<void>;
+  liveRemovePlayer(pin: string, playerId: string): Promise<void>;
   liveSubmitAnswer(playerToken: string, optionId: string): Promise<LiveGameView>;
   liveGetView(pin: string, role: 'host' | 'display' | 'player', playerToken?: string | null): Promise<LiveGameView>;
   subscribeLiveGamePulse(pin: string, onPulse: (event?: string) => void): () => void;

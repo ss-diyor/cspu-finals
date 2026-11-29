@@ -123,6 +123,7 @@ export const en: TranslationDict = {
     allowCustomAvatarLabel: 'Allow players to upload their own photo',
     allowCustomAvatarDesc: 'When enabled, students can pick a photo from their phone in addition to the 20 characters. You can reset any photo back to a character in one click from the Lobby.',
     resetPlayerPhoto: 'Reset photo to character',
+    removePlayerFromLobby: 'Remove from lobby',
     soundOn: 'Sound on',
     soundOff: 'Sound muted',
     tapToPlayMusic: 'Start Lobby Music',
