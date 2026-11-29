@@ -10,6 +10,7 @@ import { quizService } from '../../services/quizService';
 import { Modal } from '../../components/Modal';
 import { QuestionRangePicker } from '../../components/QuestionRangePicker';
 import { BrandLoader } from '../../components/BrandLoader';
+import { ToggleSwitch } from '../../components/ToggleSwitch';
 import {
   LiveBoard,
   LiveCelebrateControls,
@@ -65,6 +66,7 @@ export const LiveArenaTab: React.FC = () => {
   const [autoAdvanceSec, setAutoAdvanceSec] = useState<number>(4);
   const [doubleEvery, setDoubleEvery] = useState<number>(5);
   const [showOnPlayer, setShowOnPlayer] = useState<boolean>(false);
+  const [allowCustomAvatar, setAllowCustomAvatar] = useState<boolean>(true);
   const [creating, setCreating] = useState(false);
 
   const loadList = useCallback(async () => {
@@ -233,6 +235,7 @@ export const LiveArenaTab: React.FC = () => {
         selected_variants: selectedVariants.length > 0 ? selectedVariants : null,
         time_per_question: timePerQ,
         show_question_on_player: showOnPlayer,
+        allow_custom_avatar: allowCustomAvatar,
         double_points_every: doubleEvery,
         auto_advance_sec: autoAdvanceSec,
         range_start: isCustomRange ? safeRangeStart : null,
@@ -261,6 +264,16 @@ export const LiveArenaTab: React.FC = () => {
       setError(errorText(err));
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleClearPlayerAvatar = async (playerId: string) => {
+    if (!activePin) return;
+    try {
+      await quizService.liveClearPlayerAvatar(activePin, playerId);
+      await fetchHostView();
+    } catch (err) {
+      setError(errorText(err));
     }
   };
 
@@ -398,6 +411,7 @@ export const LiveArenaTab: React.FC = () => {
             isManualReplay={congratulatedCount > 0}
             soundEnabled={soundEnabled}
             onTimerExpire={() => void fetchHostView()}
+            onClearPlayerAvatar={(pid) => void handleClearPlayerAvatar(pid)}
           />
         </div>
 
@@ -897,6 +911,16 @@ export const LiveArenaTab: React.FC = () => {
                 </div>
               </button>
             </div>
+          </div>
+
+          {/* Allow Custom Player Photo Avatars Toggle */}
+          <div className="rounded-lg bg-[#F2F0EA] p-1">
+            <ToggleSwitch
+              checked={allowCustomAvatar}
+              onChange={setAllowCustomAvatar}
+              label={t.live.allowCustomAvatarLabel}
+              description={t.live.allowCustomAvatarDesc}
+            />
           </div>
 
           <div className="flex items-center justify-end gap-3 pt-2">

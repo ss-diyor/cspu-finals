@@ -15,11 +15,13 @@ import {
   writeLiveSoundEnabled,
 } from '../components/live/LiveBoard';
 import { LiveReactionDock } from '../components/live/LiveReactions';
+import { compressPlayerAvatarFile, isSafeAvatarUrl } from '../lib/avatarPhoto';
 import { useLiveReactionSender } from '../lib/liveReactions';
 import { playAvatarSound, playCongratulateFanfare, unlockAudio } from '../lib/avatarSounds';
 
 const SAVED_LIVE_PLAYER_KEY = 'cspu_finals_live_player';
 const SAVED_LIVE_AVATAR_KEY = 'cspu_finals_live_avatar';
+const SAVED_LIVE_CUSTOM_AVATAR_KEY = 'cspu_finals_live_custom_avatar';
 const SAVED_LIVE_SOUND_KEY = 'cspu_finals_live_sound';
 const OPTION_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 
@@ -47,6 +49,27 @@ function readSavedAvatar(): number {
     // ignore
   }
   return Math.floor(Math.random() * LIVE_AVATAR_COUNT);
+}
+
+function readSavedCustomAvatar(): string | null {
+  try {
+    const raw = localStorage.getItem(SAVED_LIVE_CUSTOM_AVATAR_KEY);
+    return isSafeAvatarUrl(raw) ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveCustomAvatar(url: string | null): void {
+  try {
+    if (url && isSafeAvatarUrl(url)) {
+      localStorage.setItem(SAVED_LIVE_CUSTOM_AVATAR_KEY, url);
+    } else {
+      localStorage.removeItem(SAVED_LIVE_CUSTOM_AVATAR_KEY);
+    }
+  } catch {
+    // ignore storage quota errors
+  }
 }
 
 const RollingPoints: React.FC<{ value: number }> = ({ value }) => {
@@ -83,6 +106,10 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
   const [pinInput, setPinInput] = useState(initialPinFromUrl.replace(/[^0-9]/g, '').slice(0, 6));
   const [nickname, setNickname] = useState('');
   const [avatar, setAvatar] = useState<number>(readSavedAvatar);
+  const [customAvatarUrl, setCustomAvatarUrl] = useState<string | null>(readSavedCustomAvatar);
+  const [avatarUploadBusy, setAvatarUploadBusy] = useState(false);
+  const [allowCustomAvatarForPin, setAllowCustomAvatarForPin] = useState<boolean>(true);
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() => {
     try {
       return localStorage.getItem(SAVED_LIVE_SOUND_KEY) !== 'off';
@@ -211,6 +238,50 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
     };
   }, [player, fetchView]);
 
+  // Check game settings as soon as 6 digits of PIN are entered (to respect host custom-photo toggle)
+  useEffect(() => {
+    if (player) return;
+    const cleanPin = pinInput.replace(/[^0-9]/g, '');
+    if (cleanPin.length !== 6) {
+      setAllowCustomAvatarForPin(true);
+      return;
+    }
+    let cancelled = false;
+    const tid = window.setTimeout(() => {
+      void quizService
+        .liveCheckGameSettings(cleanPin)
+        .then((res) => {
+          if (!cancelled && res.exists) {
+            setAllowCustomAvatarForPin(res.allow_custom_avatar);
+          }
+        })
+        .catch(() => {
+          // ignore pre-join probe failure
+        });
+    }, 180);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(tid);
+    };
+  }, [pinInput, player]);
+
+  const handlePhotoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setAvatarUploadBusy(true);
+    setError(null);
+    try {
+      const compressed = await compressPlayerAvatarFile(file);
+      setCustomAvatarUrl(compressed);
+      saveCustomAvatar(compressed);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setAvatarUploadBusy(false);
+    }
+  };
+
   const handleJoin = async (e: React.FormEvent) => {
     e.preventDefault();
     unlockAudio();
@@ -223,7 +294,8 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
     setError(null);
     try {
       localStorage.setItem(SAVED_LIVE_AVATAR_KEY, String(avatar));
-      const res = await quizService.liveJoinPlayer(cleanPin, nickname, avatar, null);
+      const photoToSend = allowCustomAvatarForPin && isSafeAvatarUrl(customAvatarUrl) ? customAvatarUrl : null;
+      const res = await quizService.liveJoinPlayer(cleanPin, nickname, avatar, null, photoToSend);
       localStorage.setItem(SAVED_LIVE_PLAYER_KEY, JSON.stringify(res));
       setPlayer(res);
     } catch (err) {
@@ -337,9 +409,79 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
                   {soundEnabled ? t.live.soundOn : t.live.soundOff}
                 </button>
               </div>
+              {/* Optional custom photo upload from phone camera or gallery */}
+              {allowCustomAvatarForPin ? (
+                <div
+                  className={`rounded-xl p-3 sm:p-3.5 flex items-center justify-between gap-3 transition-colors ${
+                    customAvatarUrl ? 'bg-[#E7EEF6]' : 'bg-[#F2F0EA]'
+                  }`}
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div
+                      className="p-0.5 rounded-full bg-white shrink-0"
+                      style={
+                        customAvatarUrl ? { boxShadow: '0 0 0 2.5px var(--accent)' } : undefined
+                      }
+                    >
+                      <LiveAvatar
+                        avatar={avatar}
+                        avatarUrl={customAvatarUrl}
+                        className="w-11 h-11 sm:w-12 sm:h-12"
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs sm:text-sm font-semibold text-[#181A1F] leading-snug">
+                        {t.live.customPhotoTitle}
+                      </div>
+                      <div className="text-xs text-[#4E5563] leading-snug mt-0.5">
+                        {avatarUploadBusy
+                          ? t.live.customPhotoProcessing
+                          : customAvatarUrl
+                            ? t.live.customPhotoReady
+                            : t.live.customPhotoHint}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <input
+                      ref={photoInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => void handlePhotoFileChange(e)}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      disabled={avatarUploadBusy}
+                      onClick={() => photoInputRef.current?.click()}
+                      className="btn-secondary text-xs py-2 px-3"
+                    >
+                      {customAvatarUrl ? t.live.customPhotoChange : t.live.customPhotoUpload}
+                    </button>
+                    {customAvatarUrl && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCustomAvatarUrl(null);
+                          saveCustomAvatar(null);
+                        }}
+                        className="btn-ghost text-xs text-[#9E2A2B] hover:bg-[#F8E8E8] px-2.5 py-2"
+                      >
+                        {t.live.customPhotoRemove}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="rounded-lg bg-[#F2F0EA] px-3.5 py-2.5 text-xs text-[#4E5563]">
+                  {t.live.customPhotoDisabledByHost}
+                </div>
+              )}
+
               <div className="grid grid-cols-4 sm:grid-cols-5 gap-2.5">
                 {Array.from({ length: LIVE_AVATAR_COUNT }, (_, idx) => {
-                  const selected = avatar === idx;
+                  const selected = (!allowCustomAvatarForPin || !customAvatarUrl) && avatar === idx;
                   return (
                     <button
                       key={`av-${idx}`}
@@ -349,6 +491,10 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
                       onClick={() => {
                         setAvatar(idx);
                         localStorage.setItem(SAVED_LIVE_AVATAR_KEY, String(idx));
+                        if (customAvatarUrl) {
+                          setCustomAvatarUrl(null);
+                          saveCustomAvatar(null);
+                        }
                         if (soundEnabled) playAvatarSound(idx);
                       }}
                       className={`p-1.5 rounded-full aspect-square flex items-center justify-center cursor-pointer transition-transform active:scale-95 ${
@@ -403,6 +549,7 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
     <LiveReactionDock
       nickname={me.nickname}
       avatar={me.avatar}
+      avatarUrl={me.avatar_url}
       score={me.score}
       onReact={(kind) => sendReaction(kind, me.nickname, me.avatar)}
     />
@@ -423,7 +570,7 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
             aria-label={me.nickname}
             className="p-1.5 rounded-full bg-white/95 cursor-pointer transition-transform active:scale-95"
           >
-            <LiveAvatar avatar={me.avatar} className="w-28 h-28 sm:w-32 sm:h-32" />
+            <LiveAvatar avatar={me.avatar} avatarUrl={me.avatar_url} className="w-28 h-28 sm:w-32 sm:h-32" />
           </button>
           <h1 className="buzz-anim-rise font-academic text-4xl sm:text-5xl font-bold">
             {t.live.youAreIn}
@@ -496,7 +643,7 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
               )}
             </div>
             <div className="flex items-center gap-2 text-xs sm:text-sm font-medium text-[#4E5563]">
-              <LiveAvatar avatar={me.avatar} className="w-6 h-6" />
+              <LiveAvatar avatar={me.avatar} avatarUrl={me.avatar_url} className="w-6 h-6" />
               <span className="truncate max-w-[130px]">{me.nickname}</span>
             </div>
           </div>
@@ -652,7 +799,7 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
       <main className="max-w-4xl mx-auto px-4 sm:px-6 pt-6 pb-28 space-y-5">
         <div className="sheet rounded-xl p-6 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-4">
-            <LiveAvatar avatar={me.avatar} className="w-16 h-16" />
+            <LiveAvatar avatar={me.avatar} avatarUrl={me.avatar_url} className="w-16 h-16" />
             {isMyRankRevealed ? (
               <div key="rank-revealed" className="buzz-anim-pop">
                 <div className="font-academic text-2xl font-semibold text-[#181A1F]">

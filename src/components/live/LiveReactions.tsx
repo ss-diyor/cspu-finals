@@ -172,6 +172,7 @@ export const LiveReactionIcon: React.FC<{ kind: LiveReactionKind; className?: st
 interface LiveReactionDockProps {
   nickname: string;
   avatar: number;
+  avatarUrl?: string | null;
   score: number;
   onReact: (kind: LiveReactionKind) => boolean;
 }
@@ -183,6 +184,7 @@ interface LiveReactionDockProps {
 export const LiveReactionDock: React.FC<LiveReactionDockProps> = ({
   nickname,
   avatar,
+  avatarUrl,
   score,
   onReact,
 }) => {
@@ -256,7 +258,7 @@ export const LiveReactionDock: React.FC<LiveReactionDockProps> = ({
         <div className="max-w-4xl mx-auto px-3.5 sm:px-5 py-2 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <div className="p-0.5 rounded-full bg-white/95 shrink-0">
-              <LiveAvatar avatar={avatar} className="w-9 h-9 sm:w-10 sm:h-10" />
+              <LiveAvatar avatar={avatar} avatarUrl={avatarUrl} className="w-9 h-9 sm:w-10 sm:h-10" />
             </div>
             <div className="min-w-0">
               <div className="font-bold text-sm sm:text-base leading-tight text-white truncate max-w-[165px] sm:max-w-[260px]">

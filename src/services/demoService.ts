@@ -9,6 +9,7 @@ import type {
   Group,
   JoinSessionResult,
   LiveGamePhase,
+  LiveGameSettingsCheck,
   LiveGameSummary,
   LiveGameView,
   LiveJoinResult,
@@ -76,6 +77,7 @@ interface DemoLiveGame {
   question_time_sec: number;
   double_points_every: number;
   show_question_on_player: boolean;
+  allow_custom_avatar?: boolean;
   auto_advance_sec?: number;
   reveal_ends_at?: string | null;
   created_at: string;
@@ -86,6 +88,7 @@ interface DemoLivePlayer {
   game_id: string;
   nickname: string;
   avatar: number;
+  avatar_url?: string | null;
   player_token: string;
   score: number;
   streak: number;
@@ -1765,6 +1768,7 @@ export const demoService: QuizService = {
       question_time_sec: Math.min(180, Math.max(5, input.time_per_question || 20)),
       double_points_every: Math.max(0, input.double_points_every || 0),
       show_question_on_player: Boolean(input.show_question_on_player),
+      allow_custom_avatar: input.allow_custom_avatar !== false,
       auto_advance_sec: Math.min(30, Math.max(0, input.auto_advance_sec ?? 4)),
       reveal_ends_at: null,
       created_at: new Date().toISOString(),
@@ -1825,11 +1829,26 @@ export const demoService: QuizService = {
     return buildDemoLiveView(store, game, 'host', null);
   },
 
+  async liveCheckGameSettings(pin: string): Promise<LiveGameSettingsCheck> {
+    const store = loadStore();
+    const cleanPin = pin.replace(/[^0-9]/g, '');
+    const game = (store.liveGames ?? []).find((g) => g.pin === cleanPin);
+    if (!game) {
+      return { exists: false, phase: null, allow_custom_avatar: true };
+    }
+    return {
+      exists: true,
+      phase: game.phase,
+      allow_custom_avatar: game.allow_custom_avatar !== false,
+    };
+  },
+
   async liveJoinPlayer(
     pin: string,
     nickname: string,
     avatar: number,
-    existingToken?: string | null
+    existingToken?: string | null,
+    avatarUrl?: string | null
   ): Promise<LiveJoinResult> {
     const store = loadStore();
     store.livePlayers = store.livePlayers ?? [];
@@ -1848,6 +1867,7 @@ export const demoService: QuizService = {
           pin: game.pin,
           nickname: existing.nickname,
           avatar: existing.avatar,
+          avatar_url: existing.avatar_url ?? null,
         };
       }
     }
@@ -1863,11 +1883,21 @@ export const demoService: QuizService = {
       throw new Error('NICKNAME_TAKEN');
     }
 
+    const allowPhoto = game.allow_custom_avatar !== false;
+    const cleanAvatarUrl =
+      allowPhoto &&
+      typeof avatarUrl === 'string' &&
+      avatarUrl.length <= 24000 &&
+      /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(avatarUrl)
+        ? avatarUrl
+        : null;
+
     const player: DemoLivePlayer = {
       id: uid(),
       game_id: game.id,
       nickname: cleanNick,
       avatar: Math.min(19, Math.max(0, Math.floor(avatar || 0))),
+      avatar_url: cleanAvatarUrl,
       player_token: uid() + '-' + Math.random().toString(36).slice(2, 10),
       score: 0,
       streak: 0,
@@ -1886,7 +1916,23 @@ export const demoService: QuizService = {
       pin: game.pin,
       nickname: player.nickname,
       avatar: player.avatar,
+      avatar_url: player.avatar_url ?? null,
     };
+  },
+
+  async liveClearPlayerAvatar(pin: string, playerId: string): Promise<void> {
+    const store = loadStore();
+    const cleanPin = pin.replace(/[^0-9]/g, '');
+    const game = (store.liveGames ?? []).find((g) => g.pin === cleanPin);
+    if (!game) throw new Error('LIVE_GAME_NOT_FOUND');
+    const target = (store.livePlayers ?? []).find(
+      (p) => p.game_id === game.id && p.id === playerId
+    );
+    if (target) {
+      target.avatar_url = null;
+      saveStore(store);
+      broadcastDemoLivePulse(cleanPin, 'avatar_cleared');
+    }
   },
 
   async liveSubmitAnswer(playerToken: string, optionId: string): Promise<LiveGameView> {
@@ -2118,6 +2164,7 @@ function buildDemoLiveView(
       id: p.id,
       nickname: p.nickname,
       avatar: p.avatar,
+      avatar_url: p.avatar_url ?? null,
       score: p.score,
       streak: p.streak,
       rank: idx + 1,
@@ -2193,6 +2240,7 @@ function buildDemoLiveView(
         id: p.id,
         nickname: p.nickname,
         avatar: p.avatar,
+        avatar_url: p.avatar_url ?? null,
         score: p.score,
         streak: p.streak,
         rank: r?.rank ?? 1,
@@ -2213,13 +2261,20 @@ function buildDemoLiveView(
     total_questions: game.question_order.length,
     player_count: players.length,
     show_question_on_player: game.show_question_on_player,
+    allow_custom_avatar: game.allow_custom_avatar !== false,
     double_points_every: game.double_points_every,
     question_time_sec: game.question_time_sec,
     auto_advance_sec: game.auto_advance_sec ?? 4,
     reveal_ends_at: game.reveal_ends_at ?? null,
     players:
       role !== 'player'
-        ? players.map((p) => ({ id: p.id, nickname: p.nickname, avatar: p.avatar, score: p.score }))
+        ? players.map((p) => ({
+            id: p.id,
+            nickname: p.nickname,
+            avatar: p.avatar,
+            avatar_url: p.avatar_url ?? null,
+            score: p.score,
+          }))
         : [],
     question: questionPayload,
     top: game.phase === 'final' ? ranked.slice(0, 10) : game.phase === 'reveal' ? ranked.slice(0, 5) : [],

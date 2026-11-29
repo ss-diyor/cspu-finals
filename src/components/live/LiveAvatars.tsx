@@ -1,4 +1,5 @@
 import React from 'react';
+import { isSafeAvatarUrl } from '../../lib/avatarPhoto';
 
 export interface LiveTileTheme {
   bg: string;
@@ -44,13 +45,30 @@ export const LiveOptionShape: React.FC<{ index: number; className?: string }> = 
 export const LIVE_AVATAR_COUNT = 20;
 
 /**
- * 20 crisp geometric character SVG avatars (8 original Buzzin characters + 12 new characters).
- * Zero emojis; purely vector SVG artwork.
+ * 20 crisp geometric character SVG avatars (8 original Buzzin characters + 12 new characters),
+ * or an optional validated student-uploaded square photo avatar.
+ * Zero emojis; purely vector SVG artwork or safe compact raster data URI.
  */
-export const LiveAvatar: React.FC<{ avatar: number; className?: string }> = ({
+export const LiveAvatar: React.FC<{
+  avatar: number;
+  avatarUrl?: string | null;
+  className?: string;
+}> = ({
   avatar,
+  avatarUrl,
   className = 'w-9 h-9',
 }) => {
+  if (isSafeAvatarUrl(avatarUrl)) {
+    return (
+      <img
+        src={avatarUrl}
+        alt=""
+        draggable={false}
+        className={`${className} rounded-full shrink-0 object-cover bg-[#EFEDE6]`}
+      />
+    );
+  }
+
   const idx = ((Math.floor(avatar || 0) % LIVE_AVATAR_COUNT) + LIVE_AVATAR_COUNT) % LIVE_AVATAR_COUNT;
 
   return (

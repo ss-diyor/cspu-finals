@@ -10,6 +10,7 @@ import type {
   GenerateOtpInput,
   Group,
   JoinSessionResult,
+  LiveGameSettingsCheck,
   LiveGameSummary,
   LiveGameView,
   LiveJoinResult,
@@ -762,7 +763,7 @@ export const supabaseService: QuizService = {
     input: CreateLiveGameInput
   ): Promise<{ id: string; pin: string; title: string; total_questions: number }> {
     const client = requireClient();
-    const { data, error } = await client.rpc('live_create_game', {
+    const baseParams = {
       p_quiz_id: input.quiz_id,
       p_title: input.title?.trim() || null,
       p_question_count: input.question_count,
@@ -777,7 +778,19 @@ export const supabaseService: QuizService = {
       p_auto_advance_sec: input.auto_advance_sec ?? 4,
       p_range_start: input.range_start ?? null,
       p_range_end: input.range_end ?? null,
+    };
+
+    const { data, error } = await client.rpc('live_create_game', {
+      ...baseParams,
+      p_allow_custom_avatar: input.allow_custom_avatar ?? true,
     });
+
+    if (error && (error.code === 'PGRST202' || /live_create_game/i.test(error.message))) {
+      // Fallback gracefully if migration_013 has not yet been applied
+      const retry = await client.rpc('live_create_game', baseParams);
+      if (retry.error) throw new Error(retry.error.message);
+      return retry.data as { id: string; pin: string; title: string; total_questions: number };
+    }
     if (error) throw new Error(error.message);
     return data as { id: string; pin: string; title: string; total_questions: number };
   },
@@ -795,21 +808,57 @@ export const supabaseService: QuizService = {
     return data as LiveGameView;
   },
 
+  async liveCheckGameSettings(pin: string): Promise<LiveGameSettingsCheck> {
+    const client = requireClient();
+    const { data, error } = await client.rpc('live_check_game_settings', { p_pin: pin });
+    if (error || !data || typeof data !== 'object') {
+      return { exists: true, phase: null, allow_custom_avatar: true };
+    }
+    const row = data as Partial<LiveGameSettingsCheck>;
+    return {
+      exists: Boolean(row.exists),
+      phase: row.phase ?? null,
+      allow_custom_avatar: row.allow_custom_avatar !== false,
+    };
+  },
+
   async liveJoinPlayer(
     pin: string,
     nickname: string,
     avatar: number,
-    existingToken?: string | null
+    existingToken?: string | null,
+    avatarUrl?: string | null
   ): Promise<LiveJoinResult> {
     const client = requireClient();
-    const { data, error } = await client.rpc('live_join_player', {
+    const baseParams = {
       p_pin: pin,
       p_nickname: nickname,
       p_avatar: avatar,
       p_existing_token: existingToken ?? null,
+    };
+
+    const { data, error } = await client.rpc('live_join_player', {
+      ...baseParams,
+      p_avatar_url: avatarUrl ?? null,
     });
+
+    if (error && (error.code === 'PGRST202' || /live_join_player/i.test(error.message))) {
+      // Fallback gracefully if migration_013 has not yet been applied
+      const retry = await client.rpc('live_join_player', baseParams);
+      if (retry.error) throw new Error(retry.error.message);
+      return retry.data as LiveJoinResult;
+    }
     if (error) throw new Error(error.message);
     return data as LiveJoinResult;
+  },
+
+  async liveClearPlayerAvatar(pin: string, playerId: string): Promise<void> {
+    const client = requireClient();
+    const { error } = await client.rpc('live_clear_player_avatar', {
+      p_pin: pin,
+      p_player_id: playerId,
+    });
+    if (error) throw new Error(error.message);
   },
 
   async liveSubmitAnswer(playerToken: string, optionId: string): Promise<LiveGameView> {

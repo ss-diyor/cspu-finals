@@ -79,16 +79,24 @@ export interface LiveGameSummary {
   total_questions: number;
   player_count: number;
   show_question_on_player: boolean;
+  allow_custom_avatar?: boolean;
   question_time_sec: number;
   double_points_every: number;
   auto_advance_sec?: number;
   created_at: string;
 }
 
+export interface LiveGameSettingsCheck {
+  exists: boolean;
+  phase: LiveGamePhase | null;
+  allow_custom_avatar: boolean;
+}
+
 export interface LivePlayerChip {
   id: string;
   nickname: string;
   avatar: number;
+  avatar_url?: string | null;
   score: number;
 }
 
@@ -96,6 +104,7 @@ export interface LiveLeaderboardEntry {
   id: string;
   nickname: string;
   avatar: number;
+  avatar_url?: string | null;
   score: number;
   streak: number;
   rank: number;
@@ -129,6 +138,7 @@ export interface LiveMeState {
   id: string;
   nickname: string;
   avatar: number;
+  avatar_url?: string | null;
   score: number;
   streak: number;
   rank: number;
@@ -147,6 +157,7 @@ export interface LiveGameView {
   total_questions: number;
   player_count: number;
   show_question_on_player: boolean;
+  allow_custom_avatar?: boolean;
   double_points_every: number;
   question_time_sec: number;
   auto_advance_sec?: number;
@@ -163,6 +174,7 @@ export interface LiveJoinResult {
   pin: string;
   nickname: string;
   avatar: number;
+  avatar_url?: string | null;
 }
 
 export interface CreateLiveGameInput {
@@ -173,6 +185,7 @@ export interface CreateLiveGameInput {
   selected_variants: string[] | null;
   time_per_question: number;
   show_question_on_player: boolean;
+  allow_custom_avatar?: boolean;
   double_points_every: number;
   auto_advance_sec?: number;
   range_start?: number | null;

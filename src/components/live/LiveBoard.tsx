@@ -121,6 +121,7 @@ interface LiveBoardProps {
   isManualReplay?: boolean;
   soundEnabled?: boolean;
   onRevealStageChange?: (stage: number) => void;
+  onClearPlayerAvatar?: (playerId: string) => void;
 }
 
 const OPTION_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
@@ -200,6 +201,7 @@ export const LiveBoard: React.FC<LiveBoardProps> = ({
   isManualReplay = false,
   soundEnabled = true,
   onRevealStageChange,
+  onClearPlayerAvatar,
 }) => {
   const { t } = useI18n();
   const q = view.question;
@@ -415,11 +417,12 @@ export const LiveBoard: React.FC<LiveBoardProps> = ({
                   >
                     <LiveAvatar
                       avatar={p.avatar}
+                      avatarUrl={p.avatar_url}
                       className={isProjector ? 'w-11 h-11 sm:w-12 sm:h-12' : 'w-8 h-8 sm:w-9 sm:h-9'}
                     />
                   </div>
                   <div
-                    className={`flex items-center min-w-0 ${
+                    className={`flex items-center gap-2 min-w-0 ${
                       isProjector ? 'px-4 sm:px-5 py-2.5' : 'px-3.5 sm:px-4 py-2'
                     }`}
                   >
@@ -430,6 +433,17 @@ export const LiveBoard: React.FC<LiveBoardProps> = ({
                     >
                       {p.nickname}
                     </span>
+                    {!isProjector && onClearPlayerAvatar && p.avatar_url && (
+                      <button
+                        type="button"
+                        onClick={() => onClearPlayerAvatar(p.id)}
+                        title={t.live.resetPlayerPhoto}
+                        aria-label={t.live.resetPlayerPhoto}
+                        className="shrink-0 w-5 h-5 rounded-full bg-black/25 hover:bg-black/45 text-white text-xs font-bold leading-none flex items-center justify-center cursor-pointer transition-colors"
+                      >
+                        ×
+                      </button>
+                    )}
                   </div>
                 </div>
               );
@@ -652,7 +666,7 @@ export const LiveBoard: React.FC<LiveBoardProps> = ({
                     <span className="font-mono-tabular text-sm font-bold text-[#767D8A] w-6">
                       #{r.rank}
                     </span>
-                    <LiveAvatar avatar={r.avatar} className="w-9 h-9" />
+                    <LiveAvatar avatar={r.avatar} avatarUrl={r.avatar_url} className="w-9 h-9" />
                     <span className="font-semibold text-sm sm:text-base text-[#181A1F] truncate">
                       {r.nickname}
                     </span>
@@ -832,6 +846,7 @@ export const LiveBoard: React.FC<LiveBoardProps> = ({
                       >
                         <LiveAvatar
                           avatar={r.avatar}
+                          avatarUrl={r.avatar_url}
                           className={
                             r.rank === 1
                               ? 'w-16 h-16 sm:w-[84px] sm:h-[84px]'
@@ -880,7 +895,7 @@ export const LiveBoard: React.FC<LiveBoardProps> = ({
                   <span className="font-mono-tabular text-sm font-bold text-[#767D8A] w-6">
                     #{r.rank}
                   </span>
-                  <LiveAvatar avatar={r.avatar} className="w-8 h-8" />
+                  <LiveAvatar avatar={r.avatar} avatarUrl={r.avatar_url} className="w-8 h-8" />
                   <span className="font-semibold text-sm text-[#181A1F] truncate">
                     {r.nickname}
                   </span>
