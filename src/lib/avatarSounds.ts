@@ -742,14 +742,14 @@ function scheduleVictoryAnthem(ctx: AudioContext, startTime: number): void {
   playWarmApplause(ctx, climax + 0.12, 2.2);
 }
 
-function playSuspenseDrumroll(ctx: AudioContext, startTime: number, durationSec = 1.25): void {
-  const hits = 16;
+function playSuspenseDrumroll(ctx: AudioContext, startTime: number, durationSec = 2.35): void {
+  const hits = 28;
   for (let i = 0; i < hits; i++) {
     const p = i / (hits - 1);
     // Accelerating spacing + crescendo toward champion reveal
-    const offset = startTime + Math.pow(p, 0.82) * durationSec;
-    const freq = 105 + p * 42;
-    const vol = 0.055 + p * 0.16;
+    const offset = startTime + Math.pow(p, 0.84) * durationSec;
+    const freq = 100 + p * 48;
+    const vol = 0.048 + p * 0.175;
     playTimpani(ctx, offset, freq, vol);
   }
 }
@@ -781,7 +781,8 @@ export function playPodiumPlaceReveal(rank: 3 | 2, playDrumrollAfter = false): v
       playBellChime(ctx, now + 0.02, 659.25, 0.42, 0.15);
       playBellChime(ctx, now + 0.09, 783.99, 0.45, 0.13);
       if (playDrumrollAfter) {
-        playSuspenseDrumroll(ctx, now + 0.36, 1.22);
+        // Starts after brief cheer for 2nd place and rolls right into 1st place (~4.7s total)
+        playSuspenseDrumroll(ctx, now + 2.15, 2.35);
       }
     }
   });

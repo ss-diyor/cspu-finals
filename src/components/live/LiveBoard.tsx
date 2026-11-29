@@ -4,6 +4,7 @@ import type { LiveGameView } from '../../types/quiz';
 import { TimerBar } from '../TimerBar';
 import { BrandLogo } from '../BrandLogo';
 import { LiveAvatar, LiveOptionShape } from './LiveAvatars';
+import { PodiumFireworks } from './PodiumFireworks';
 import {
   playAvatarSound,
   playPodiumChampionReveal,
@@ -205,10 +206,12 @@ export const LiveBoard: React.FC<LiveBoardProps> = ({
     }
 
     let cursorMs = hasLower
-      ? Math.min(3400, 1700 + Math.min(count - 3, 7) * 200)
-      : 450;
+      ? Math.min(6400, 4700 + Math.min(count - 3, 7) * 200)
+      : count > 1
+        ? 2500
+        : 1800;
 
-    // Stage 1: Reveal 3rd place
+    // Stage 1: Reveal 3rd place (+3s extended suspense after #4+)
     if (count >= 3) {
       const t3 = cursorMs;
       timers.push(
@@ -219,10 +222,10 @@ export const LiveBoard: React.FC<LiveBoardProps> = ({
           }
         }, t3)
       );
-      cursorMs += 1600;
+      cursorMs += 4600;
     }
 
-    // Stage 2: Reveal 2nd place + suspense drumroll leading into Champion
+    // Stage 2: Reveal 2nd place (+3s extended pause) + accelerating drumroll leading into Champion
     if (count >= 2) {
       const t2 = cursorMs;
       timers.push(
@@ -233,10 +236,10 @@ export const LiveBoard: React.FC<LiveBoardProps> = ({
           }
         }, t2)
       );
-      cursorMs += 1700;
+      cursorMs += 4700;
     }
 
-    // Stage 3: Reveal 1st place Champion + Confetti + Grand Fanfare
+    // Stage 3: Reveal 1st place Champion + Fireworks Salvo + Confetti + Grand Fanfare
     const t1 = cursorMs;
     timers.push(
       window.setTimeout(() => {
@@ -607,8 +610,14 @@ export const LiveBoard: React.FC<LiveBoardProps> = ({
 
         {/* Deep Midnight CSPU Navy 3D Podium Stage */}
         <div className="podium-stage pt-6 sm:pt-8 px-3 sm:px-8">
+          {/* Continuous Multi-Color Fireworks Behind the 3D Pillars */}
+          <PodiumFireworks
+            intensity={revealStage >= 3 ? 'festive' : 'calm'}
+            salvoTrigger={revealStage >= 3 || isManualReplay ? effectiveBurst : 0}
+          />
+
           {/* Subtle Geometric Night-Sky Star Dots */}
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden z-[1]">
             {STAGE_STARS.map((st, idx) => (
               <span
                 key={`star-${idx}`}
