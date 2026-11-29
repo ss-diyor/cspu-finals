@@ -206,12 +206,12 @@ export const LiveBoard: React.FC<LiveBoardProps> = ({
     }
 
     let cursorMs = hasLower
-      ? Math.min(6400, 4700 + Math.min(count - 3, 7) * 200)
+      ? Math.min(4400, 2700 + Math.min(count - 3, 7) * 200)
       : count > 1
-        ? 2500
-        : 1800;
+        ? 1000
+        : 800;
 
-    // Stage 1: Reveal 3rd place (+3s extended suspense after #4+)
+    // Stage 1: Reveal 3rd place
     if (count >= 3) {
       const t3 = cursorMs;
       timers.push(
@@ -222,10 +222,10 @@ export const LiveBoard: React.FC<LiveBoardProps> = ({
           }
         }, t3)
       );
-      cursorMs += 4600;
+      cursorMs += 2600;
     }
 
-    // Stage 2: Reveal 2nd place (+3s extended pause) + accelerating drumroll leading into Champion
+    // Stage 2: Reveal 2nd place + accelerating drumroll leading into Champion
     if (count >= 2) {
       const t2 = cursorMs;
       timers.push(
@@ -236,7 +236,7 @@ export const LiveBoard: React.FC<LiveBoardProps> = ({
           }
         }, t2)
       );
-      cursorMs += 4700;
+      cursorMs += 2700;
     }
 
     // Stage 3: Reveal 1st place Champion + Fireworks Salvo + Confetti + Grand Fanfare
