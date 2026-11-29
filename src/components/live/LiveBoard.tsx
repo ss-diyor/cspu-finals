@@ -6,10 +6,11 @@ import { BrandLogo } from '../BrandLogo';
 import { LiveAvatar, LiveOptionShape } from './LiveAvatars';
 import { PodiumFireworks } from './PodiumFireworks';
 import {
-  playAvatarSound,
   playPodiumChampionReveal,
   playPodiumListCue,
   playPodiumPlaceReveal,
+  playPodiumRankClickSound,
+  preloadPodiumRankSounds,
 } from '../../lib/avatarSounds';
 
 const SAVED_LIVE_SOUND_KEY = 'cspu_finals_live_sound';
@@ -187,6 +188,7 @@ export const LiveBoard: React.FC<LiveBoardProps> = ({
     const key = `${view.pin}:final`;
     if (ceremonyKeyRef.current === key) return;
     ceremonyKeyRef.current = key;
+    preloadPodiumRankSounds();
 
     const topSnapshot = topRef.current;
     const count = topSnapshot.length;
@@ -707,7 +709,7 @@ export const LiveBoard: React.FC<LiveBoardProps> = ({
                       <button
                         type="button"
                         onClick={() => {
-                          if (soundEnabled) playAvatarSound(r.avatar);
+                          if (soundEnabled) playPodiumRankClickSound(r.rank, r.avatar);
                         }}
                         aria-label={r.nickname}
                         className={`cursor-pointer p-1 rounded-full bg-white/95 transition-transform active:scale-95 ${

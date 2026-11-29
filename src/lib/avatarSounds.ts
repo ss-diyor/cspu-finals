@@ -827,3 +827,69 @@ export function playCongratulateFanfare(winnerAvatar?: number): void {
     }
   });
 }
+
+const PODIUM_RANK_AUDIO_URLS: Record<number, string> = {
+  1: '/audio/podium-rank-1.mp3',
+  2: '/audio/podium-rank-2.mp3',
+  3: '/audio/podium-rank-3.mp3',
+};
+
+const podiumRankClips = new Map<number, HTMLAudioElement>();
+let activePodiumClip: HTMLAudioElement | null = null;
+
+function getPodiumRankClip(rank: number): HTMLAudioElement | null {
+  if (typeof window === 'undefined') return null;
+  const url = PODIUM_RANK_AUDIO_URLS[rank];
+  if (!url) return null;
+  let el = podiumRankClips.get(rank);
+  if (!el) {
+    el = new Audio(url);
+    el.preload = 'auto';
+    el.volume = 0.95;
+    podiumRankClips.set(rank, el);
+  }
+  return el;
+}
+
+/**
+ * Pre-buffers the 1st/2nd/3rd place MP3 clips when entering Final Results for instant 0ms tap playback.
+ */
+export function preloadPodiumRankSounds(): void {
+  [1, 2, 3].forEach((rank) => {
+    getPodiumRankClip(rank);
+  });
+}
+
+/**
+ * Plays the custom MP3 clip for 1st, 2nd, or 3rd place when its avatar is clicked on the podium.
+ * Automatically stops any previously playing podium clip so clips never overlap.
+ */
+export function playPodiumRankClickSound(rank: number, fallbackAvatar?: number): void {
+  const clip = getPodiumRankClip(rank);
+  if (!clip) {
+    if (fallbackAvatar !== undefined) playAvatarSound(fallbackAvatar);
+    return;
+  }
+
+  if (activePodiumClip && activePodiumClip !== clip) {
+    activePodiumClip.pause();
+    try {
+      activePodiumClip.currentTime = 0;
+    } catch {
+      // ignore
+    }
+  }
+
+  activePodiumClip = clip;
+  try {
+    clip.currentTime = 0;
+  } catch {
+    // ignore
+  }
+  const p = clip.play();
+  if (p && typeof p.catch === 'function') {
+    p.catch(() => {
+      if (fallbackAvatar !== undefined) playAvatarSound(fallbackAvatar);
+    });
+  }
+}
