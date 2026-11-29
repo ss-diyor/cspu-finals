@@ -14,6 +14,8 @@ import {
   LiveCelebrateControls,
   writeLiveSoundEnabled,
 } from '../components/live/LiveBoard';
+import { LiveReactionDock } from '../components/live/LiveReactions';
+import { useLiveReactionSender } from '../lib/liveReactions';
 import { playAvatarSound, playCongratulateFanfare, unlockAudio } from '../lib/avatarSounds';
 
 const SAVED_LIVE_PLAYER_KEY = 'cspu_finals_live_player';
@@ -98,6 +100,7 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
   const [confettiBurst, setConfettiBurst] = useState(1);
   const [congratulatedCount, setCongratulatedCount] = useState(0);
   const [ceremonyStage, setCeremonyStage] = useState(0);
+  const { sendReaction } = useLiveReactionSender(player?.pin);
 
   const isFocusedActive = Boolean(
     player && view && (view.phase === 'lobby' || view.phase === 'question' || view.phase === 'reveal')
@@ -396,39 +399,51 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
   const me = view.me;
   const q = view.question;
 
+  const reactionDock = (
+    <LiveReactionDock
+      nickname={me.nickname}
+      avatar={me.avatar}
+      score={me.score}
+      onReact={(kind) => sendReaction(kind, me.nickname, me.avatar)}
+    />
+  );
+
   // ============================================================================
   // VIEW 2: FULL-SCREEN LOBBY WAITING SCREEN
   // ============================================================================
   if (view.phase === 'lobby') {
     return (
-      <div className="buzz-full-idle min-h-dvh flex flex-col items-center justify-center text-center px-6 py-10 gap-5">
-        <button
-          type="button"
-          onClick={() => {
-            if (soundEnabled) playAvatarSound(me.avatar);
-          }}
-          aria-label={me.nickname}
-          className="p-1.5 rounded-full bg-white/95 cursor-pointer transition-transform active:scale-95"
-        >
-          <LiveAvatar avatar={me.avatar} className="w-28 h-28 sm:w-32 sm:h-32" />
-        </button>
-        <h1 className="buzz-anim-rise font-academic text-4xl sm:text-5xl font-bold">
-          {t.live.youAreIn}
-        </h1>
-        <p className="buzz-anim-rise text-base sm:text-lg opacity-90 max-w-md">
-          <span className="font-semibold">{me.nickname}</span> — {t.live.watchMainScreen}
-        </p>
-        <div className="font-mono-tabular text-xs uppercase tracking-widest opacity-70 pt-2">
-          PIN {view.pin} · {view.title}
+      <>
+        <div className="buzz-full-idle min-h-dvh flex flex-col items-center justify-center text-center px-6 pt-10 pb-28 gap-5">
+          <button
+            type="button"
+            onClick={() => {
+              if (soundEnabled) playAvatarSound(me.avatar);
+            }}
+            aria-label={me.nickname}
+            className="p-1.5 rounded-full bg-white/95 cursor-pointer transition-transform active:scale-95"
+          >
+            <LiveAvatar avatar={me.avatar} className="w-28 h-28 sm:w-32 sm:h-32" />
+          </button>
+          <h1 className="buzz-anim-rise font-academic text-4xl sm:text-5xl font-bold">
+            {t.live.youAreIn}
+          </h1>
+          <p className="buzz-anim-rise text-base sm:text-lg opacity-90 max-w-md">
+            <span className="font-semibold">{me.nickname}</span> — {t.live.watchMainScreen}
+          </p>
+          <div className="font-mono-tabular text-xs uppercase tracking-widest opacity-70 pt-2">
+            PIN {view.pin} · {view.title}
+          </div>
+          <button
+            type="button"
+            onClick={leaveGame}
+            className="mt-4 px-4 py-2 rounded-md bg-white/15 hover:bg-white/25 text-white text-xs font-medium cursor-pointer transition-colors"
+          >
+            {t.live.leaveGame}
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={leaveGame}
-          className="mt-4 px-4 py-2 rounded-md bg-white/15 hover:bg-white/25 text-white text-xs font-medium cursor-pointer transition-colors"
-        >
-          {t.live.leaveGame}
-        </button>
-      </div>
+        {reactionDock}
+      </>
     );
   }
 
@@ -443,20 +458,23 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
         q.options.findIndex((o) => o.id === me.picked_option_id)
       );
       return (
-        <div className="buzz-full-idle min-h-dvh flex flex-col items-center justify-center text-center px-6 py-10 gap-6">
-          <div
-            className={`buzz-tile buzz-anim-pop buzz-c${pickedIdx % 6} w-32 h-32 sm:w-36 sm:h-36 rounded-2xl flex flex-col items-center justify-center gap-1`}
-          >
-            <LiveOptionShape index={pickedIdx} className="w-16 h-16" />
-            <span className="font-mono-tabular font-bold text-xl">
-              {OPTION_LETTERS[pickedIdx] ?? pickedIdx + 1}
-            </span>
+        <>
+          <div className="buzz-full-idle min-h-dvh flex flex-col items-center justify-center text-center px-6 pt-10 pb-28 gap-6">
+            <div
+              className={`buzz-tile buzz-anim-pop buzz-c${pickedIdx % 6} w-32 h-32 sm:w-36 sm:h-36 rounded-2xl flex flex-col items-center justify-center gap-1`}
+            >
+              <LiveOptionShape index={pickedIdx} className="w-16 h-16" />
+              <span className="font-mono-tabular font-bold text-xl">
+                {OPTION_LETTERS[pickedIdx] ?? pickedIdx + 1}
+              </span>
+            </div>
+            <h1 className="buzz-anim-rise font-academic text-3xl sm:text-5xl font-bold">
+              {t.live.answerLocked}
+            </h1>
+            <p className="text-base opacity-85">{t.live.waitingOthers}</p>
           </div>
-          <h1 className="buzz-anim-rise font-academic text-3xl sm:text-5xl font-bold">
-            {t.live.answerLocked}
-          </h1>
-          <p className="text-base opacity-85">{t.live.waitingOthers}</p>
-        </div>
+          {reactionDock}
+        </>
       );
     }
 
@@ -464,94 +482,97 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
     const showText = Boolean(view.show_question_on_player && q.text);
 
     return (
-      <div className="min-h-dvh flex flex-col bg-[#F6F5F0] text-[#181A1F] p-3.5 sm:p-5 max-w-4xl mx-auto">
-        <div className="flex items-center justify-between gap-3 mb-2.5">
-          <div className="flex items-center gap-2">
-            <span className="font-mono-tabular text-xs sm:text-sm font-bold px-2.5 py-1 rounded bg-[#EFEDE6] text-[#181A1F]">
-              {t.room.questionOf} {q.index + 1} / {view.total_questions}
-            </span>
-            {q.is_double_points && (
-              <span className="buzz-c2 font-mono-tabular text-xs font-bold px-2 py-1 rounded">
-                {t.live.doublePointsBadge}
+      <>
+        <div className="min-h-dvh flex flex-col bg-[#F6F5F0] text-[#181A1F] p-3.5 sm:p-5 pb-24 sm:pb-24 max-w-4xl mx-auto">
+          <div className="flex items-center justify-between gap-3 mb-2.5">
+            <div className="flex items-center gap-2">
+              <span className="font-mono-tabular text-xs sm:text-sm font-bold px-2.5 py-1 rounded bg-[#EFEDE6] text-[#181A1F]">
+                {t.room.questionOf} {q.index + 1} / {view.total_questions}
               </span>
-            )}
-          </div>
-          <div className="flex items-center gap-2 text-xs sm:text-sm font-medium text-[#4E5563]">
-            <LiveAvatar avatar={me.avatar} className="w-6 h-6" />
-            <span className="truncate max-w-[130px]">{me.nickname}</span>
-          </div>
-        </div>
-
-        <TimerBar
-          endsAt={q.ends_at}
-          totalSeconds={q.time_sec}
-          serverOffsetMs={serverOffsetMs}
-          label={t.room.timeRemaining}
-          onExpire={scheduleTimerExpireFetch}
-        />
-
-        {showText && (
-          <div className="sheet rounded-xl p-4 sm:p-5 mt-3.5 space-y-3">
-            <h2 className="font-academic text-lg sm:text-2xl font-semibold text-[#181A1F] leading-snug whitespace-pre-line">
-              {q.text}
-            </h2>
-            {q.image_url && (
-              <img
-                src={q.image_url}
-                alt=""
-                className="max-h-52 w-auto mx-auto rounded object-contain"
-              />
-            )}
-          </div>
-        )}
-
-        {/* Giant Full-Viewport Tactile Kahoot Tiles */}
-        <div
-          className={`flex-1 grid gap-3 sm:gap-4 mt-3.5 pb-2 ${
-            q.options.length === 2
-              ? 'grid-cols-1'
-              : showText
-                ? 'grid-cols-1 sm:grid-cols-2'
-                : 'grid-cols-2'
-          }`}
-        >
-          {q.options.map((opt, idx) => {
-            const spanFull = !showText && q.options.length === 3 && idx === 2;
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                disabled={submitting}
-                aria-label={`Answer ${OPTION_LETTERS[idx] ?? idx + 1}`}
-                onClick={() => void handlePickOption(opt.id)}
-                className={`buzz-tile buzz-anim-pop buzz-c${idx % 6} rounded-2xl cursor-pointer flex ${
-                  showText
-                    ? 'flex-row items-center justify-start gap-4 px-5 py-4 text-left min-h-[84px]'
-                    : 'flex-col items-center justify-center gap-2 min-h-[140px]'
-                } ${spanFull ? 'col-span-2' : ''}`}
-                style={{ animationDelay: `${idx * 55}ms` }}
-              >
-                <LiveOptionShape
-                  index={idx}
-                  className={showText ? 'w-9 h-9 shrink-0' : 'w-14 h-14 sm:w-16 sm:h-16'}
-                />
-                <span
-                  className={`font-mono-tabular font-bold ${
-                    showText ? 'text-xl shrink-0' : 'text-3xl sm:text-4xl'
-                  }`}
-                >
-                  {OPTION_LETTERS[idx] ?? idx + 1}
+              {q.is_double_points && (
+                <span className="buzz-c2 font-mono-tabular text-xs font-bold px-2 py-1 rounded">
+                  {t.live.doublePointsBadge}
                 </span>
-                {showText && opt.text && (
-                  <span className="text-sm sm:text-base font-semibold leading-snug">
-                    {opt.text}
+              )}
+            </div>
+            <div className="flex items-center gap-2 text-xs sm:text-sm font-medium text-[#4E5563]">
+              <LiveAvatar avatar={me.avatar} className="w-6 h-6" />
+              <span className="truncate max-w-[130px]">{me.nickname}</span>
+            </div>
+          </div>
+
+          <TimerBar
+            endsAt={q.ends_at}
+            totalSeconds={q.time_sec}
+            serverOffsetMs={serverOffsetMs}
+            label={t.room.timeRemaining}
+            onExpire={scheduleTimerExpireFetch}
+          />
+
+          {showText && (
+            <div className="sheet rounded-xl p-4 sm:p-5 mt-3.5 space-y-3">
+              <h2 className="font-academic text-lg sm:text-2xl font-semibold text-[#181A1F] leading-snug whitespace-pre-line">
+                {q.text}
+              </h2>
+              {q.image_url && (
+                <img
+                  src={q.image_url}
+                  alt=""
+                  className="max-h-52 w-auto mx-auto rounded object-contain"
+                />
+              )}
+            </div>
+          )}
+
+          {/* Giant Full-Viewport Tactile Kahoot Tiles */}
+          <div
+            className={`flex-1 grid gap-3 sm:gap-4 mt-3.5 pb-2 ${
+              q.options.length === 2
+                ? 'grid-cols-1'
+                : showText
+                  ? 'grid-cols-1 sm:grid-cols-2'
+                  : 'grid-cols-2'
+            }`}
+          >
+            {q.options.map((opt, idx) => {
+              const spanFull = !showText && q.options.length === 3 && idx === 2;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  disabled={submitting}
+                  aria-label={`Answer ${OPTION_LETTERS[idx] ?? idx + 1}`}
+                  onClick={() => void handlePickOption(opt.id)}
+                  className={`buzz-tile buzz-anim-pop buzz-c${idx % 6} rounded-2xl cursor-pointer flex ${
+                    showText
+                      ? 'flex-row items-center justify-start gap-4 px-5 py-4 text-left min-h-[84px]'
+                      : 'flex-col items-center justify-center gap-2 min-h-[140px]'
+                  } ${spanFull ? 'col-span-2' : ''}`}
+                  style={{ animationDelay: `${idx * 55}ms` }}
+                >
+                  <LiveOptionShape
+                    index={idx}
+                    className={showText ? 'w-9 h-9 shrink-0' : 'w-14 h-14 sm:w-16 sm:h-16'}
+                  />
+                  <span
+                    className={`font-mono-tabular font-bold ${
+                      showText ? 'text-xl shrink-0' : 'text-3xl sm:text-4xl'
+                    }`}
+                  >
+                    {OPTION_LETTERS[idx] ?? idx + 1}
                   </span>
-                )}
-              </button>
-            );
-          })}
+                  {showText && opt.text && (
+                    <span className="text-sm sm:text-base font-semibold leading-snug">
+                      {opt.text}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
         </div>
-      </div>
+        {reactionDock}
+      </>
     );
   }
 
@@ -569,48 +590,51 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
         : t.live.incorrectTitle;
 
     return (
-      <div
-        key={`rev-${view.question_index}`}
-        className={`${bgCls} min-h-dvh flex flex-col items-center justify-center text-center px-6 py-10 gap-4`}
-      >
-        <h1 className="buzz-anim-rise font-academic text-4xl sm:text-6xl font-bold">{heading}</h1>
-        <RollingPoints value={me.last_pts} />
+      <>
+        <div
+          key={`rev-${view.question_index}`}
+          className={`${bgCls} min-h-dvh flex flex-col items-center justify-center text-center px-6 pt-10 pb-28 gap-4`}
+        >
+          <h1 className="buzz-anim-rise font-academic text-4xl sm:text-6xl font-bold">{heading}</h1>
+          <RollingPoints value={me.last_pts} />
 
-        {me.streak > 1 && (
-          <div className="buzz-anim-pop px-4 py-1.5 rounded-full bg-black/20 text-sm sm:text-base font-semibold">
-            {t.live.streakNote.replace('{count}', String(me.streak))}
-          </div>
-        )}
-
-        <p className="text-base sm:text-xl font-medium opacity-95 mt-1">
-          {t.live.rankScoreLine
-            .replace('{rank}', String(me.rank))
-            .replace('{score}', String(me.score))}
-        </p>
-
-        {q?.explanation && (
-          <div className="mt-4 max-w-xl rounded-xl bg-black/20 px-5 py-4 text-left text-sm leading-relaxed">
-            <div className="text-xs uppercase tracking-wider font-bold opacity-80 mb-1">
-              {t.room.explanationHeading}
-            </div>
-            <p className="whitespace-pre-line">{q.explanation}</p>
-          </div>
-        )}
-
-        {view.question_index + 1 < view.total_questions &&
-          view.reveal_ends_at &&
-          (view.auto_advance_sec ?? 4) > 0 && (
-            <div className="w-full max-w-sm mt-4 rounded-xl bg-[#FFFFFF] text-[#181A1F] px-4 py-3 text-left">
-              <TimerBar
-                endsAt={view.reveal_ends_at}
-                totalSeconds={view.auto_advance_sec ?? 4}
-                serverOffsetMs={serverOffsetMs}
-                label={t.room.nextIn}
-                onExpire={scheduleTimerExpireFetch}
-              />
+          {me.streak > 1 && (
+            <div className="buzz-anim-pop px-4 py-1.5 rounded-full bg-black/20 text-sm sm:text-base font-semibold">
+              {t.live.streakNote.replace('{count}', String(me.streak))}
             </div>
           )}
-      </div>
+
+          <p className="text-base sm:text-xl font-medium opacity-95 mt-1">
+            {t.live.rankScoreLine
+              .replace('{rank}', String(me.rank))
+              .replace('{score}', String(me.score))}
+          </p>
+
+          {q?.explanation && (
+            <div className="mt-4 max-w-xl rounded-xl bg-black/20 px-5 py-4 text-left text-sm leading-relaxed">
+              <div className="text-xs uppercase tracking-wider font-bold opacity-80 mb-1">
+                {t.room.explanationHeading}
+              </div>
+              <p className="whitespace-pre-line">{q.explanation}</p>
+            </div>
+          )}
+
+          {view.question_index + 1 < view.total_questions &&
+            view.reveal_ends_at &&
+            (view.auto_advance_sec ?? 4) > 0 && (
+              <div className="w-full max-w-sm mt-4 rounded-xl bg-[#FFFFFF] text-[#181A1F] px-4 py-3 text-left">
+                <TimerBar
+                  endsAt={view.reveal_ends_at}
+                  totalSeconds={view.auto_advance_sec ?? 4}
+                  serverOffsetMs={serverOffsetMs}
+                  label={t.room.nextIn}
+                  onExpire={scheduleTimerExpireFetch}
+                />
+              </div>
+            )}
+        </div>
+        {reactionDock}
+      </>
     );
   }
 
@@ -624,65 +648,68 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
     (me.rank === 1 && ceremonyStage >= 3);
 
   return (
-    <main className="max-w-4xl mx-auto px-4 sm:px-6 pt-6 pb-16 space-y-5">
-      <div className="sheet rounded-xl p-6 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <LiveAvatar avatar={me.avatar} className="w-16 h-16" />
-          {isMyRankRevealed ? (
-            <div key="rank-revealed" className="buzz-anim-pop">
-              <div className="font-academic text-2xl font-semibold text-[#181A1F]">
-                {t.live.finalRankLine.replace('{rank}', String(me.rank))}
+    <>
+      <main className="max-w-4xl mx-auto px-4 sm:px-6 pt-6 pb-28 space-y-5">
+        <div className="sheet rounded-xl p-6 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <LiveAvatar avatar={me.avatar} className="w-16 h-16" />
+            {isMyRankRevealed ? (
+              <div key="rank-revealed" className="buzz-anim-pop">
+                <div className="font-academic text-2xl font-semibold text-[#181A1F]">
+                  {t.live.finalRankLine.replace('{rank}', String(me.rank))}
+                </div>
+                <div className="text-sm text-[#4E5563] font-mono-tabular mt-0.5">
+                  {me.nickname} · {me.score} {t.live.pointsUnit}
+                </div>
               </div>
-              <div className="text-sm text-[#4E5563] font-mono-tabular mt-0.5">
-                {me.nickname} · {me.score} {t.live.pointsUnit}
+            ) : (
+              <div key="rank-waiting">
+                <div className="font-academic text-xl sm:text-2xl font-semibold text-[#1D3557]">
+                  {t.live.ceremonyWaitingTitle}
+                </div>
+                <div className="text-sm text-[#4E5563] mt-0.5">{t.live.ceremonyWaitingHint}</div>
               </div>
-            </div>
-          ) : (
-            <div key="rank-waiting">
-              <div className="font-academic text-xl sm:text-2xl font-semibold text-[#1D3557]">
-                {t.live.ceremonyWaitingTitle}
-              </div>
-              <div className="text-sm text-[#4E5563] mt-0.5">{t.live.ceremonyWaitingHint}</div>
-            </div>
-          )}
+            )}
+          </div>
+          <button type="button" onClick={leaveGame} className="btn-secondary text-sm">
+            {t.live.joinAnother}
+          </button>
         </div>
-        <button type="button" onClick={leaveGame} className="btn-secondary text-sm">
-          {t.live.joinAnother}
-        </button>
-      </div>
 
-      <div className="sheet rounded-xl p-6 sm:p-8">
-        <LiveBoard
-          view={view}
-          serverOffsetMs={serverOffsetMs}
-          confettiBurst={confettiBurst}
-          isManualReplay={congratulatedCount > 0}
-          soundEnabled={soundEnabled}
-          onRevealStageChange={setCeremonyStage}
-        />
-      </div>
+        <div className="sheet rounded-xl p-6 sm:p-8">
+          <LiveBoard
+            view={view}
+            serverOffsetMs={serverOffsetMs}
+            confettiBurst={confettiBurst}
+            isManualReplay={congratulatedCount > 0}
+            soundEnabled={soundEnabled}
+            onRevealStageChange={setCeremonyStage}
+          />
+        </div>
 
-      <div className="pt-1">
-        <LiveCelebrateControls
-          winnerAvatar={view.top[0]?.avatar}
-          soundEnabled={soundEnabled}
-          congratulatedCount={congratulatedCount}
-          onCongratulate={() => {
-            setConfettiBurst((n) => n + 1);
-            setCongratulatedCount((c) => c + 1);
-            if (!soundEnabled) {
-              setSoundEnabled(true);
-              writeLiveSoundEnabled(true);
-            }
-            playCongratulateFanfare(view.top[0]?.avatar);
-          }}
-          onToggleSound={() => {
-            const next = !soundEnabled;
-            setSoundEnabled(next);
-            writeLiveSoundEnabled(next);
-          }}
-        />
-      </div>
-    </main>
+        <div className="pt-1">
+          <LiveCelebrateControls
+            winnerAvatar={view.top[0]?.avatar}
+            soundEnabled={soundEnabled}
+            congratulatedCount={congratulatedCount}
+            onCongratulate={() => {
+              setConfettiBurst((n) => n + 1);
+              setCongratulatedCount((c) => c + 1);
+              if (!soundEnabled) {
+                setSoundEnabled(true);
+                writeLiveSoundEnabled(true);
+              }
+              playCongratulateFanfare(view.top[0]?.avatar);
+            }}
+            onToggleSound={() => {
+              const next = !soundEnabled;
+              setSoundEnabled(next);
+              writeLiveSoundEnabled(next);
+            }}
+          />
+        </div>
+      </main>
+      {reactionDock}
+    </>
   );
 };

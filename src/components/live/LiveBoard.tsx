@@ -4,6 +4,7 @@ import type { LiveGameView } from '../../types/quiz';
 import { TimerBar } from '../TimerBar';
 import { BrandLogo } from '../BrandLogo';
 import { LiveAvatar, LiveOptionShape } from './LiveAvatars';
+import { getLobbyPlayerPalette } from './LiveReactions';
 import { PodiumFireworks } from './PodiumFireworks';
 import {
   isPodiumCheerUpPlaying,
@@ -393,16 +394,46 @@ export const LiveBoard: React.FC<LiveBoardProps> = ({
         </div>
 
         {view.players.length > 0 && (
-          <div className="flex flex-wrap items-center justify-center gap-2.5 max-w-4xl mx-auto">
-            {view.players.map((p) => (
-              <span
-                key={p.id}
-                className="buzz-anim-pop inline-flex items-center gap-2 rounded-full bg-[#FFFFFF] pl-1.5 pr-4 py-1.5 text-sm sm:text-base font-semibold text-[#181A1F] sheet"
-              >
-                <LiveAvatar avatar={p.avatar} className="w-7 h-7" />
-                <span>{p.nickname}</span>
-              </span>
-            ))}
+          <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-3.5 max-w-5xl mx-auto">
+            {view.players.map((p, idx) => {
+              const palette = getLobbyPlayerPalette(view.pin, idx);
+              return (
+                <div
+                  key={p.id}
+                  className="buzz-anim-pop inline-flex items-stretch rounded-xl overflow-hidden select-none"
+                  style={{
+                    backgroundColor: palette.bodyBg,
+                    boxShadow:
+                      '0 4px 0 rgba(16, 20, 32, 0.22), 0 8px 18px rgba(16, 20, 32, 0.14)',
+                  }}
+                >
+                  <div
+                    className={`flex items-center justify-center shrink-0 ${
+                      isProjector ? 'px-3 py-2.5' : 'px-2.5 py-2'
+                    }`}
+                    style={{ backgroundColor: palette.avatarBg }}
+                  >
+                    <LiveAvatar
+                      avatar={p.avatar}
+                      className={isProjector ? 'w-11 h-11 sm:w-12 sm:h-12' : 'w-8 h-8 sm:w-9 sm:h-9'}
+                    />
+                  </div>
+                  <div
+                    className={`flex items-center min-w-0 ${
+                      isProjector ? 'px-4 sm:px-5 py-2.5' : 'px-3.5 sm:px-4 py-2'
+                    }`}
+                  >
+                    <span
+                      className={`font-bold tracking-tight text-white truncate max-w-[165px] sm:max-w-[220px] ${
+                        isProjector ? 'text-lg sm:text-xl' : 'text-sm sm:text-base'
+                      }`}
+                    >
+                      {p.nickname}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
       </div>

@@ -16,7 +16,9 @@ import {
   readLiveSoundEnabled,
   writeLiveSoundEnabled,
 } from '../../components/live/LiveBoard';
+import { LiveReactionOverlay } from '../../components/live/LiveReactions';
 import { playCongratulateFanfare, unlockAudio } from '../../lib/avatarSounds';
+import { useLiveReactionFeed } from '../../lib/liveReactions';
 import { useLiveArenaMusic } from '../../lib/lobbyMusic';
 
 export const LiveArenaTab: React.FC = () => {
@@ -47,6 +49,8 @@ export const LiveArenaTab: React.FC = () => {
     questionTimeSec: hostView?.question?.time_sec ?? hostView?.question_time_sec ?? 20,
     serverOffsetMs,
   });
+
+  const liveReactions = useLiveReactionFeed(activePin);
 
   // Create Game Modal state
   const [createOpen, setCreateOpen] = useState(false);
@@ -450,6 +454,8 @@ export const LiveArenaTab: React.FC = () => {
             </button>
           </div>
         </div>
+
+        <LiveReactionOverlay reactions={liveReactions} phase={hostView.phase} />
       </div>
     );
   }

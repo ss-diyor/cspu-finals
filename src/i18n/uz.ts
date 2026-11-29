@@ -118,6 +118,7 @@ export const uz = {
     celebrateAgain: 'Qayta tabriklash',
     cheerUpLowerRanks: 'Xafa boʻlish yoʻq (4+)',
     stopCheerUp: 'Toʻxtatish · Xafa boʻlish yoʻq',
+    reactButton: 'Reaksiya',
     joinButton: 'Oʻyinga kirish',
     joining: 'Ulanmoqda...',
     joinFootNote: 'Savollar asosiy ekranda (proyektorda) koʻrinadi, javobni esa telefoningizdan bosasiz.',

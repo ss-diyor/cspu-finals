@@ -545,6 +545,51 @@ html.dark .buzz-dg-2 { color: #f5b21b; }
   }
 }
 
+@keyframes buzz-react-float {
+  0% {
+    transform: translate3d(0, 18px, 0) scale(0.45) rotate(0deg);
+    opacity: 0;
+  }
+  14% {
+    transform: translate3d(calc(var(--react-sway, 0px) * 0.25), -36px, 0) scale(1.1) rotate(var(--react-tilt, 0deg));
+    opacity: 1;
+  }
+  58% {
+    transform: translate3d(var(--react-sway, 0px), -190px, 0) scale(1) rotate(calc(var(--react-tilt, 0deg) * -0.5));
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(calc(var(--react-sway, 0px) * 0.65), -340px, 0) scale(0.86) rotate(var(--react-tilt, 0deg));
+    opacity: 0;
+  }
+}
+
+@keyframes buzz-react-pop {
+  0% {
+    transform: translate(-50%, 8px) scale(0.5);
+    opacity: 0;
+  }
+  25% {
+    transform: translate(-50%, -14px) scale(1.18);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, -44px) scale(0.92);
+    opacity: 0;
+  }
+}
+
+.buzz-anim-react-float {
+  animation-name: buzz-react-float;
+  animation-timing-function: cubic-bezier(0.22, 0.85, 0.36, 1);
+  animation-fill-mode: forwards;
+  will-change: transform, opacity;
+}
+
+.buzz-anim-react-pop {
+  animation: buzz-react-pop 0.9s cubic-bezier(0.22, 0.85, 0.36, 1) forwards;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .buzz-anim-pop {
     animation: buzz-pop 0.45s cubic-bezier(0.3, 1.5, 0.5, 1) backwards;

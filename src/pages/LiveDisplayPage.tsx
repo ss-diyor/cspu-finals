@@ -11,7 +11,9 @@ import {
 } from '../components/live/LiveBoard';
 import { BrandLogo } from '../components/BrandLogo';
 import { BrandLoader } from '../components/BrandLoader';
+import { LiveReactionOverlay } from '../components/live/LiveReactions';
 import { playCongratulateFanfare, unlockAudio } from '../lib/avatarSounds';
+import { useLiveReactionFeed } from '../lib/liveReactions';
 import { useLiveArenaMusic } from '../lib/lobbyMusic';
 
 interface LiveDisplayPageProps {
@@ -40,6 +42,8 @@ export const LiveDisplayPage: React.FC<LiveDisplayPageProps> = ({ pin, onExit })
     questionTimeSec: view?.question?.time_sec ?? view?.question_time_sec ?? 20,
     serverOffsetMs,
   });
+
+  const liveReactions = useLiveReactionFeed(pin);
 
   const inFlightRef = useRef(false);
   const queuedRef = useRef(false);
@@ -220,6 +224,8 @@ export const LiveDisplayPage: React.FC<LiveDisplayPageProps> = ({ pin, onExit })
           </>
         ) : null}
       </main>
+
+      <LiveReactionOverlay reactions={liveReactions} phase={view?.phase} />
     </div>
   );
 };

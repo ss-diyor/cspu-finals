@@ -120,6 +120,7 @@ export const en: TranslationDict = {
     celebrateAgain: 'Congratulate Again',
     cheerUpLowerRanks: 'Cheer Up (4th+)',
     stopCheerUp: 'Stop · Cheer Up',
+    reactButton: 'React',
     joinButton: 'Join Game',
     joining: 'Joining...',
     joinFootNote: 'Questions appear on the main screen. Tap your answer color here.',

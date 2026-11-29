@@ -120,6 +120,7 @@ export const ru: TranslationDict = {
     celebrateAgain: 'Поздравить снова',
     cheerUpLowerRanks: 'Без обид (4+ места)',
     stopCheerUp: 'Остановить · Без обид',
+    reactButton: 'Реакция',
     joinButton: 'Войти в игру',
     joining: 'Подключение...',
     joinFootNote: 'Вопросы отображаются на главном экране. Нажимайте нужный цвет здесь.',
