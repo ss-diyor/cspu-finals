@@ -81,6 +81,72 @@ interface LiveBoardProps {
 
 const OPTION_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 
+const STAGE_STARS: Array<{ left: number; top: number; size: number; opacity: number }> = [
+  { left: 6, top: 14, size: 3, opacity: 0.45 },
+  { left: 13, top: 34, size: 2, opacity: 0.35 },
+  { left: 18, top: 10, size: 4, opacity: 0.3 },
+  { left: 24, top: 48, size: 2.5, opacity: 0.38 },
+  { left: 9, top: 62, size: 3.5, opacity: 0.28 },
+  { left: 29, top: 22, size: 2, opacity: 0.42 },
+  { left: 72, top: 18, size: 3, opacity: 0.4 },
+  { left: 78, top: 36, size: 2, opacity: 0.35 },
+  { left: 84, top: 12, size: 4, opacity: 0.32 },
+  { left: 91, top: 26, size: 3, opacity: 0.46 },
+  { left: 88, top: 54, size: 2.5, opacity: 0.34 },
+  { left: 95, top: 42, size: 2, opacity: 0.38 },
+  { left: 15, top: 76, size: 2.5, opacity: 0.28 },
+  { left: 82, top: 70, size: 3, opacity: 0.28 },
+  { left: 42, top: 8, size: 2, opacity: 0.35 },
+  { left: 58, top: 11, size: 2.5, opacity: 0.35 },
+  { left: 36, top: 30, size: 2, opacity: 0.25 },
+  { left: 64, top: 28, size: 2, opacity: 0.25 },
+];
+
+/**
+ * Pure flat geometric pentagon medal badge (Gold #1, Silver #2, Bronze #3, or Mystery '?').
+ */
+const PodiumMedalBadge: React.FC<{ rank: number; mystery?: boolean }> = ({
+  rank,
+  mystery = false,
+}) => {
+  const palette = mystery
+    ? { outer: '#324869', inner: '#3D567B', shade: '#283B58', text: '#C5D5EA', label: '?' }
+    : rank === 1
+      ? { outer: '#F5B21B', inner: '#FFD44D', shade: '#DF9808', text: '#FFFFFF', label: '1' }
+      : rank === 2
+        ? { outer: '#98A2B0', inner: '#BAC2CE', shade: '#7E8896', text: '#FFFFFF', label: '2' }
+        : { outer: '#E85D2A', inner: '#F57E4F', shade: '#CB4818', text: '#FFFFFF', label: '3' };
+
+  return (
+    <svg
+      viewBox="0 0 64 64"
+      aria-hidden="true"
+      className="w-12 h-12 sm:w-14 sm:h-14 shrink-0"
+    >
+      <polygon
+        points="32,3 60,23 49,57 15,57 4,23"
+        fill={palette.outer}
+        stroke={palette.outer}
+        strokeWidth="3"
+        strokeLinejoin="round"
+      />
+      <polygon points="32,3 60,23 49,57 32,57" fill={palette.shade} opacity="0.32" />
+      <polygon points="32,10 52,25 44,50 20,50 12,25" fill={palette.inner} />
+      <text
+        x="32"
+        y="40"
+        textAnchor="middle"
+        fill={palette.text}
+        fontSize="26"
+        fontWeight="800"
+        fontFamily="IBM Plex Mono, ui-monospace, monospace"
+      >
+        {palette.label}
+      </text>
+    </svg>
+  );
+};
+
 export const LiveBoard: React.FC<LiveBoardProps> = ({
   view,
   serverOffsetMs,
@@ -489,11 +555,15 @@ export const LiveBoard: React.FC<LiveBoardProps> = ({
     );
   }
 
-  // 4. FINAL PHASE — SUSPENSEFUL CEREMONY: #4..#10 FIRST, THEN #3, #2, #1 CHAMPION + CONFETTI
+  // 4. FINAL PHASE — 3D ARCHITECTURAL ISOMETRIC PODIUM: #4..#10 FIRST, THEN #3, #2, #1 CHAMPION + CONFETTI
   if (view.phase === 'final') {
     const top = view.top;
     const podiumOrder = [top[1], top[0], top[2]].filter(Boolean);
-    const heights: Record<number, number> = { 1: 210, 2: 155, 3: 115 };
+    const pillarHeights: Record<number, number> = {
+      1: isProjector ? 260 : 228,
+      2: isProjector ? 200 : 178,
+      3: isProjector ? 154 : 138,
+    };
 
     const isPedestalRevealed = (rank: number): boolean => {
       if (rank === 3) return revealStage >= 1;
@@ -514,103 +584,163 @@ export const LiveBoard: React.FC<LiveBoardProps> = ({
               : t.live.ceremonyWaitingTitle;
 
     return (
-      <div className="space-y-6 py-2">
-        <div className="text-center space-y-2">
-          <div className="text-xs uppercase tracking-wider font-medium text-[#1D3557]">
-            {view.title}
-          </div>
-          <h2 className="font-academic text-2xl sm:text-4xl font-semibold text-[#181A1F]">
-            {t.live.finalResultsHeading}
-          </h2>
-          {top.length > 0 && (
-            <div
-              key={`stage-pill-${revealStage}`}
-              className={`buzz-anim-pop inline-block px-3.5 py-1 rounded-full text-xs sm:text-sm font-semibold ${
-                revealStage >= 3
-                  ? 'buzz-c2'
-                  : 'bg-[#E7EEF6] text-[#1D3557]'
-              }`}
-            >
-              {ceremonyLabel}
-            </div>
-          )}
-        </div>
-
-        {/* Celebratory Flat Geometric Confetti (bursts right when #1 Champion is revealed or on Congratulate click) */}
+      <div className="space-y-6">
+        {/* Celebratory Multi-Shape Geometric Confetti (bursts right on #1 Champion reveal or Congratulate click) */}
         {top.length > 0 &&
           (revealStage >= 3 || isManualReplay) &&
-          Array.from({ length: 36 }, (_, i) => (
-            <span
-              key={`cf-${effectiveBurst}-${i}`}
-              aria-hidden="true"
-              className={`buzz-cf buzz-c${i % 4}`}
-              style={{
-                left: `${(i * 37 + effectiveBurst * 11) % 100}%`,
-                animationDelay: `${0.04 + (i % 7) * 0.12}s`,
-                animationDuration: `${2.5 + (i % 5) * 0.4}s`,
-              }}
-            />
-          ))}
+          Array.from({ length: 44 }, (_, i) => {
+            const shapeCls =
+              i % 3 === 0 ? 'buzz-cf-circle' : i % 3 === 1 ? 'buzz-cf-rect' : '';
+            return (
+              <span
+                key={`cf-${effectiveBurst}-${i}`}
+                aria-hidden="true"
+                className={`buzz-cf ${shapeCls} buzz-c${i % 6}`}
+                style={{
+                  left: `${(i * 31 + effectiveBurst * 13) % 100}%`,
+                  animationDelay: `${0.04 + (i % 8) * 0.11}s`,
+                  animationDuration: `${2.4 + (i % 5) * 0.42}s`,
+                }}
+              />
+            );
+          })}
 
-        {/* Animated Podium (2nd | 1st | 3rd) — starts as mystery '?' pedestals, reveals in 3, 2, 1 order */}
-        {podiumOrder.length > 0 && (
-          <div className="flex items-end justify-center gap-3 sm:gap-5 pt-14 pb-2 max-w-2xl mx-auto">
-            {podiumOrder.map((r) => {
-              const revealed = isPedestalRevealed(r.rank);
-              if (!revealed) {
+        {/* Deep Midnight CSPU Navy 3D Podium Stage */}
+        <div className="podium-stage pt-6 sm:pt-8 px-3 sm:px-8">
+          {/* Subtle Geometric Night-Sky Star Dots */}
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+            {STAGE_STARS.map((st, idx) => (
+              <span
+                key={`star-${idx}`}
+                className="absolute rounded-full bg-white"
+                style={{
+                  left: `${st.left}%`,
+                  top: `${st.top}%`,
+                  width: `${st.size}px`,
+                  height: `${st.size}px`,
+                  opacity: st.opacity,
+                }}
+              />
+            ))}
+          </div>
+
+          {/* Floating Stage Header Pill + Live Ceremony Stage Badge */}
+          <div className="relative z-10 text-center space-y-2.5 pb-6 sm:pb-8">
+            <div className="podium-title-pill inline-block px-5 py-1.5 rounded-lg font-academic text-base sm:text-xl font-bold">
+              {view.title}
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <span className="text-xs uppercase tracking-widest font-semibold text-white/75">
+                {t.live.finalResultsHeading}
+              </span>
+              {top.length > 0 && (
+                <span
+                  key={`stage-pill-${revealStage}`}
+                  className={`buzz-anim-pop inline-block px-3.5 py-1 rounded-full text-xs sm:text-sm font-bold ${
+                    revealStage >= 3 ? 'buzz-c2' : 'bg-white/15 text-white'
+                  }`}
+                >
+                  {ceremonyLabel}
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* 3D Isometric Architectural Pillars (2nd | 1st foreground | 3rd) */}
+          {podiumOrder.length > 0 && (
+            <div className="relative z-10 flex items-end justify-center max-w-2xl mx-auto pt-12 sm:pt-16">
+              {podiumOrder.map((r) => {
+                const revealed = isPedestalRevealed(r.rank);
+                const zClass = r.rank === 1 ? 'z-30' : r.rank === 2 ? 'z-20' : 'z-10';
+                const frontHeight = pillarHeights[r.rank] ?? 150;
+
+                if (!revealed) {
+                  return (
+                    <div
+                      key={`${r.id}-mystery`}
+                      className={`relative flex-1 max-w-[220px] flex flex-col items-center ${zClass}`}
+                    >
+                      {/* Mystery Character Silhouette Standing on 3D Roof */}
+                      <div className="relative z-10 -mb-3 flex flex-col items-center">
+                        <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-white/12 flex items-center justify-center font-mono-tabular text-2xl sm:text-3xl font-bold text-white/80">
+                          ?
+                        </div>
+                        <span className="podium-3d-ground-shadow w-12 sm:w-14 h-2.5 mt-1" />
+                      </div>
+
+                      {/* 3D Perspective Roof */}
+                      <div className={`w-full podium-3d-mystery-roof-${r.rank}`} />
+
+                      {/* 3D Pillar Front Face */}
+                      <div
+                        className={`w-full px-2.5 sm:px-4 pt-5 pb-4 flex flex-col items-center justify-start gap-3 text-center ${
+                          r.rank === 1 ? 'podium-3d-mystery-front-1' : 'podium-3d-mystery-front'
+                        }`}
+                        style={{ height: `${frontHeight}px` }}
+                      >
+                        <PodiumMedalBadge rank={r.rank} mystery />
+                        <div className="w-full space-y-2 pt-1">
+                          <div className="h-3.5 w-2/3 mx-auto rounded bg-white/12" />
+                          <div className="h-2.5 w-2/5 mx-auto rounded bg-white/10" />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                }
+
                 return (
                   <div
-                    key={`${r.id}-mystery`}
-                    className="relative flex-1 max-w-[210px] rounded-t-2xl px-3 pt-10 pb-4 text-center flex flex-col items-center justify-between bg-[#EFEDE6] text-[#767D8A]"
-                    style={{ height: `${heights[r.rank] ?? 120}px` }}
+                    key={`${r.id}-revealed`}
+                    className={`buzz-anim-pillar relative flex-1 max-w-[220px] flex flex-col items-center ${zClass}`}
                   >
+                    {/* Character Avatar Standing Physically ON TOP of the 3D Roof */}
+                    <div className="relative z-10 -mb-3 flex flex-col items-center">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (soundEnabled) playAvatarSound(r.avatar);
+                        }}
+                        aria-label={r.nickname}
+                        className={`cursor-pointer p-1 rounded-full bg-white/95 transition-transform active:scale-95 ${
+                          r.rank === 1 ? 'buzz-anim-cheer-champ' : 'buzz-anim-cheer'
+                        }`}
+                      >
+                        <LiveAvatar
+                          avatar={r.avatar}
+                          className={
+                            r.rank === 1
+                              ? 'w-16 h-16 sm:w-[84px] sm:h-[84px]'
+                              : 'w-14 h-14 sm:w-[72px] sm:h-[72px]'
+                          }
+                        />
+                      </button>
+                      <span className="podium-3d-ground-shadow w-12 sm:w-16 h-2.5 mt-1" />
+                    </div>
+
+                    {/* 3D Perspective Trapezoid Roof */}
+                    <div className={`w-full podium-3d-roof-${r.rank}`} />
+
+                    {/* Crisp Architectural White 3D Pillar Front Face */}
                     <div
-                      aria-hidden="true"
-                      className="absolute -top-9 left-1/2 -translate-x-1/2 w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-full bg-[#FFFFFF] sheet flex items-center justify-center font-mono-tabular text-2xl sm:text-3xl font-bold text-[#1D3557]"
+                      className={`w-full podium-3d-front-${r.rank} px-2 sm:px-4 pt-5 pb-4 flex flex-col items-center justify-start gap-2.5 text-center`}
+                      style={{ height: `${frontHeight}px` }}
                     >
-                      ?
-                    </div>
-                    <div className="font-mono-tabular text-2xl sm:text-3xl font-bold leading-none opacity-65">
-                      #{r.rank}
-                    </div>
-                    <div className="w-full space-y-1.5">
-                      <div className="h-3.5 w-2/3 mx-auto rounded bg-[#E3E0D6]" />
-                      <div className="h-2.5 w-1/2 mx-auto rounded bg-[#E3E0D6]" />
+                      <PodiumMedalBadge rank={r.rank} />
+                      <div className="w-full space-y-0.5 pt-0.5">
+                        <div className="font-bold text-sm sm:text-lg leading-tight truncate">
+                          {r.nickname}
+                        </div>
+                        <div className="podium-3d-score font-mono-tabular text-xs sm:text-sm font-bold">
+                          {r.score}
+                        </div>
+                      </div>
                     </div>
                   </div>
                 );
-              }
-
-              return (
-                <div
-                  key={`${r.id}-revealed`}
-                  className={`buzz-anim-rise buzz-pod-${r.rank} relative flex-1 max-w-[210px] rounded-t-2xl px-3 pt-10 pb-4 text-center flex flex-col items-center justify-between`}
-                  style={{ height: `${heights[r.rank] ?? 120}px` }}
-                >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (soundEnabled) playAvatarSound(r.avatar);
-                    }}
-                    aria-label={r.nickname}
-                    className="buzz-anim-pop absolute -top-9 left-1/2 -translate-x-1/2 p-1 rounded-full bg-[#FFFFFF] sheet cursor-pointer transition-transform active:scale-95"
-                  >
-                    <LiveAvatar avatar={r.avatar} className="w-14 h-14 sm:w-16 sm:h-16" />
-                  </button>
-                  <div className="font-mono-tabular text-2xl sm:text-3xl font-bold leading-none">
-                    #{r.rank}
-                  </div>
-                  <div className="w-full space-y-0.5">
-                    <div className="font-semibold text-sm sm:text-base truncate">{r.nickname}</div>
-                    <div className="font-mono-tabular text-xs sm:text-sm font-bold opacity-90">
-                      {r.score} {t.live.pointsUnit}
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
+              })}
+            </div>
+          )}
+        </div>
 
         {/* Ranks #4..#10 — Announced FIRST to build suspense before Top 3 */}
         {top.length > 3 && (
