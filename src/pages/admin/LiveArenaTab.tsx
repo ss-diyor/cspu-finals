@@ -17,7 +17,7 @@ import {
   writeLiveSoundEnabled,
 } from '../../components/live/LiveBoard';
 import { playCongratulateFanfare, unlockAudio } from '../../lib/avatarSounds';
-import { useLobbyMusic } from '../../lib/lobbyMusic';
+import { useLiveArenaMusic } from '../../lib/lobbyMusic';
 
 export const LiveArenaTab: React.FC = () => {
   const { t, errorText } = useI18n();
@@ -37,11 +37,15 @@ export const LiveArenaTab: React.FC = () => {
   const [congratulatedCount, setCongratulatedCount] = useState(0);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(readLiveSoundEnabled);
 
-  const hostLobbyMusic = useLobbyMusic({
-    active: Boolean(activePin && hostView?.phase === 'lobby'),
+  const hostArenaMusic = useLiveArenaMusic({
+    phase: activePin ? hostView?.phase : null,
     enabled: soundEnabled,
     pin: activePin ?? '',
     role: 'host',
+    questionIndex: hostView?.question?.index ?? hostView?.question_index ?? -1,
+    questionEndsAt: hostView?.question?.ends_at ?? null,
+    questionTimeSec: hostView?.question?.time_sec ?? hostView?.question_time_sec ?? 20,
+    serverOffsetMs,
   });
 
   // Create Game Modal state
@@ -321,23 +325,27 @@ export const LiveArenaTab: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            {hostView.phase === 'lobby' && soundEnabled && hostLobbyMusic.autoplayBlocked && (
-              <button
-                type="button"
-                onClick={() => {
-                  unlockAudio();
-                  hostLobbyMusic.retryPlay();
-                }}
-                className="buzz-c2 px-3 py-2 rounded-md text-xs font-bold cursor-pointer"
-              >
-                {t.live.tapToPlayMusic}
-              </button>
-            )}
-            {hostView.phase === 'lobby' && soundEnabled && hostLobbyMusic.yieldedToProjector && (
-              <span className="px-2.5 py-1.5 rounded-md bg-[#E7EEF6] text-[#1D3557] text-xs font-medium">
-                {t.live.musicOnProjector}
-              </span>
-            )}
+            {(hostView.phase === 'lobby' || hostView.phase === 'question') &&
+              soundEnabled &&
+              hostArenaMusic.autoplayBlocked && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    unlockAudio();
+                    hostArenaMusic.retryPlay();
+                  }}
+                  className="buzz-c2 px-3 py-2 rounded-md text-xs font-bold cursor-pointer"
+                >
+                  {t.live.tapToPlayMusic}
+                </button>
+              )}
+            {(hostView.phase === 'lobby' || hostView.phase === 'question') &&
+              soundEnabled &&
+              hostArenaMusic.yieldedToProjector && (
+                <span className="px-2.5 py-1.5 rounded-md bg-[#E7EEF6] text-[#1D3557] text-xs font-medium">
+                  {t.live.musicOnProjector}
+                </span>
+              )}
             <button
               type="button"
               onClick={() => {

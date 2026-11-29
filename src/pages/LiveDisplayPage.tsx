@@ -12,7 +12,7 @@ import {
 import { BrandLogo } from '../components/BrandLogo';
 import { BrandLoader } from '../components/BrandLoader';
 import { playCongratulateFanfare, unlockAudio } from '../lib/avatarSounds';
-import { useLobbyMusic } from '../lib/lobbyMusic';
+import { useLiveArenaMusic } from '../lib/lobbyMusic';
 
 interface LiveDisplayPageProps {
   pin: string;
@@ -30,11 +30,15 @@ export const LiveDisplayPage: React.FC<LiveDisplayPageProps> = ({ pin, onExit })
   const [congratulatedCount, setCongratulatedCount] = useState(0);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(readLiveSoundEnabled);
 
-  const lobbyMusic = useLobbyMusic({
-    active: view?.phase === 'lobby',
+  const arenaMusic = useLiveArenaMusic({
+    phase: view?.phase,
     enabled: soundEnabled,
     pin,
     role: 'display',
+    questionIndex: view?.question?.index ?? view?.question_index ?? -1,
+    questionEndsAt: view?.question?.ends_at ?? null,
+    questionTimeSec: view?.question?.time_sec ?? view?.question_time_sec ?? 20,
+    serverOffsetMs,
   });
 
   const inFlightRef = useRef(false);
@@ -136,18 +140,20 @@ export const LiveDisplayPage: React.FC<LiveDisplayPageProps> = ({ pin, onExit })
         </div>
 
         <div className="flex items-center gap-2">
-          {view?.phase === 'lobby' && soundEnabled && lobbyMusic.autoplayBlocked && (
-            <button
-              type="button"
-              onClick={() => {
-                unlockAudio();
-                lobbyMusic.retryPlay();
-              }}
-              className="buzz-c2 px-3 py-1.5 rounded-md text-xs font-bold cursor-pointer"
-            >
-              {t.live.tapToPlayMusic}
-            </button>
-          )}
+          {(view?.phase === 'lobby' || view?.phase === 'question') &&
+            soundEnabled &&
+            arenaMusic.autoplayBlocked && (
+              <button
+                type="button"
+                onClick={() => {
+                  unlockAudio();
+                  arenaMusic.retryPlay();
+                }}
+                className="buzz-c2 px-3 py-1.5 rounded-md text-xs font-bold cursor-pointer"
+              >
+                {t.live.tapToPlayMusic}
+              </button>
+            )}
           <button
             type="button"
             onClick={handleToggleSound}

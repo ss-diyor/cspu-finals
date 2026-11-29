@@ -1,86 +1,154 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { LiveGamePhase } from '../types/quiz';
 
 const LOBBY_MUSIC_URL = '/audio/lobby-music.mp3';
-const TARGET_VOLUME = 0.58;
-const FADE_IN_MS = 500;
-const FADE_OUT_MS = 650;
-const CHANNEL_NAME = 'cspu_finals_lobby_music_sync';
+const COUNTDOWN_MUSIC_URL = '/audio/countdown-music.mp3';
 
-interface UseLobbyMusicOptions {
-  /** True only while phase === 'lobby' */
-  active: boolean;
-  /** Controlled by user's sound on/off toggle */
+const LOBBY_VOLUME = 0.56;
+const COUNTDOWN_VOLUME = 0.62;
+const DEFAULT_COUNTDOWN_DURATION_SEC = 30;
+const CHANNEL_NAME = 'cspu_finals_live_music_sync';
+
+interface UseLiveArenaMusicOptions {
+  /** Current Live Arena game phase */
+  phase: LiveGamePhase | null | undefined;
+  /** Controlled by user's Sound On/Off toggle */
   enabled: boolean;
-  /** Current 6-digit Live Arena PIN */
+  /** 6-digit Live Arena PIN */
   pin: string;
   /** Projector takes audio priority over Host tab when both are open in the same browser */
   role: 'display' | 'host';
+  /** Current 0-based question index (re-triggers countdown sync on each new question) */
+  questionIndex?: number;
+  /** Authoritative server timestamp when current question timer expires */
+  questionEndsAt?: string | null;
+  /** Configured seconds for the current question */
+  questionTimeSec?: number;
+  /** Server-to-client clock offset in milliseconds */
+  serverOffsetMs?: number;
 }
 
-export interface UseLobbyMusicResult {
-  isPlaying: boolean;
+export interface UseLiveArenaMusicResult {
+  activeTrack: 'lobby' | 'countdown' | null;
   autoplayBlocked: boolean;
   yieldedToProjector: boolean;
   retryPlay: () => void;
 }
 
+function computeTailAlignedStart(
+  trackDurSec: number,
+  remainingSec: number
+): { offsetSec: number; shouldLoop: boolean } {
+  const safeDur = Number.isFinite(trackDurSec) && trackDurSec > 2 ? trackDurSec : DEFAULT_COUNTDOWN_DURATION_SEC;
+  const rem = Math.max(0.5, remainingSec);
+  if (rem <= safeDur) {
+    return {
+      offsetSec: Math.max(0, Math.min(safeDur - 0.5, safeDur - rem)),
+      shouldLoop: false,
+    };
+  }
+  // Longer than 30s: align modulo phase so the final loop climax lands right at 0.0s
+  const mod = rem % safeDur;
+  const offsetSec = mod < 0.25 ? 0 : Math.max(0, safeDur - mod);
+  return { offsetSec, shouldLoop: true };
+}
+
 /**
- * Plays /audio/lobby-music.mp3 in seamless loop during Live Arena Lobby on Projector/Host.
- * Features smooth volume fade-in/fade-out, autoplay recovery, and BroadcastChannel
- * coordination so opening both Host Console and Projector on one computer never echoes.
+ * Unified Live Arena background music controller for Projector and Host screens:
+ * - Plays /audio/lobby-music.mp3 in seamless loop during 'lobby'
+ * - Plays /audio/countdown-music.mp3 during 'question', tail-aligned so the musical
+ *   climax lands exactly when the question timer reaches 0 (works for 10s, 20s, 30s, 60s+)
+ * - Smooth fade-in and fade-out on phase changes and mute/unmute
+ * - BroadcastChannel coordination prevents double-audio echo if Host & Projector are both open
  */
-export function useLobbyMusic({
-  active,
+export function useLiveArenaMusic({
+  phase,
   enabled,
   pin,
   role,
-}: UseLobbyMusicOptions): UseLobbyMusicResult {
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const fadeTimerRef = useRef<number | null>(null);
-  const [isPlaying, setIsPlaying] = useState(false);
+  questionIndex = -1,
+  questionEndsAt = null,
+  questionTimeSec = 20,
+  serverOffsetMs = 0,
+}: UseLiveArenaMusicOptions): UseLiveArenaMusicResult {
+  const lobbyAudioRef = useRef<HTMLAudioElement | null>(null);
+  const countdownAudioRef = useRef<HTMLAudioElement | null>(null);
+  const lobbyFadeRef = useRef<number | null>(null);
+  const countdownFadeRef = useRef<number | null>(null);
+  const lastStartedQuestionRef = useRef<string | null>(null);
+
+  const [activeTrack, setActiveTrack] = useState<'lobby' | 'countdown' | null>(null);
   const [autoplayBlocked, setAutoplayBlocked] = useState(false);
   const [yieldedToProjector, setYieldedToProjector] = useState(false);
 
-  const clearFade = useCallback(() => {
-    if (fadeTimerRef.current !== null) {
-      window.clearInterval(fadeTimerRef.current);
-      fadeTimerRef.current = null;
+  // Keep fresh timing refs without re-running playback effect on minor serverOffset ticks
+  const timingRef = useRef({ questionEndsAt, questionTimeSec, serverOffsetMs });
+  timingRef.current = { questionEndsAt, questionTimeSec, serverOffsetMs };
+
+  const clearFade = useCallback((ref: React.MutableRefObject<number | null>) => {
+    if (ref.current !== null) {
+      window.clearInterval(ref.current);
+      ref.current = null;
     }
   }, []);
 
-  const ensureAudio = useCallback((): HTMLAudioElement => {
-    if (!audioRef.current) {
-      const el = new Audio(LOBBY_MUSIC_URL);
-      el.loop = true;
-      el.preload = 'auto';
-      el.volume = 0;
-      audioRef.current = el;
-    }
-    return audioRef.current;
-  }, []);
-
-  const fadeTo = useCallback(
-    (audio: HTMLAudioElement, target: number, durationMs: number, pauseAfter = false) => {
-      clearFade();
+  const fadeAudio = useCallback(
+    (
+      audio: HTMLAudioElement,
+      fadeRef: React.MutableRefObject<number | null>,
+      targetVol: number,
+      durationMs: number,
+      stopAfter = false
+    ) => {
+      clearFade(fadeRef);
       const startVol = audio.volume;
-      const startTime = performance.now();
-      fadeTimerRef.current = window.setInterval(() => {
-        const p = Math.min(1, (performance.now() - startTime) / Math.max(1, durationMs));
-        audio.volume = Math.max(0, Math.min(1, startVol + (target - startVol) * p));
+      const t0 = performance.now();
+      fadeRef.current = window.setInterval(() => {
+        const p = Math.min(1, (performance.now() - t0) / Math.max(1, durationMs));
+        audio.volume = Math.max(0, Math.min(1, startVol + (targetVol - startVol) * p));
         if (p >= 1) {
-          clearFade();
-          if (pauseAfter) {
+          clearFade(fadeRef);
+          if (stopAfter) {
             audio.pause();
-            audio.currentTime = 0;
-            setIsPlaying(false);
+            try {
+              audio.currentTime = 0;
+            } catch {
+              // ignore seek error on unloaded audio
+            }
           }
         }
-      }, 28);
+      }, 24);
     },
     [clearFade]
   );
 
-  // Coordinate Projector vs Host tabs on the same browser to prevent double-audio echo
+  const ensureTracks = useCallback(() => {
+    if (!lobbyAudioRef.current) {
+      const lobby = new Audio(LOBBY_MUSIC_URL);
+      lobby.loop = true;
+      lobby.preload = 'auto';
+      lobby.volume = 0;
+      lobbyAudioRef.current = lobby;
+    }
+    if (!countdownAudioRef.current) {
+      const cd = new Audio(COUNTDOWN_MUSIC_URL);
+      cd.loop = false;
+      cd.preload = 'auto';
+      cd.volume = 0;
+      countdownAudioRef.current = cd;
+    }
+    return { lobby: lobbyAudioRef.current, countdown: countdownAudioRef.current };
+  }, []);
+
+  const wantsMusicPhase = phase === 'lobby' || phase === 'question';
+
+  // Preload both MP3 tracks cleanly as soon as Projector/Host enters the room
+  useEffect(() => {
+    if (!pin) return;
+    ensureTracks();
+  }, [pin, ensureTracks]);
+
+  // Coordinate Projector vs Host tabs on the same browser so only Projector plays audio
   useEffect(() => {
     if (typeof BroadcastChannel === 'undefined' || !pin) {
       setYieldedToProjector(false);
@@ -91,7 +159,7 @@ export function useLobbyMusic({
 
     if (role === 'display') {
       const announce = () => {
-        if (active && enabled) {
+        if (wantsMusicPhase && enabled) {
           bc.postMessage({ type: 'display_alive', pin });
         } else {
           bc.postMessage({ type: 'display_stopped', pin });
@@ -101,7 +169,7 @@ export function useLobbyMusic({
       const beat = window.setInterval(announce, 1200);
       bc.onmessage = (ev) => {
         const msg = ev.data as { type?: string; pin?: string } | null;
-        if (msg?.type === 'host_ping' && msg.pin === pin && active && enabled) {
+        if (msg?.type === 'host_ping' && msg.pin === pin && wantsMusicPhase && enabled) {
           bc.postMessage({ type: 'display_alive', pin });
         }
       };
@@ -112,7 +180,6 @@ export function useLobbyMusic({
       };
     }
 
-    // Host tab listens for active Projector heartbeat
     let staleTimer: number | null = null;
     const markYielded = () => {
       setYieldedToProjector(true);
@@ -143,61 +210,155 @@ export function useLobbyMusic({
       if (staleTimer !== null) window.clearTimeout(staleTimer);
       bc.close();
     };
-  }, [active, enabled, pin, role]);
+  }, [wantsMusicPhase, enabled, pin, role]);
 
-  const shouldPlay = active && enabled && !(role === 'host' && yieldedToProjector);
+  const targetTrack: 'lobby' | 'countdown' | null =
+    enabled && !(role === 'host' && yieldedToProjector)
+      ? phase === 'lobby'
+        ? 'lobby'
+        : phase === 'question'
+          ? 'countdown'
+          : null
+      : null;
 
-  const startPlayback = useCallback(() => {
-    const audio = ensureAudio();
-    if (!audio.paused) {
+  const stopLobby = useCallback(
+    (fadeMs = 450) => {
+      const lobby = lobbyAudioRef.current;
+      if (!lobby) return;
+      if (!lobby.paused) {
+        fadeAudio(lobby, lobbyFadeRef, 0, fadeMs, true);
+      } else {
+        clearFade(lobbyFadeRef);
+      }
+    },
+    [fadeAudio, clearFade]
+  );
+
+  const stopCountdown = useCallback(
+    (fadeMs = 260) => {
+      const cd = countdownAudioRef.current;
+      if (!cd) return;
+      if (!cd.paused) {
+        fadeAudio(cd, countdownFadeRef, 0, fadeMs, true);
+      } else {
+        clearFade(countdownFadeRef);
+      }
+    },
+    [fadeAudio, clearFade]
+  );
+
+  const startLobby = useCallback(() => {
+    const { lobby } = ensureTracks();
+    stopCountdown(240);
+    lastStartedQuestionRef.current = null;
+
+    if (!lobby.paused) {
       setAutoplayBlocked(false);
-      setIsPlaying(true);
-      if (audio.volume < TARGET_VOLUME) {
-        fadeTo(audio, TARGET_VOLUME, FADE_IN_MS, false);
+      setActiveTrack('lobby');
+      if (lobby.volume < LOBBY_VOLUME) {
+        fadeAudio(lobby, lobbyFadeRef, LOBBY_VOLUME, 450, false);
       }
       return;
     }
 
-    audio.volume = 0;
-    const playPromise = audio.play();
-    if (playPromise && typeof playPromise.then === 'function') {
-      playPromise
-        .then(() => {
-          setAutoplayBlocked(false);
-          setIsPlaying(true);
-          fadeTo(audio, TARGET_VOLUME, FADE_IN_MS, false);
-        })
-        .catch(() => {
-          setAutoplayBlocked(true);
-          setIsPlaying(false);
-        });
+    lobby.volume = 0;
+    const p = lobby.play();
+    if (p && typeof p.then === 'function') {
+      p.then(() => {
+        setAutoplayBlocked(false);
+        setActiveTrack('lobby');
+        fadeAudio(lobby, lobbyFadeRef, LOBBY_VOLUME, 500, false);
+      }).catch(() => {
+        setAutoplayBlocked(true);
+        setActiveTrack(null);
+      });
     } else {
       setAutoplayBlocked(false);
-      setIsPlaying(true);
-      fadeTo(audio, TARGET_VOLUME, FADE_IN_MS, false);
+      setActiveTrack('lobby');
+      fadeAudio(lobby, lobbyFadeRef, LOBBY_VOLUME, 500, false);
     }
-  }, [ensureAudio, fadeTo]);
+  }, [ensureTracks, stopCountdown, fadeAudio]);
 
-  useEffect(() => {
-    if (shouldPlay) {
-      startPlayback();
-    } else {
-      setAutoplayBlocked(false);
-      const audio = audioRef.current;
-      if (audio && !audio.paused) {
-        fadeTo(audio, 0, FADE_OUT_MS, true);
-      } else {
-        clearFade();
-        setIsPlaying(false);
+  const startCountdown = useCallback(
+    (forceResync: boolean) => {
+      const { countdown } = ensureTracks();
+      stopLobby(320);
+
+      const qKey = `${pin}:${questionIndex}`;
+      if (!forceResync && lastStartedQuestionRef.current === qKey && !countdown.paused) {
+        setAutoplayBlocked(false);
+        setActiveTrack('countdown');
+        return;
       }
-    }
-  }, [shouldPlay, startPlayback, fadeTo, clearFade]);
 
-  // If browser blocked autoplay on fresh tab load, auto-start on the very first click/keypress
+      const { questionEndsAt: endsAt, questionTimeSec: qSec, serverOffsetMs: offsetMs } =
+        timingRef.current;
+      const remSec = endsAt
+        ? Math.max(0.5, (Date.parse(endsAt) - (Date.now() + offsetMs)) / 1000)
+        : Math.max(5, qSec || 20);
+
+      const beginPlay = () => {
+        const { offsetSec, shouldLoop } = computeTailAlignedStart(countdown.duration, remSec);
+        countdown.loop = shouldLoop;
+        try {
+          countdown.currentTime = offsetSec;
+        } catch {
+          // ignore if browser hasn't buffered seek target yet
+        }
+        countdown.volume = 0;
+        const p = countdown.play();
+        if (p && typeof p.then === 'function') {
+          p.then(() => {
+            lastStartedQuestionRef.current = qKey;
+            setAutoplayBlocked(false);
+            setActiveTrack('countdown');
+            fadeAudio(countdown, countdownFadeRef, COUNTDOWN_VOLUME, 200, false);
+          }).catch(() => {
+            setAutoplayBlocked(true);
+            setActiveTrack(null);
+          });
+        } else {
+          lastStartedQuestionRef.current = qKey;
+          setAutoplayBlocked(false);
+          setActiveTrack('countdown');
+          fadeAudio(countdown, countdownFadeRef, COUNTDOWN_VOLUME, 200, false);
+        }
+      };
+
+      if (countdown.readyState >= 1) {
+        beginPlay();
+      } else {
+        const onMeta = () => {
+          countdown.removeEventListener('loadedmetadata', onMeta);
+          beginPlay();
+        };
+        countdown.addEventListener('loadedmetadata', onMeta, { once: true });
+        countdown.load();
+      }
+    },
+    [ensureTracks, stopLobby, pin, questionIndex, fadeAudio]
+  );
+
   useEffect(() => {
-    if (!shouldPlay || !autoplayBlocked) return;
+    if (targetTrack === 'lobby') {
+      startLobby();
+    } else if (targetTrack === 'countdown') {
+      startCountdown(true);
+    } else {
+      setAutoplayBlocked(false);
+      setActiveTrack(null);
+      lastStartedQuestionRef.current = null;
+      stopLobby(450);
+      stopCountdown(260);
+    }
+  }, [targetTrack, questionIndex, startLobby, startCountdown, stopLobby, stopCountdown]);
+
+  // Recover automatically on first user gesture if browser blocked autoplay
+  useEffect(() => {
+    if (!targetTrack || !autoplayBlocked) return;
     const unlock = () => {
-      startPlayback();
+      if (targetTrack === 'lobby') startLobby();
+      else if (targetTrack === 'countdown') startCountdown(true);
     };
     window.addEventListener('pointerdown', unlock, { passive: true, once: true });
     window.addEventListener('keydown', unlock, { passive: true, once: true });
@@ -205,26 +366,28 @@ export function useLobbyMusic({
       window.removeEventListener('pointerdown', unlock);
       window.removeEventListener('keydown', unlock);
     };
-  }, [shouldPlay, autoplayBlocked, startPlayback]);
+  }, [targetTrack, autoplayBlocked, startLobby, startCountdown]);
 
-  // Clean up audio element on unmount
+  // Clean up audio elements on unmount
   useEffect(() => {
     return () => {
-      clearFade();
-      const audio = audioRef.current;
-      if (audio) {
-        audio.pause();
-        audio.src = '';
-        audioRef.current = null;
-      }
+      clearFade(lobbyFadeRef);
+      clearFade(countdownFadeRef);
+      [lobbyAudioRef, countdownAudioRef].forEach((ref) => {
+        const el = ref.current;
+        if (el) {
+          el.pause();
+          el.src = '';
+          ref.current = null;
+        }
+      });
     };
   }, [clearFade]);
 
   const retryPlay = useCallback(() => {
-    if (shouldPlay) {
-      startPlayback();
-    }
-  }, [shouldPlay, startPlayback]);
+    if (targetTrack === 'lobby') startLobby();
+    else if (targetTrack === 'countdown') startCountdown(true);
+  }, [targetTrack, startLobby, startCountdown]);
 
-  return { isPlaying, autoplayBlocked, yieldedToProjector, retryPlay };
+  return { activeTrack, autoplayBlocked, yieldedToProjector, retryPlay };
 }
