@@ -10,7 +10,9 @@ import {
   playPodiumListCue,
   playPodiumPlaceReveal,
   playPodiumRankClickSound,
+  playPodiumSuspenseDrumroll,
   preloadPodiumRankSounds,
+  stopPodiumRankClickSound,
 } from '../../lib/avatarSounds';
 
 const SAVED_LIVE_SOUND_KEY = 'cspu_finals_live_sound';
@@ -174,6 +176,12 @@ export const LiveBoard: React.FC<LiveBoardProps> = ({
   onStageRef.current = onRevealStageChange;
 
   useEffect(() => {
+    if (!soundEnabled) {
+      stopPodiumRankClickSound();
+    }
+  }, [soundEnabled]);
+
+  useEffect(() => {
     onStageRef.current?.(revealStage);
   }, [revealStage]);
 
@@ -193,6 +201,8 @@ export const LiveBoard: React.FC<LiveBoardProps> = ({
     const topSnapshot = topRef.current;
     const count = topSnapshot.length;
     const winnerAvatar = topSnapshot[0]?.avatar;
+    const secondAvatar = topSnapshot[1]?.avatar;
+    const thirdAvatar = topSnapshot[2]?.avatar;
 
     if (count === 0) {
       setRevealStage(3);
@@ -213,48 +223,81 @@ export const LiveBoard: React.FC<LiveBoardProps> = ({
         ? 1000
         : 800;
 
-    // Stage 1: Reveal 3rd place
+    // Stage 1: Reveal 3rd place + auto-play 3rd place MP3 clip (~3.5s) cleanly
     if (count >= 3) {
       const t3 = cursorMs;
       timers.push(
         window.setTimeout(() => {
           setRevealStage(1);
           if (soundEnabledRef.current) {
-            playPodiumPlaceReveal(3, false);
+            playPodiumPlaceReveal(3);
           }
         }, t3)
       );
-      cursorMs += 2600;
+      timers.push(
+        window.setTimeout(() => {
+          if (soundEnabledRef.current) {
+            playPodiumRankClickSound(3, thirdAvatar);
+          }
+        }, t3 + 320)
+      );
+      // Allow 3rd-place clip (~3.56s) + brief beat to finish before 2nd place reveals
+      cursorMs += 4350;
     }
 
-    // Stage 2: Reveal 2nd place + accelerating drumroll leading into Champion
+    // Stage 2: Reveal 2nd place + auto-play 2nd place MP3 clip (~5.2s), then suspense drumroll
     if (count >= 2) {
       const t2 = cursorMs;
       timers.push(
         window.setTimeout(() => {
           setRevealStage(2);
           if (soundEnabledRef.current) {
-            playPodiumPlaceReveal(2, true);
+            playPodiumPlaceReveal(2);
           }
         }, t2)
       );
-      cursorMs += 2700;
+      timers.push(
+        window.setTimeout(() => {
+          if (soundEnabledRef.current) {
+            playPodiumRankClickSound(2, secondAvatar);
+          }
+        }, t2 + 320)
+      );
+      // Start accelerating timpani drumroll right after 2nd-place clip finishes (~5.65s)
+      timers.push(
+        window.setTimeout(() => {
+          if (soundEnabledRef.current) {
+            playPodiumSuspenseDrumroll(1.75);
+          }
+        }, t2 + 5650)
+      );
+      cursorMs += 7500;
     }
 
-    // Stage 3: Reveal 1st place Champion + Fireworks Salvo + Confetti + Grand Fanfare
+    // Stage 3: Reveal 1st place Champion + Fireworks Salvo + Confetti + Grand Fanfare,
+    // followed by 1st place MP3 clip cleanly after fanfare and applause settle (+3.1s)
     const t1 = cursorMs;
     timers.push(
       window.setTimeout(() => {
         setRevealStage(3);
         setAutoBurst((n) => n + 1);
         if (soundEnabledRef.current) {
-          playPodiumChampionReveal(winnerAvatar);
+          playPodiumChampionReveal();
         }
       }, t1)
+    );
+    timers.push(
+      window.setTimeout(() => {
+        if (soundEnabledRef.current) {
+          playPodiumRankClickSound(1, winnerAvatar);
+        }
+      }, t1 + 3100)
     );
 
     return () => {
       timers.forEach((id) => window.clearTimeout(id));
+      ceremonyKeyRef.current = null;
+      stopPodiumRankClickSound();
     };
   }, [view.phase, view.pin]);
 

@@ -696,7 +696,7 @@ function playWarmApplause(ctx: AudioContext, startTime: number, durationSec: num
 
 function scheduleVictoryAnthem(ctx: AudioContext, startTime: number): void {
   // Bright triumphant stadium/quiz-show fanfare in F major:
-  // Triplet pickup C5-C5-C5 -> F5! -> G5 -> A5! -> C6!!
+  // Triplet pickup C5-C5-C5 climbing through F5, G5, A5 to C6!
   const pickup = [
     { offset: 0.0, freq: 523.25, dur: 0.11 },
     { offset: 0.11, freq: 523.25, dur: 0.11 },
@@ -742,7 +742,7 @@ function scheduleVictoryAnthem(ctx: AudioContext, startTime: number): void {
   playWarmApplause(ctx, climax + 0.12, 2.2);
 }
 
-function playSuspenseDrumroll(ctx: AudioContext, startTime: number, durationSec = 1.7): void {
+function playSuspenseDrumroll(ctx: AudioContext, startTime: number, durationSec = 1.75): void {
   const hits = 22;
   for (let i = 0; i < hits; i++) {
     const p = i / (hits - 1);
@@ -752,6 +752,15 @@ function playSuspenseDrumroll(ctx: AudioContext, startTime: number, durationSec 
     const vol = 0.05 + p * 0.17;
     playTimpani(ctx, offset, freq, vol);
   }
+}
+
+/**
+ * Plays the accelerating suspense timpani drumroll right before #1 Champion is revealed.
+ */
+export function playPodiumSuspenseDrumroll(durationSec = 1.75): void {
+  runWithUnlockedAudio((ctx) => {
+    playSuspenseDrumroll(ctx, ctx.currentTime + 0.01, durationSec);
+  });
 }
 
 /**
@@ -767,64 +776,48 @@ export function playPodiumListCue(): void {
 }
 
 /**
- * Staged reveal cue for 3rd place or 2nd place (with optional suspense drumroll leading into 1st).
+ * Staged reveal chime for 3rd place or 2nd place.
  */
-export function playPodiumPlaceReveal(rank: 3 | 2, playDrumrollAfter = false): void {
+export function playPodiumPlaceReveal(rank: 3 | 2): void {
   runWithUnlockedAudio((ctx) => {
     const now = ctx.currentTime + 0.01;
     if (rank === 3) {
       playTimpani(ctx, now, 130.81, 0.22);
-      playBellChime(ctx, now + 0.02, 523.25, 0.4, 0.14);
-      playBellChime(ctx, now + 0.09, 659.25, 0.42, 0.12);
+      playBellChime(ctx, now + 0.02, 523.25, 0.36, 0.14);
+      playBellChime(ctx, now + 0.09, 659.25, 0.36, 0.12);
     } else {
       playTimpani(ctx, now, 146.83, 0.24);
-      playBellChime(ctx, now + 0.02, 659.25, 0.42, 0.15);
-      playBellChime(ctx, now + 0.09, 783.99, 0.45, 0.13);
-      if (playDrumrollAfter) {
-        // Starts shortly after 2nd place chime and rolls right into 1st place (~2.7s total)
-        playSuspenseDrumroll(ctx, now + 0.85, 1.7);
-      }
+      playBellChime(ctx, now + 0.02, 659.25, 0.36, 0.15);
+      playBellChime(ctx, now + 0.09, 783.99, 0.38, 0.13);
     }
   });
 }
 
 /**
- * Grand 1st-place champion brass anthem + cymbal + harp + warm applause + winner voice.
+ * Grand 1st-place champion brass anthem + cymbal + harp + warm classroom applause.
  */
-export function playPodiumChampionReveal(winnerAvatar?: number): void {
+export function playPodiumChampionReveal(): void {
   runWithUnlockedAudio((ctx) => {
     const now = ctx.currentTime + 0.01;
     scheduleVictoryAnthem(ctx, now);
-
-    if (winnerAvatar !== undefined) {
-      window.setTimeout(() => {
-        playAvatarSound(winnerAvatar);
-      }, 2400);
-    }
   });
 }
 
 /**
- * Full synchronized podium entrance celebration (auto-plays when entering Final Results).
- * Unlocks/resumes AudioContext automatically if suspended.
+ * Full synchronized podium entrance celebration.
  */
-export function playPodiumCelebration(winnerAvatar?: number): void {
-  playPodiumChampionReveal(winnerAvatar);
+export function playPodiumCelebration(): void {
+  playPodiumChampionReveal();
 }
 
 /**
  * Instant replayable congratulations fanfare + applause (triggered by the Congratulate button).
  */
 export function playCongratulateFanfare(winnerAvatar?: number): void {
+  void winnerAvatar;
   runWithUnlockedAudio((ctx) => {
     const now = ctx.currentTime + 0.01;
     scheduleVictoryAnthem(ctx, now);
-
-    if (winnerAvatar !== undefined) {
-      window.setTimeout(() => {
-        playAvatarSound(winnerAvatar);
-      }, 2400);
-    }
   });
 }
 
@@ -858,6 +851,21 @@ export function preloadPodiumRankSounds(): void {
   [1, 2, 3].forEach((rank) => {
     getPodiumRankClip(rank);
   });
+}
+
+/**
+ * Stops any currently playing podium rank voice clip cleanly.
+ */
+export function stopPodiumRankClickSound(): void {
+  if (activePodiumClip) {
+    activePodiumClip.pause();
+    try {
+      activePodiumClip.currentTime = 0;
+    } catch {
+      // ignore
+    }
+    activePodiumClip = null;
+  }
 }
 
 /**
