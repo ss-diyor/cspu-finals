@@ -116,6 +116,8 @@ export const uz = {
     musicOnProjector: 'Musiqa proyektorda',
     congratulate: 'Tabriklash',
     celebrateAgain: 'Qayta tabriklash',
+    cheerUpLowerRanks: 'Xafa boʻlish yoʻq (4+)',
+    stopCheerUp: 'Toʻxtatish · Xafa boʻlish yoʻq',
     joinButton: 'Oʻyinga kirish',
     joining: 'Ulanmoqda...',
     joinFootNote: 'Savollar asosiy ekranda (proyektorda) koʻrinadi, javobni esa telefoningizdan bosasiz.',

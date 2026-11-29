@@ -118,6 +118,8 @@ export const ru: TranslationDict = {
     musicOnProjector: 'Музыка на проекторе',
     congratulate: 'Поздравить',
     celebrateAgain: 'Поздравить снова',
+    cheerUpLowerRanks: 'Без обид (4+ места)',
+    stopCheerUp: 'Остановить · Без обид',
     joinButton: 'Войти в игру',
     joining: 'Подключение...',
     joinFootNote: 'Вопросы отображаются на главном экране. Нажимайте нужный цвет здесь.',

@@ -118,6 +118,8 @@ export const en: TranslationDict = {
     musicOnProjector: 'Music on Projector',
     congratulate: 'Congratulate',
     celebrateAgain: 'Congratulate Again',
+    cheerUpLowerRanks: 'Cheer Up (4th+)',
+    stopCheerUp: 'Stop · Cheer Up',
     joinButton: 'Join Game',
     joining: 'Joining...',
     joinFootNote: 'Questions appear on the main screen. Tap your answer color here.',

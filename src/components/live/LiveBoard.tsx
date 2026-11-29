@@ -6,13 +6,18 @@ import { BrandLogo } from '../BrandLogo';
 import { LiveAvatar, LiveOptionShape } from './LiveAvatars';
 import { PodiumFireworks } from './PodiumFireworks';
 import {
+  isPodiumCheerUpPlaying,
   playPodiumChampionReveal,
   playPodiumListCue,
   playPodiumPlaceReveal,
   playPodiumRankClickSound,
   playPodiumSuspenseDrumroll,
   preloadPodiumRankSounds,
+  stopPodiumCheerUpSound,
   stopPodiumRankClickSound,
+  subscribePodiumCheerUp,
+  togglePodiumCheerUpSound,
+  unlockAudio,
 } from '../../lib/avatarSounds';
 
 const SAVED_LIVE_SOUND_KEY = 'cspu_finals_live_sound';
@@ -48,6 +53,30 @@ export const LiveCelebrateControls: React.FC<LiveCelebrateControlsProps> = ({
   onToggleSound,
 }) => {
   const { t } = useI18n();
+  const [cheerUpPlaying, setCheerUpPlaying] = useState<boolean>(isPodiumCheerUpPlaying);
+
+  useEffect(() => {
+    const unsub = subscribePodiumCheerUp(setCheerUpPlaying);
+    return () => {
+      unsub();
+      stopPodiumCheerUpSound();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!soundEnabled) {
+      stopPodiumCheerUpSound();
+    }
+  }, [soundEnabled]);
+
+  const handleCheerUp = () => {
+    unlockAudio();
+    if (!cheerUpPlaying && !soundEnabled) {
+      onToggleSound();
+    }
+    togglePodiumCheerUpSound();
+  };
+
   return (
     <div className="flex flex-wrap items-center justify-center gap-2.5">
       <button
@@ -56,6 +85,16 @@ export const LiveCelebrateControls: React.FC<LiveCelebrateControlsProps> = ({
         className="buzz-tile buzz-c2 px-5 py-2.5 rounded-lg text-sm font-bold cursor-pointer"
       >
         {congratulatedCount > 0 ? t.live.celebrateAgain : t.live.congratulate}
+      </button>
+      <button
+        type="button"
+        onClick={handleCheerUp}
+        aria-pressed={cheerUpPlaying}
+        className={`buzz-tile px-5 py-2.5 rounded-lg text-sm font-bold cursor-pointer ${
+          cheerUpPlaying ? 'buzz-c0' : 'buzz-c4'
+        }`}
+      >
+        {cheerUpPlaying ? t.live.stopCheerUp : t.live.cheerUpLowerRanks}
       </button>
       <button
         type="button"
@@ -298,6 +337,7 @@ export const LiveBoard: React.FC<LiveBoardProps> = ({
       timers.forEach((id) => window.clearTimeout(id));
       ceremonyKeyRef.current = null;
       stopPodiumRankClickSound();
+      stopPodiumCheerUpSound();
     };
   }, [view.phase, view.pin]);
 

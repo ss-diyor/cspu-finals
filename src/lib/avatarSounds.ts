@@ -815,6 +815,7 @@ export function playPodiumCelebration(): void {
  */
 export function playCongratulateFanfare(winnerAvatar?: number): void {
   void winnerAvatar;
+  stopPodiumCheerUpSound();
   runWithUnlockedAudio((ctx) => {
     const now = ctx.currentTime + 0.01;
     scheduleVictoryAnthem(ctx, now);
@@ -827,8 +828,92 @@ const PODIUM_RANK_AUDIO_URLS: Record<number, string> = {
   3: '/audio/podium-rank-3.mp3',
 };
 
+const PODIUM_CHEER_UP_URL = '/audio/podium-cheer-up.mp3';
+
 const podiumRankClips = new Map<number, HTMLAudioElement>();
 let activePodiumClip: HTMLAudioElement | null = null;
+
+let cheerUpClip: HTMLAudioElement | null = null;
+let cheerUpPlaying = false;
+const cheerUpListeners = new Set<(playing: boolean) => void>();
+
+function notifyCheerUpState(playing: boolean): void {
+  if (cheerUpPlaying === playing) return;
+  cheerUpPlaying = playing;
+  cheerUpListeners.forEach((cb) => cb(playing));
+}
+
+function getPodiumCheerUpClip(): HTMLAudioElement | null {
+  if (typeof window === 'undefined') return null;
+  if (!cheerUpClip) {
+    const el = new Audio(PODIUM_CHEER_UP_URL);
+    el.preload = 'auto';
+    el.volume = 0.92;
+    el.addEventListener('ended', () => notifyCheerUpState(false));
+    el.addEventListener('pause', () => {
+      if (el.ended || el.currentTime === 0) {
+        notifyCheerUpState(false);
+      }
+    });
+    cheerUpClip = el;
+  }
+  return cheerUpClip;
+}
+
+export function isPodiumCheerUpPlaying(): boolean {
+  return cheerUpPlaying;
+}
+
+export function subscribePodiumCheerUp(cb: (playing: boolean) => void): () => void {
+  cheerUpListeners.add(cb);
+  cb(cheerUpPlaying);
+  return () => {
+    cheerUpListeners.delete(cb);
+  };
+}
+
+/**
+ * Stops the 4th+ morale-boost track cleanly and resets it to the beginning.
+ */
+export function stopPodiumCheerUpSound(): void {
+  if (cheerUpClip) {
+    cheerUpClip.pause();
+    try {
+      cheerUpClip.currentTime = 0;
+    } catch {
+      // ignore
+    }
+  }
+  notifyCheerUpState(false);
+}
+
+/**
+ * Toggles the manual 4th+ morale-boost track ("Xafa bo'lish yo'q!").
+ * Stops any playing rank 1/2/3 clip so audio tracks never overlap.
+ */
+export function togglePodiumCheerUpSound(): boolean {
+  if (cheerUpPlaying) {
+    stopPodiumCheerUpSound();
+    return false;
+  }
+  const clip = getPodiumCheerUpClip();
+  if (!clip) return false;
+
+  stopPodiumRankClickSound();
+  try {
+    clip.currentTime = 0;
+  } catch {
+    // ignore
+  }
+  notifyCheerUpState(true);
+  const p = clip.play();
+  if (p && typeof p.catch === 'function') {
+    p.catch(() => {
+      notifyCheerUpState(false);
+    });
+  }
+  return true;
+}
 
 function getPodiumRankClip(rank: number): HTMLAudioElement | null {
   if (typeof window === 'undefined') return null;
@@ -845,12 +930,13 @@ function getPodiumRankClip(rank: number): HTMLAudioElement | null {
 }
 
 /**
- * Pre-buffers the 1st/2nd/3rd place MP3 clips when entering Final Results for instant 0ms tap playback.
+ * Pre-buffers the 1st/2nd/3rd place MP3 clips and the 4th+ cheer-up track on Final Results.
  */
 export function preloadPodiumRankSounds(): void {
   [1, 2, 3].forEach((rank) => {
     getPodiumRankClip(rank);
   });
+  getPodiumCheerUpClip();
 }
 
 /**
@@ -870,9 +956,10 @@ export function stopPodiumRankClickSound(): void {
 
 /**
  * Plays the custom MP3 clip for 1st, 2nd, or 3rd place when its avatar is clicked on the podium.
- * Automatically stops any previously playing podium clip so clips never overlap.
+ * Automatically stops any previously playing podium clip or cheer-up track so clips never overlap.
  */
 export function playPodiumRankClickSound(rank: number, fallbackAvatar?: number): void {
+  stopPodiumCheerUpSound();
   const clip = getPodiumRankClip(rank);
   if (!clip) {
     if (fallbackAvatar !== undefined) playAvatarSound(fallbackAvatar);
