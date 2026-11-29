@@ -216,6 +216,7 @@ export const LiveDisplayPage: React.FC<LiveDisplayPageProps> = ({ pin, onExit })
                   winnerAvatar={view.top[0]?.avatar}
                   soundEnabled={soundEnabled}
                   congratulatedCount={congratulatedCount}
+                  showCheerUp
                   onCongratulate={handleCongratulate}
                   onToggleSound={handleToggleSound}
                 />

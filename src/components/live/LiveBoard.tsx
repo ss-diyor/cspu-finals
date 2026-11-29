@@ -43,6 +43,7 @@ interface LiveCelebrateControlsProps {
   winnerAvatar?: number;
   soundEnabled: boolean;
   congratulatedCount: number;
+  showCheerUp?: boolean;
   onCongratulate: () => void;
   onToggleSound: () => void;
 }
@@ -50,6 +51,7 @@ interface LiveCelebrateControlsProps {
 export const LiveCelebrateControls: React.FC<LiveCelebrateControlsProps> = ({
   soundEnabled,
   congratulatedCount,
+  showCheerUp = false,
   onCongratulate,
   onToggleSound,
 }) => {
@@ -57,18 +59,19 @@ export const LiveCelebrateControls: React.FC<LiveCelebrateControlsProps> = ({
   const [cheerUpPlaying, setCheerUpPlaying] = useState<boolean>(isPodiumCheerUpPlaying);
 
   useEffect(() => {
+    if (!showCheerUp) return;
     const unsub = subscribePodiumCheerUp(setCheerUpPlaying);
     return () => {
       unsub();
       stopPodiumCheerUpSound();
     };
-  }, []);
+  }, [showCheerUp]);
 
   useEffect(() => {
-    if (!soundEnabled) {
+    if (showCheerUp && !soundEnabled) {
       stopPodiumCheerUpSound();
     }
-  }, [soundEnabled]);
+  }, [showCheerUp, soundEnabled]);
 
   const handleCheerUp = () => {
     unlockAudio();
@@ -87,16 +90,18 @@ export const LiveCelebrateControls: React.FC<LiveCelebrateControlsProps> = ({
       >
         {congratulatedCount > 0 ? t.live.celebrateAgain : t.live.congratulate}
       </button>
-      <button
-        type="button"
-        onClick={handleCheerUp}
-        aria-pressed={cheerUpPlaying}
-        className={`buzz-tile px-5 py-2.5 rounded-lg text-sm font-bold cursor-pointer ${
-          cheerUpPlaying ? 'buzz-c0' : 'buzz-c4'
-        }`}
-      >
-        {cheerUpPlaying ? t.live.stopCheerUp : t.live.cheerUpLowerRanks}
-      </button>
+      {showCheerUp && (
+        <button
+          type="button"
+          onClick={handleCheerUp}
+          aria-pressed={cheerUpPlaying}
+          className={`buzz-tile px-5 py-2.5 rounded-lg text-sm font-bold cursor-pointer ${
+            cheerUpPlaying ? 'buzz-c0' : 'buzz-c4'
+          }`}
+        >
+          {cheerUpPlaying ? t.live.stopCheerUp : t.live.cheerUpLowerRanks}
+        </button>
+      )}
       <button
         type="button"
         onClick={onToggleSound}
@@ -240,7 +245,7 @@ export const LiveBoard: React.FC<LiveBoardProps> = ({
     const key = `${view.pin}:final`;
     if (ceremonyKeyRef.current === key) return;
     ceremonyKeyRef.current = key;
-    preloadPodiumRankSounds();
+    preloadPodiumRankSounds(!view.me);
 
     const topSnapshot = topRef.current;
     const count = topSnapshot.length;

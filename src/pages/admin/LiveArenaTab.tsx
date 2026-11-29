@@ -443,6 +443,7 @@ export const LiveArenaTab: React.FC = () => {
                 winnerAvatar={hostView.top[0]?.avatar}
                 soundEnabled={soundEnabled}
                 congratulatedCount={congratulatedCount}
+                showCheerUp
                 onCongratulate={() => {
                   setConfettiBurst((n) => n + 1);
                   setCongratulatedCount((c) => c + 1);

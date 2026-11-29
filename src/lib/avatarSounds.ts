@@ -930,13 +930,15 @@ function getPodiumRankClip(rank: number): HTMLAudioElement | null {
 }
 
 /**
- * Pre-buffers the 1st/2nd/3rd place MP3 clips and the 4th+ cheer-up track on Final Results.
+ * Pre-buffers the 1st/2nd/3rd place MP3 clips (and optionally the host-only 4th+ cheer-up track).
  */
-export function preloadPodiumRankSounds(): void {
+export function preloadPodiumRankSounds(includeCheerUp = false): void {
   [1, 2, 3].forEach((rank) => {
     getPodiumRankClip(rank);
   });
-  getPodiumCheerUpClip();
+  if (includeCheerUp) {
+    getPodiumCheerUpClip();
+  }
 }
 
 /**
