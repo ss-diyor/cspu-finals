@@ -112,6 +112,8 @@ export const uz = {
     pickAvatar: 'Qahramoningizni tanlang',
     soundOn: 'Ovoz yoqilgan',
     soundOff: 'Ovoz oʻchirilgan',
+    tapToPlayMusic: 'Lobby musiqasini yoqish',
+    musicOnProjector: 'Musiqa proyektorda',
     congratulate: 'Tabriklash',
     celebrateAgain: 'Qayta tabriklash',
     joinButton: 'Oʻyinga kirish',

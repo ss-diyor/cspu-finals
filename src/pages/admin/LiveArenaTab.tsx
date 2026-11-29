@@ -17,6 +17,7 @@ import {
   writeLiveSoundEnabled,
 } from '../../components/live/LiveBoard';
 import { playCongratulateFanfare, unlockAudio } from '../../lib/avatarSounds';
+import { useLobbyMusic } from '../../lib/lobbyMusic';
 
 export const LiveArenaTab: React.FC = () => {
   const { t, errorText } = useI18n();
@@ -35,6 +36,13 @@ export const LiveArenaTab: React.FC = () => {
   const [confettiBurst, setConfettiBurst] = useState(1);
   const [congratulatedCount, setCongratulatedCount] = useState(0);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(readLiveSoundEnabled);
+
+  const hostLobbyMusic = useLobbyMusic({
+    active: Boolean(activePin && hostView?.phase === 'lobby'),
+    enabled: soundEnabled,
+    pin: activePin ?? '',
+    role: 'host',
+  });
 
   // Create Game Modal state
   const [createOpen, setCreateOpen] = useState(false);
@@ -313,6 +321,39 @@ export const LiveArenaTab: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            {hostView.phase === 'lobby' && soundEnabled && hostLobbyMusic.autoplayBlocked && (
+              <button
+                type="button"
+                onClick={() => {
+                  unlockAudio();
+                  hostLobbyMusic.retryPlay();
+                }}
+                className="buzz-c2 px-3 py-2 rounded-md text-xs font-bold cursor-pointer"
+              >
+                {t.live.tapToPlayMusic}
+              </button>
+            )}
+            {hostView.phase === 'lobby' && soundEnabled && hostLobbyMusic.yieldedToProjector && (
+              <span className="px-2.5 py-1.5 rounded-md bg-[#E7EEF6] text-[#1D3557] text-xs font-medium">
+                {t.live.musicOnProjector}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                const next = !soundEnabled;
+                setSoundEnabled(next);
+                writeLiveSoundEnabled(next);
+                if (next) unlockAudio();
+              }}
+              className={`px-3 py-2 rounded-md text-xs font-medium cursor-pointer transition-colors ${
+                soundEnabled
+                  ? 'bg-[#E7EEF6] text-[#1D3557]'
+                  : 'bg-[#EFEDE6] text-[#767D8A]'
+              }`}
+            >
+              {soundEnabled ? t.live.soundOn : t.live.soundOff}
+            </button>
             <button
               type="button"
               onClick={() => handleCopyJoinLink(hostView.pin)}

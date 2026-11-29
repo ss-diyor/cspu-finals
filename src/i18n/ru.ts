@@ -114,6 +114,8 @@ export const ru: TranslationDict = {
     pickAvatar: 'Выберите персонажа',
     soundOn: 'Звук включён',
     soundOff: 'Без звука',
+    tapToPlayMusic: 'Включить музыку лобби',
+    musicOnProjector: 'Музыка на проекторе',
     congratulate: 'Поздравить',
     celebrateAgain: 'Поздравить снова',
     joinButton: 'Войти в игру',

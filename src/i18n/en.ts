@@ -114,6 +114,8 @@ export const en: TranslationDict = {
     pickAvatar: 'Pick your character',
     soundOn: 'Sound on',
     soundOff: 'Sound muted',
+    tapToPlayMusic: 'Start Lobby Music',
+    musicOnProjector: 'Music on Projector',
     congratulate: 'Congratulate',
     celebrateAgain: 'Congratulate Again',
     joinButton: 'Join Game',

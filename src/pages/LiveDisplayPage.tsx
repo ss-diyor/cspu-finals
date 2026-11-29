@@ -12,6 +12,7 @@ import {
 import { BrandLogo } from '../components/BrandLogo';
 import { BrandLoader } from '../components/BrandLoader';
 import { playCongratulateFanfare, unlockAudio } from '../lib/avatarSounds';
+import { useLobbyMusic } from '../lib/lobbyMusic';
 
 interface LiveDisplayPageProps {
   pin: string;
@@ -28,6 +29,13 @@ export const LiveDisplayPage: React.FC<LiveDisplayPageProps> = ({ pin, onExit })
   const [confettiBurst, setConfettiBurst] = useState(1);
   const [congratulatedCount, setCongratulatedCount] = useState(0);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(readLiveSoundEnabled);
+
+  const lobbyMusic = useLobbyMusic({
+    active: view?.phase === 'lobby',
+    enabled: soundEnabled,
+    pin,
+    role: 'display',
+  });
 
   const inFlightRef = useRef(false);
   const queuedRef = useRef(false);
@@ -128,6 +136,18 @@ export const LiveDisplayPage: React.FC<LiveDisplayPageProps> = ({ pin, onExit })
         </div>
 
         <div className="flex items-center gap-2">
+          {view?.phase === 'lobby' && soundEnabled && lobbyMusic.autoplayBlocked && (
+            <button
+              type="button"
+              onClick={() => {
+                unlockAudio();
+                lobbyMusic.retryPlay();
+              }}
+              className="buzz-c2 px-3 py-1.5 rounded-md text-xs font-bold cursor-pointer"
+            >
+              {t.live.tapToPlayMusic}
+            </button>
+          )}
           <button
             type="button"
             onClick={handleToggleSound}
