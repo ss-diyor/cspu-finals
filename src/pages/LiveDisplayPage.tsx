@@ -41,6 +41,7 @@ export const LiveDisplayPage: React.FC<LiveDisplayPageProps> = ({ pin, onExit })
     questionEndsAt: view?.question?.ends_at ?? null,
     questionTimeSec: view?.question?.time_sec ?? view?.question_time_sec ?? 20,
     serverOffsetMs,
+    isPaused: Boolean(view?.is_paused),
   });
 
   const liveReactions = useLiveReactionFeed(pin);

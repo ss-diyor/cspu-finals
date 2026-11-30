@@ -2,8 +2,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useI18n } from '../../i18n';
 import type { LiveGameView } from '../../types/quiz';
 import { TimerBar } from '../TimerBar';
+import { Modal } from '../Modal';
 import { BrandLogo } from '../BrandLogo';
 import { LiveAvatar, LiveOptionShape } from './LiveAvatars';
+import { LiveQrCode } from './LiveQrCode';
 import { getLobbyPlayerPalette } from './LiveReactions';
 import { PodiumFireworks } from './PodiumFireworks';
 import {
@@ -214,6 +216,7 @@ export const LiveBoard: React.FC<LiveBoardProps> = ({
   const q = view.question;
 
   const [autoBurst, setAutoBurst] = useState(0);
+  const [qrZoomOpen, setQrZoomOpen] = useState(false);
   // Podium ceremony stage: 0 = ranks #4+ shown & Top 3 hidden, 1 = #3 revealed, 2 = #2 revealed, 3 = #1 Champion revealed
   const [revealStage, setRevealStage] = useState(0);
   const ceremonyKeyRef = useRef<string | null>(null);
@@ -353,9 +356,10 @@ export const LiveBoard: React.FC<LiveBoardProps> = ({
 
   const effectiveBurst = confettiBurst + autoBurst;
 
-  // 1. LOBBY — 6-DIGIT COLORED PIN KEYS + ANIMATED AVATAR CHIPS
+  // 1. LOBBY — 6-DIGIT COLORED PIN KEYS + SCANNABLE QR CODE + MULTI-COLOR PLAYER FRAMES
   if (view.phase === 'lobby') {
     const digits = view.pin.split('');
+    const joinUrl = `${window.location.origin}/live?pin=${view.pin}`;
     return (
       <div className="space-y-8 text-center py-4 sm:py-6">
         <div className="space-y-4">
@@ -367,33 +371,71 @@ export const LiveBoard: React.FC<LiveBoardProps> = ({
                 : 'w-12 h-12 sm:w-14 sm:h-14 mx-auto'
             }
           />
-          <div className="space-y-3">
-            <div className="text-xs sm:text-sm uppercase tracking-wider font-medium text-[#4E5563]">
-              {t.live.joinWithPinAt.replace('{host}', window.location.host)}
+          <div className="flex flex-col md:flex-row items-center justify-center gap-6 sm:gap-8">
+            <div className="space-y-3">
+              <div className="text-xs sm:text-sm uppercase tracking-wider font-medium text-[#4E5563]">
+                {t.live.joinWithPinAt.replace('{host}', window.location.host)}
+              </div>
+              <div
+                aria-label={`PIN ${view.pin}`}
+                className="flex items-center justify-center gap-2 sm:gap-3.5 flex-wrap py-2"
+              >
+                {digits.map((d, i) => (
+                  <span
+                    key={`${view.pin}-d-${i}`}
+                    className={`buzz-dg buzz-anim-drop buzz-dg-${i % 4} font-mono-tabular font-bold rounded-xl px-3.5 sm:px-5 py-2.5 sm:py-3.5 leading-none ${
+                      isProjector
+                        ? 'text-5xl sm:text-7xl lg:text-8xl'
+                        : 'text-3xl sm:text-5xl lg:text-6xl'
+                    }`}
+                    style={{ animationDelay: `${i * 65}ms` }}
+                  >
+                    {d}
+                  </span>
+                ))}
+              </div>
+              <div className="font-academic text-xl sm:text-2xl font-semibold text-[#181A1F]">
+                {view.title}
+              </div>
             </div>
-            <div
-              aria-label={`PIN ${view.pin}`}
-              className="flex items-center justify-center gap-2 sm:gap-3.5 flex-wrap py-2"
+
+            <button
+              type="button"
+              onClick={() => setQrZoomOpen(true)}
+              title={t.live.enlargeQrHint}
+              className="shrink-0 rounded-2xl p-3 flex flex-col items-center gap-1.5 cursor-pointer transition-transform hover:scale-[1.03] active:scale-[0.98]"
+              style={{
+                backgroundColor: '#FFFFFF',
+                boxShadow: '0 6px 20px rgba(24, 26, 31, 0.12)',
+              }}
             >
-              {digits.map((d, i) => (
-                <span
-                  key={`${view.pin}-d-${i}`}
-                  className={`buzz-dg buzz-anim-drop buzz-dg-${i % 4} font-mono-tabular font-bold rounded-xl px-3.5 sm:px-5 py-2.5 sm:py-3.5 leading-none ${
-                    isProjector
-                      ? 'text-5xl sm:text-7xl lg:text-8xl'
-                      : 'text-3xl sm:text-5xl lg:text-6xl'
-                  }`}
-                  style={{ animationDelay: `${i * 65}ms` }}
-                >
-                  {d}
-                </span>
-              ))}
-            </div>
-            <div className="font-academic text-xl sm:text-2xl font-semibold text-[#181A1F]">
-              {view.title}
-            </div>
+              <LiveQrCode value={joinUrl} size={isProjector ? 156 : 112} />
+              <span
+                className="text-[11px] font-semibold tracking-wide uppercase"
+                style={{ color: '#4E5563' }}
+              >
+                {t.live.scanToJoin}
+              </span>
+            </button>
           </div>
         </div>
+
+        <Modal
+          open={qrZoomOpen}
+          onClose={() => setQrZoomOpen(false)}
+          title={t.live.scanToJoin}
+          maxWidthClass="max-w-sm"
+        >
+          <div className="flex flex-col items-center gap-4 text-center py-2">
+            <div className="rounded-2xl p-4" style={{ backgroundColor: '#FFFFFF' }}>
+              <LiveQrCode value={joinUrl} size={260} />
+            </div>
+            <div className="font-mono-tabular text-3xl font-bold tracking-[0.18em] text-[#1D3557]">
+              {view.pin}
+            </div>
+            <div className="text-xs text-[#4E5563] break-all">{joinUrl}</div>
+          </div>
+        </Modal>
 
         <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#EFEDE6] text-sm sm:text-base font-medium text-[#181A1F]">
           <span className="font-mono-tabular font-bold text-[#1D3557]">{view.player_count}</span>
@@ -497,6 +539,11 @@ export const LiveBoard: React.FC<LiveBoardProps> = ({
                 {t.live.doublePointsBadge}
               </span>
             )}
+            {view.is_paused && (
+              <span className="text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded bg-[#F7EFE1] text-[#9A6316]">
+                {t.live.pausedBadge}
+              </span>
+            )}
           </div>
 
           <span className="font-mono-tabular text-sm sm:text-base font-semibold text-[#4E5563]">
@@ -510,7 +557,9 @@ export const LiveBoard: React.FC<LiveBoardProps> = ({
           endsAt={q.ends_at}
           totalSeconds={q.time_sec}
           serverOffsetMs={serverOffsetMs}
-          label={t.room.timeRemaining}
+          isPaused={Boolean(view.is_paused)}
+          pausedRemainingMs={view.paused_remaining_ms ?? null}
+          label={view.is_paused ? t.live.pausedBadge : t.room.timeRemaining}
           onExpire={onTimerExpire}
         />
 
@@ -578,6 +627,11 @@ export const LiveBoard: React.FC<LiveBoardProps> = ({
                 {t.live.doublePointsBadge}
               </span>
             )}
+            {view.is_paused && (
+              <span className="text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded bg-[#F7EFE1] text-[#9A6316]">
+                {t.live.pausedBadge}
+              </span>
+            )}
           </div>
           <span className="font-mono-tabular text-xs sm:text-sm text-[#4E5563]">
             {t.live.answeredOf
@@ -586,12 +640,14 @@ export const LiveBoard: React.FC<LiveBoardProps> = ({
           </span>
         </div>
 
-        {!isLastQ && view.reveal_ends_at && autoSec > 0 && (
+        {!isLastQ && autoSec > 0 && (view.reveal_ends_at || (view.is_paused && (view.paused_remaining_ms ?? 0) > 0)) && (
           <TimerBar
-            endsAt={view.reveal_ends_at}
+            endsAt={view.reveal_ends_at ?? null}
             totalSeconds={autoSec}
             serverOffsetMs={serverOffsetMs}
-            label={t.room.nextIn}
+            isPaused={Boolean(view.is_paused)}
+            pausedRemainingMs={view.paused_remaining_ms ?? null}
+            label={view.is_paused ? t.live.pausedBadge : t.room.nextIn}
             onExpire={onTimerExpire}
           />
         )}

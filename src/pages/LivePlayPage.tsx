@@ -663,9 +663,17 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
             endsAt={q.ends_at}
             totalSeconds={q.time_sec}
             serverOffsetMs={serverOffsetMs}
-            label={t.room.timeRemaining}
+            isPaused={Boolean(view.is_paused)}
+            pausedRemainingMs={view.paused_remaining_ms ?? null}
+            label={view.is_paused ? t.live.pausedBadge : t.room.timeRemaining}
             onExpire={scheduleTimerExpireFetch}
           />
+
+          {view.is_paused && (
+            <div className="mt-3 rounded-lg bg-[#F7EFE1] text-[#9A6316] px-4 py-2.5 text-sm font-semibold text-center">
+              {t.live.pausedBanner}
+            </div>
+          )}
 
           {showText && (
             <div className="sheet rounded-xl p-4 sm:p-5 mt-3.5 space-y-3">
@@ -698,10 +706,12 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
                 <button
                   key={opt.id}
                   type="button"
-                  disabled={submitting}
+                  disabled={submitting || Boolean(view.is_paused)}
                   aria-label={`Answer ${OPTION_LETTERS[idx] ?? idx + 1}`}
                   onClick={() => void handlePickOption(opt.id)}
-                  className={`buzz-tile buzz-anim-pop buzz-c${idx % 6} rounded-2xl cursor-pointer flex ${
+                  className={`buzz-tile buzz-anim-pop buzz-c${idx % 6} rounded-2xl flex ${
+                    view.is_paused ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
+                  } ${
                     showText
                       ? 'flex-row items-center justify-start gap-4 px-5 py-4 text-left min-h-[84px]'
                       : 'flex-col items-center justify-center gap-2 min-h-[140px]'
@@ -778,14 +788,16 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
           )}
 
           {view.question_index + 1 < view.total_questions &&
-            view.reveal_ends_at &&
-            (view.auto_advance_sec ?? 4) > 0 && (
+            (view.auto_advance_sec ?? 4) > 0 &&
+            (view.reveal_ends_at || (view.is_paused && (view.paused_remaining_ms ?? 0) > 0)) && (
               <div className="w-full max-w-sm mt-4 rounded-xl bg-[#FFFFFF] text-[#181A1F] px-4 py-3 text-left">
                 <TimerBar
-                  endsAt={view.reveal_ends_at}
+                  endsAt={view.reveal_ends_at ?? null}
                   totalSeconds={view.auto_advance_sec ?? 4}
                   serverOffsetMs={serverOffsetMs}
-                  label={t.room.nextIn}
+                  isPaused={Boolean(view.is_paused)}
+                  pausedRemainingMs={view.paused_remaining_ms ?? null}
+                  label={view.is_paused ? t.live.pausedBadge : t.room.nextIn}
                   onExpire={scheduleTimerExpireFetch}
                 />
               </div>

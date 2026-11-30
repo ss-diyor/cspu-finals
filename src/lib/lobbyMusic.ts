@@ -26,6 +26,8 @@ interface UseLiveArenaMusicOptions {
   questionTimeSec?: number;
   /** Server-to-client clock offset in milliseconds */
   serverOffsetMs?: number;
+  /** Temporarily pauses countdown music while host has paused the game */
+  isPaused?: boolean;
 }
 
 export interface UseLiveArenaMusicResult {
@@ -70,6 +72,7 @@ export function useLiveArenaMusic({
   questionEndsAt = null,
   questionTimeSec = 20,
   serverOffsetMs = 0,
+  isPaused = false,
 }: UseLiveArenaMusicOptions): UseLiveArenaMusicResult {
   const lobbyAudioRef = useRef<HTMLAudioElement | null>(null);
   const countdownAudioRef = useRef<HTMLAudioElement | null>(null);
@@ -216,7 +219,7 @@ export function useLiveArenaMusic({
     enabled && !(role === 'host' && yieldedToProjector)
       ? phase === 'lobby'
         ? 'lobby'
-        : phase === 'question'
+        : phase === 'question' && !isPaused
           ? 'countdown'
           : null
       : null;

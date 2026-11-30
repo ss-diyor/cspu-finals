@@ -10,6 +10,7 @@ import type {
   GenerateOtpInput,
   Group,
   JoinSessionResult,
+  LiveGameAnalytics,
   LiveGameSettingsCheck,
   LiveGameSummary,
   LiveGameView,
@@ -783,13 +784,24 @@ export const supabaseService: QuizService = {
     const { data, error } = await client.rpc('live_create_game', {
       ...baseParams,
       p_allow_custom_avatar: input.allow_custom_avatar ?? true,
+      p_allow_late_join: input.allow_late_join ?? true,
     });
 
     if (error && (error.code === 'PGRST202' || /live_create_game/i.test(error.message))) {
-      // Fallback gracefully if migration_013 has not yet been applied
-      const retry = await client.rpc('live_create_game', baseParams);
-      if (retry.error) throw new Error(retry.error.message);
-      return retry.data as { id: string; pin: string; title: string; total_questions: number };
+      // Fallback gracefully if migration_017 or migration_013 has not yet been applied
+      const retry13 = await client.rpc('live_create_game', {
+        ...baseParams,
+        p_allow_custom_avatar: input.allow_custom_avatar ?? true,
+      });
+      if (!retry13.error) {
+        return retry13.data as { id: string; pin: string; title: string; total_questions: number };
+      }
+      if (retry13.error.code === 'PGRST202' || /live_create_game/i.test(retry13.error.message)) {
+        const retryBase = await client.rpc('live_create_game', baseParams);
+        if (retryBase.error) throw new Error(retryBase.error.message);
+        return retryBase.data as { id: string; pin: string; title: string; total_questions: number };
+      }
+      throw new Error(retry13.error.message);
     }
     if (error) throw new Error(error.message);
     return data as { id: string; pin: string; title: string; total_questions: number };
@@ -808,6 +820,13 @@ export const supabaseService: QuizService = {
     return data as LiveGameView;
   },
 
+  async liveTogglePause(pin: string): Promise<LiveGameView> {
+    const client = requireClient();
+    const { data, error } = await client.rpc('live_toggle_pause', { p_pin: pin });
+    if (error) throw new Error(error.message);
+    return data as LiveGameView;
+  },
+
   async liveFinishEarly(pin: string): Promise<LiveGameView> {
     const client = requireClient();
     const { data, error } = await client.rpc('live_finish_early', { p_pin: pin });
@@ -815,17 +834,25 @@ export const supabaseService: QuizService = {
     return data as LiveGameView;
   },
 
+  async liveGetAnalytics(pin: string): Promise<LiveGameAnalytics> {
+    const client = requireClient();
+    const { data, error } = await client.rpc('live_get_analytics', { p_pin: pin });
+    if (error) throw new Error(error.message);
+    return data as LiveGameAnalytics;
+  },
+
   async liveCheckGameSettings(pin: string): Promise<LiveGameSettingsCheck> {
     const client = requireClient();
     const { data, error } = await client.rpc('live_check_game_settings', { p_pin: pin });
     if (error || !data || typeof data !== 'object') {
-      return { exists: true, phase: null, allow_custom_avatar: true };
+      return { exists: true, phase: null, allow_custom_avatar: true, allow_late_join: true };
     }
     const row = data as Partial<LiveGameSettingsCheck>;
     return {
       exists: Boolean(row.exists),
       phase: row.phase ?? null,
       allow_custom_avatar: row.allow_custom_avatar !== false,
+      allow_late_join: row.allow_late_join !== false,
     };
   },
 

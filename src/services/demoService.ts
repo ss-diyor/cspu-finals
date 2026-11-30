@@ -8,6 +8,7 @@ import type {
   GenerateOtpInput,
   Group,
   JoinSessionResult,
+  LiveGameAnalytics,
   LiveGamePhase,
   LiveGameSettingsCheck,
   LiveGameSummary,
@@ -78,6 +79,9 @@ interface DemoLiveGame {
   double_points_every: number;
   show_question_on_player: boolean;
   allow_custom_avatar?: boolean;
+  allow_late_join?: boolean;
+  is_paused?: boolean;
+  paused_remaining_ms?: number | null;
   auto_advance_sec?: number;
   reveal_ends_at?: string | null;
   created_at: string;
@@ -1769,6 +1773,9 @@ export const demoService: QuizService = {
       double_points_every: Math.max(0, input.double_points_every || 0),
       show_question_on_player: Boolean(input.show_question_on_player),
       allow_custom_avatar: input.allow_custom_avatar !== false,
+      allow_late_join: input.allow_late_join !== false,
+      is_paused: false,
+      paused_remaining_ms: null,
       auto_advance_sec: Math.min(30, Math.max(0, input.auto_advance_sec ?? 4)),
       reveal_ends_at: null,
       created_at: new Date().toISOString(),
@@ -1815,10 +1822,14 @@ export const demoService: QuizService = {
         game.question_started_at = nowIso;
         game.question_ends_at = new Date(nowMs + qTime * 1000).toISOString();
         game.reveal_ends_at = null;
+        game.is_paused = false;
+        game.paused_remaining_ms = null;
       } else {
         game.phase = 'final';
         game.question_ends_at = null;
         game.reveal_ends_at = null;
+        game.is_paused = false;
+        game.paused_remaining_ms = null;
       }
     } else if (game.phase === 'question') {
       revealDemoLiveGame(store, game);
@@ -1826,6 +1837,53 @@ export const demoService: QuizService = {
 
     saveStore(store);
     broadcastDemoLivePulse(cleanPin, game.phase);
+    return buildDemoLiveView(store, game, 'host', null);
+  },
+
+  async liveTogglePause(pin: string): Promise<LiveGameView> {
+    const store = loadStore();
+    const cleanPin = pin.replace(/[^0-9]/g, '');
+    const game = (store.liveGames ?? []).find((g) => g.pin === cleanPin);
+    if (!game) throw new Error('LIVE_GAME_NOT_FOUND');
+    if (game.phase !== 'question' && game.phase !== 'reveal') {
+      return buildDemoLiveView(store, game, 'host', null);
+    }
+
+    const nowMs = Date.now();
+    const hasNext = game.question_index + 1 < game.question_order.length;
+    if (!game.is_paused) {
+      if (game.phase === 'question') {
+        const endMs = game.question_ends_at ? Date.parse(game.question_ends_at) : nowMs;
+        game.paused_remaining_ms = Math.max(1000, endMs - nowMs);
+        game.question_ends_at = null;
+      } else {
+        const endMs = game.reveal_ends_at ? Date.parse(game.reveal_ends_at) : 0;
+        game.paused_remaining_ms = endMs > nowMs ? Math.max(1000, endMs - nowMs) : 0;
+        game.reveal_ends_at = null;
+      }
+      game.is_paused = true;
+      saveStore(store);
+      broadcastDemoLivePulse(cleanPin, 'paused');
+    } else {
+      const remMs = Math.max(0, game.paused_remaining_ms ?? 0);
+      if (game.phase === 'question') {
+        const q = store.questions.find((x) => x.id === game.question_order[game.question_index]);
+        const qTime =
+          q?.time_limit_sec && q.time_limit_sec >= 5 && q.time_limit_sec <= 180
+            ? q.time_limit_sec
+            : game.question_time_sec;
+        const clamped = Math.max(1000, Math.min(qTime * 1000, remMs));
+        game.question_started_at = new Date(nowMs - Math.max(0, qTime * 1000 - clamped)).toISOString();
+        game.question_ends_at = new Date(nowMs + clamped).toISOString();
+      } else {
+        game.reveal_ends_at =
+          hasNext && remMs > 0 ? new Date(nowMs + Math.max(1000, remMs)).toISOString() : null;
+      }
+      game.is_paused = false;
+      game.paused_remaining_ms = null;
+      saveStore(store);
+      broadcastDemoLivePulse(cleanPin, 'resumed');
+    }
     return buildDemoLiveView(store, game, 'host', null);
   },
 
@@ -1842,10 +1900,93 @@ export const demoService: QuizService = {
       game.phase = 'final';
       game.question_ends_at = null;
       game.reveal_ends_at = null;
+      game.is_paused = false;
+      game.paused_remaining_ms = null;
       saveStore(store);
       broadcastDemoLivePulse(cleanPin, 'final');
     }
     return buildDemoLiveView(store, game, 'host', null);
+  },
+
+  async liveGetAnalytics(pin: string): Promise<LiveGameAnalytics> {
+    const store = loadStore();
+    const cleanPin = pin.replace(/[^0-9]/g, '');
+    const game = (store.liveGames ?? []).find((g) => g.pin === cleanPin);
+    if (!game) throw new Error('LIVE_GAME_NOT_FOUND');
+
+    const players = (store.livePlayers ?? []).filter((p) => p.game_id === game.id);
+    const answers = (store.liveAnswers ?? []).filter((a) => a.game_id === game.id);
+    const maxAnsIdx = answers.reduce((m, a) => Math.max(m, a.question_index + 1), 0);
+    const played = Math.max(
+      game.question_index >= 0 ? Math.min(game.question_order.length, game.question_index + 1) : 0,
+      maxAnsIdx
+    );
+
+    const leaderboard = [...players]
+      .sort((a, b) => b.score - a.score || a.joined_at.localeCompare(b.joined_at))
+      .map((p, idx) => {
+        const pAns = answers.filter((a) => a.player_id === p.id);
+        const correct = pAns.filter((a) => a.is_correct === true).length;
+        const incorrect = pAns.filter((a) => a.is_correct === false).length;
+        const avgMs = pAns.length
+          ? Math.round(pAns.reduce((s, a) => s + a.response_time_ms, 0) / pAns.length)
+          : 0;
+        return {
+          rank: idx + 1,
+          id: p.id,
+          nickname: p.nickname,
+          score: p.score,
+          streak: p.streak,
+          correct_count: correct,
+          incorrect_count: incorrect,
+          unanswered_count: Math.max(0, played - (correct + incorrect)),
+          accuracy_pct: played > 0 ? Math.round((correct / played) * 1000) / 10 : 0,
+          avg_time_ms: avgMs,
+        };
+      });
+
+    const allQuizQs = store.questions
+      .filter((x) => x.quiz_id === game.quiz_id)
+      .sort((a, b) => a.position - b.position);
+
+    const questions = game.question_order.slice(0, played).map((qid, qIdx) => {
+      const q = store.questions.find((x) => x.id === qid);
+      const qAns = answers.filter((a) => a.question_index === qIdx);
+      const correct = qAns.filter((a) => a.is_correct === true).length;
+      const incorrect = qAns.filter((a) => a.is_correct === false).length;
+      const avgMs = qAns.length
+        ? Math.round(qAns.reduce((s, a) => s + a.response_time_ms, 0) / qAns.length)
+        : 0;
+      const bankNum = q ? allQuizQs.findIndex((x) => x.id === q.id) + 1 : null;
+      return {
+        index: qIdx,
+        bank_number: bankNum && bankNum > 0 ? bankNum : null,
+        variant: q?.variant ?? null,
+        prompt: q?.prompt ?? '',
+        answered_count: qAns.length,
+        correct_count: correct,
+        incorrect_count: incorrect,
+        unanswered_count: Math.max(0, players.length - qAns.length),
+        accuracy_pct: qAns.length > 0 ? Math.round((correct / qAns.length) * 1000) / 10 : 0,
+        avg_time_ms: avgMs,
+        options: (q?.options ?? []).map((opt) => ({
+          id: opt.id,
+          text: opt.text,
+          is_correct: Boolean(q?.correct_option_ids.includes(opt.id)),
+          vote_count: qAns.filter((a) => a.option_id === opt.id).length,
+        })),
+      };
+    });
+
+    return {
+      pin: game.pin,
+      title: game.title,
+      total_questions: game.question_order.length,
+      questions_played: played,
+      player_count: players.length,
+      leaderboard,
+      questions,
+    };
   },
 
   async liveCheckGameSettings(pin: string): Promise<LiveGameSettingsCheck> {
@@ -1853,12 +1994,13 @@ export const demoService: QuizService = {
     const cleanPin = pin.replace(/[^0-9]/g, '');
     const game = (store.liveGames ?? []).find((g) => g.pin === cleanPin);
     if (!game) {
-      return { exists: false, phase: null, allow_custom_avatar: true };
+      return { exists: false, phase: null, allow_custom_avatar: true, allow_late_join: true };
     }
     return {
       exists: true,
       phase: game.phase,
       allow_custom_avatar: game.allow_custom_avatar !== false,
+      allow_late_join: game.allow_late_join !== false,
     };
   },
 
@@ -1891,7 +2033,9 @@ export const demoService: QuizService = {
       }
     }
 
-    if (game.phase !== 'lobby') throw new Error('LIVE_GAME_ALREADY_STARTED');
+    if (game.phase === 'final' || (game.phase !== 'lobby' && game.allow_late_join === false)) {
+      throw new Error('LIVE_GAME_ALREADY_STARTED');
+    }
     const cleanNick = nickname.trim().slice(0, 20);
     if (!cleanNick) throw new Error('NICKNAME_REQUIRED');
     if (
@@ -1985,7 +2129,7 @@ export const demoService: QuizService = {
     const game = (store.liveGames ?? []).find((g) => g.id === player.game_id);
     if (!game) throw new Error('LIVE_GAME_NOT_FOUND');
 
-    if (game.phase === 'question') {
+    if (game.phase === 'question' && !game.is_paused) {
       const nowMs = Date.now();
       let revealed = false;
       if (game.question_ends_at && nowMs > Date.parse(game.question_ends_at) + 1000) {
@@ -2040,6 +2184,7 @@ export const demoService: QuizService = {
     if (!game) throw new Error('LIVE_GAME_NOT_FOUND');
 
     if (
+      !game.is_paused &&
       game.phase === 'question' &&
       game.question_ends_at &&
       Date.now() >= Date.parse(game.question_ends_at)
@@ -2050,6 +2195,7 @@ export const demoService: QuizService = {
     }
 
     if (
+      !game.is_paused &&
       game.phase === 'reveal' &&
       game.reveal_ends_at &&
       Date.now() >= Date.parse(game.reveal_ends_at)
@@ -2165,6 +2311,8 @@ function revealDemoLiveGame(store: DemoStore, game: DemoLiveGame): void {
 
   game.phase = 'reveal';
   game.question_ends_at = null;
+  game.is_paused = false;
+  game.paused_remaining_ms = null;
   const hasNextQuestion = game.question_index + 1 < game.question_order.length;
   const autoSec = game.auto_advance_sec ?? 4;
   game.reveal_ends_at =
@@ -2187,9 +2335,13 @@ function advanceDemoLiveFromReveal(store: DemoStore, game: DemoLiveGame): void {
     game.question_started_at = nowIso;
     game.question_ends_at = new Date(nowMs + qTime * 1000).toISOString();
     game.reveal_ends_at = null;
+    game.is_paused = false;
+    game.paused_remaining_ms = null;
   } else {
     // Last question: wait for admin to open final results manually
     game.reveal_ends_at = null;
+    game.is_paused = false;
+    game.paused_remaining_ms = null;
   }
 }
 
@@ -2304,6 +2456,9 @@ function buildDemoLiveView(
     player_count: players.length,
     show_question_on_player: game.show_question_on_player,
     allow_custom_avatar: game.allow_custom_avatar !== false,
+    allow_late_join: game.allow_late_join !== false,
+    is_paused: Boolean(game.is_paused),
+    paused_remaining_ms: game.paused_remaining_ms ?? null,
     double_points_every: game.double_points_every,
     question_time_sec: game.question_time_sec,
     auto_advance_sec: game.auto_advance_sec ?? 4,

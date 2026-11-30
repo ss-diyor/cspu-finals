@@ -8,6 +8,7 @@ import type {
   GenerateOtpInput,
   Group,
   JoinSessionResult,
+  LiveGameAnalytics,
   LiveGameSettingsCheck,
   LiveGameSummary,
   LiveGameView,
@@ -60,7 +61,9 @@ export interface QuizService {
   createLiveGame(input: CreateLiveGameInput): Promise<{ id: string; pin: string; title: string; total_questions: number }>;
   deleteLiveGame(pin: string): Promise<void>;
   liveHostNext(pin: string): Promise<LiveGameView>;
+  liveTogglePause(pin: string): Promise<LiveGameView>;
   liveFinishEarly(pin: string): Promise<LiveGameView>;
+  liveGetAnalytics(pin: string): Promise<LiveGameAnalytics>;
   liveCheckGameSettings(pin: string): Promise<LiveGameSettingsCheck>;
   liveJoinPlayer(
     pin: string,

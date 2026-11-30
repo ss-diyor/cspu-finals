@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '../../i18n';
 import type {
+  LiveGameAnalytics,
   LiveGameSummary,
   LiveGameView,
   QuestionSelectionMode,
@@ -19,6 +20,8 @@ import {
 } from '../../components/live/LiveBoard';
 import { LiveReactionOverlay } from '../../components/live/LiveReactions';
 import { playCongratulateFanfare, unlockAudio } from '../../lib/avatarSounds';
+import { exportLiveLeaderboardCsv, exportLiveQuestionsCsv } from '../../lib/csvExport';
+import { formatDurationMs } from '../../lib/format';
 import { useLiveReactionFeed } from '../../lib/liveReactions';
 import { useLiveArenaMusic } from '../../lib/lobbyMusic';
 
@@ -39,6 +42,9 @@ export const LiveArenaTab: React.FC = () => {
   const [confettiBurst, setConfettiBurst] = useState(1);
   const [congratulatedCount, setCongratulatedCount] = useState(0);
   const [finishEarlyOpen, setFinishEarlyOpen] = useState(false);
+  const [analytics, setAnalytics] = useState<LiveGameAnalytics | null>(null);
+  const [analyticsLoading, setAnalyticsLoading] = useState(false);
+  const [showAllAnalyticsQs, setShowAllAnalyticsQs] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(readLiveSoundEnabled);
 
   const hostArenaMusic = useLiveArenaMusic({
@@ -50,6 +56,7 @@ export const LiveArenaTab: React.FC = () => {
     questionEndsAt: hostView?.question?.ends_at ?? null,
     questionTimeSec: hostView?.question?.time_sec ?? hostView?.question_time_sec ?? 20,
     serverOffsetMs,
+    isPaused: Boolean(hostView?.is_paused),
   });
 
   const liveReactions = useLiveReactionFeed(activePin);
@@ -68,6 +75,7 @@ export const LiveArenaTab: React.FC = () => {
   const [doubleEvery, setDoubleEvery] = useState<number>(5);
   const [showOnPlayer, setShowOnPlayer] = useState<boolean>(false);
   const [allowCustomAvatar, setAllowCustomAvatar] = useState<boolean>(true);
+  const [allowLateJoin, setAllowLateJoin] = useState<boolean>(true);
   const [creating, setCreating] = useState(false);
 
   const loadList = useCallback(async () => {
@@ -237,6 +245,7 @@ export const LiveArenaTab: React.FC = () => {
         time_per_question: timePerQ,
         show_question_on_player: showOnPlayer,
         allow_custom_avatar: allowCustomAvatar,
+        allow_late_join: allowLateJoin,
         double_points_every: doubleEvery,
         auto_advance_sec: autoAdvanceSec,
         range_start: isCustomRange ? safeRangeStart : null,
@@ -268,6 +277,22 @@ export const LiveArenaTab: React.FC = () => {
     }
   };
 
+  const handleTogglePause = async () => {
+    if (!activePin || busy) return;
+    unlockAudio();
+    setBusy(true);
+    setError(null);
+    try {
+      const next = await quizService.liveTogglePause(activePin);
+      setServerOffsetMs(Date.parse(next.server_now) - Date.now());
+      setHostView(next);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleFinishEarly = async () => {
     if (!activePin || busy) return;
     unlockAudio();
@@ -285,6 +310,100 @@ export const LiveArenaTab: React.FC = () => {
       setBusy(false);
     }
   };
+
+  // Load full Live Arena analytics automatically when reaching the Final Podium
+  const finalPinKey = activePin && hostView?.phase === 'final' ? activePin : null;
+  useEffect(() => {
+    if (!finalPinKey) {
+      setAnalytics(null);
+      setShowAllAnalyticsQs(false);
+      return;
+    }
+    let cancelled = false;
+    setAnalyticsLoading(true);
+    void quizService
+      .liveGetAnalytics(finalPinKey)
+      .then((res) => {
+        if (!cancelled) setAnalytics(res);
+      })
+      .catch(() => {
+        if (!cancelled) setAnalytics(null);
+      })
+      .finally(() => {
+        if (!cancelled) setAnalyticsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [finalPinKey]);
+
+  // Keyboard & presentation clicker shortcuts (Space / Enter / PageDown / ArrowRight = next, P = pause)
+  const shortcutStateRef = useRef({
+    activePin,
+    hostView,
+    busy,
+    createOpen,
+    finishEarlyOpen,
+    handleHostNext,
+    handleTogglePause,
+  });
+  shortcutStateRef.current = {
+    activePin,
+    hostView,
+    busy,
+    createOpen,
+    finishEarlyOpen,
+    handleHostNext,
+    handleTogglePause,
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const s = shortcutStateRef.current;
+      if (!s.activePin || !s.hostView || s.busy || s.createOpen || s.finishEarlyOpen) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.tagName === 'BUTTON' ||
+          target.tagName === 'A' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      const v = s.hostView;
+      const isLast = v.question_index + 1 >= v.total_questions;
+      const canPauseNow =
+        v.phase === 'question' ||
+        (v.phase === 'reveal' && !isLast && (v.auto_advance_sec ?? 4) > 0);
+
+      if (e.code === 'KeyP' && canPauseNow) {
+        e.preventDefault();
+        void s.handleTogglePause();
+        return;
+      }
+
+      if (
+        (e.code === 'Space' ||
+          e.code === 'Enter' ||
+          e.code === 'PageDown' ||
+          e.code === 'ArrowRight') &&
+        v.phase !== 'final' &&
+        !(v.phase === 'lobby' && v.player_count === 0)
+      ) {
+        e.preventDefault();
+        void s.handleHostNext();
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const handleClearPlayerAvatar = async (playerId: string) => {
     if (!activePin) return;
@@ -341,6 +460,9 @@ export const LiveArenaTab: React.FC = () => {
     const isLastQ = hostView.question_index + 1 >= hostView.total_questions;
     const canFinishEarly =
       hostView.phase === 'question' || (hostView.phase === 'reveal' && !isLastQ);
+    const canPause =
+      hostView.phase === 'question' ||
+      (hostView.phase === 'reveal' && !isLastQ && (hostView.auto_advance_sec ?? 4) > 0);
     const currentQNum = Math.max(1, hostView.question_index + 1);
     const actionLabel =
       hostView.phase === 'lobby'
@@ -483,6 +605,21 @@ export const LiveArenaTab: React.FC = () => {
               />
             )}
 
+            {canPause && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleTogglePause()}
+                className={`py-3 px-4 rounded-md text-sm font-medium cursor-pointer transition-colors ${
+                  hostView.is_paused
+                    ? 'bg-[#F7EFE1] text-[#9A6316] hover:bg-[#EFE2C6]'
+                    : 'btn-secondary'
+                }`}
+              >
+                {hostView.is_paused ? t.admin.resumeSession : t.admin.pauseSession}
+              </button>
+            )}
+
             {canFinishEarly && (
               <button
                 type="button"
@@ -514,6 +651,180 @@ export const LiveArenaTab: React.FC = () => {
             </button>
           </div>
         </div>
+
+        {hostView.phase !== 'final' && (
+          <div className="text-xs text-[#767D8A] text-right font-mono-tabular px-1">
+            {t.live.keyboardShortcutHint}
+          </div>
+        )}
+
+        {/* Host-Only Final Results Analytics + Excel/CSV Export + Hardest Questions */}
+        {hostView.phase === 'final' && (
+          <section className="sheet rounded-2xl p-6 sm:p-8 space-y-6">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="space-y-1">
+                <h2 className="font-academic text-xl sm:text-2xl font-semibold text-[#181A1F]">
+                  {t.live.analyticsHeading}
+                </h2>
+                {analytics && (
+                  <p className="text-xs sm:text-sm text-[#4E5563] font-mono-tabular">
+                    {t.live.analyticsSummary
+                      .replace('{players}', String(analytics.player_count))
+                      .replace('{played}', String(analytics.questions_played))
+                      .replace('{total}', String(analytics.total_questions))}
+                  </p>
+                )}
+              </div>
+
+              {analytics && (
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => exportLiveLeaderboardCsv(analytics)}
+                    className="btn-primary text-xs sm:text-sm py-2 px-4"
+                  >
+                    {t.live.exportLeaderboardCsv}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => exportLiveQuestionsCsv(analytics)}
+                    className="btn-secondary text-xs sm:text-sm py-2 px-4"
+                  >
+                    {t.live.exportQuestionsCsv}
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {analyticsLoading && !analytics ? (
+              <BrandLoader size="sm" className="py-6" />
+            ) : analytics && analytics.questions.length > 0 ? (
+              (() => {
+                const answeredQs = analytics.questions.filter((item) => item.answered_count > 0);
+                const sortedByHardest = [...answeredQs].sort(
+                  (a, b) => a.accuracy_pct - b.accuracy_pct || a.index - b.index
+                );
+                const displayed = showAllAnalyticsQs
+                  ? analytics.questions
+                  : sortedByHardest.slice(0, 5);
+                return (
+                  <div className="space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-xs uppercase tracking-wider font-semibold text-[#767D8A]">
+                        {showAllAnalyticsQs
+                          ? t.live.allQuestionsAnalysis
+                          : t.live.hardestQuestionsHeading}
+                      </h3>
+                      {analytics.questions.length > 5 && (
+                        <button
+                          type="button"
+                          onClick={() => setShowAllAnalyticsQs((v) => !v)}
+                          className="btn-ghost text-xs py-1 px-2.5"
+                        >
+                          {showAllAnalyticsQs
+                            ? t.live.showHardestOnly
+                            : t.live.showAllPlayedQuestions.replace(
+                                '{count}',
+                                String(analytics.questions.length)
+                              )}
+                        </button>
+                      )}
+                    </div>
+
+                    {displayed.length === 0 ? (
+                      <p className="text-sm text-[#767D8A]">{t.live.noAnswersForAnalytics}</p>
+                    ) : (
+                      <div className="space-y-2.5">
+                        {displayed.map((item) => {
+                          const accBg =
+                            item.accuracy_pct < 50
+                              ? 'bg-[#F8E8E8] text-[#9E2A2B]'
+                              : item.accuracy_pct < 80
+                                ? 'bg-[#F7EFE1] text-[#9A6316]'
+                                : 'bg-[#E5F2EC] text-[#1F6B48]';
+                          const barColor =
+                            item.accuracy_pct < 50
+                              ? '#9E2A2B'
+                              : item.accuracy_pct < 80
+                                ? '#9A6316'
+                                : '#1F6B48';
+                          const correctOpts = item.options.filter((o) => o.is_correct);
+                          return (
+                            <div
+                              key={`ana-q-${item.index}`}
+                              className="rounded-xl bg-[#F6F5F0] p-4 space-y-2.5"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="font-mono-tabular font-bold px-2 py-0.5 rounded bg-[#EFEDE6] text-[#181A1F]">
+                                    #{item.index + 1}
+                                  </span>
+                                  {item.bank_number && (
+                                    <span className="font-mono-tabular text-[#767D8A]">
+                                      {t.admin.bankNumberTag.replace(
+                                        '{num}',
+                                        String(item.bank_number)
+                                      )}
+                                    </span>
+                                  )}
+                                  {item.variant && (
+                                    <span className="font-mono-tabular px-2 py-0.5 rounded bg-[#E7EEF6] text-[#1D3557]">
+                                      {item.variant}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="flex flex-wrap items-center gap-2 font-mono-tabular">
+                                  <span className={`font-bold px-2 py-0.5 rounded ${accBg}`}>
+                                    {item.accuracy_pct}% ({item.correct_count}/{item.answered_count})
+                                  </span>
+                                  {item.avg_time_ms > 0 && (
+                                    <span className="text-[#767D8A]">
+                                      {formatDurationMs(item.avg_time_ms)}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+
+                              <p className="text-sm font-medium text-[#181A1F] leading-snug whitespace-pre-line">
+                                {item.prompt}
+                              </p>
+
+                              <div className="h-1.5 w-full rounded-full bg-[#E5E2D9] overflow-hidden">
+                                <div
+                                  className="h-full rounded-full"
+                                  style={{
+                                    width: `${Math.max(2, Math.min(100, item.accuracy_pct))}%`,
+                                    backgroundColor: barColor,
+                                  }}
+                                />
+                              </div>
+
+                              {correctOpts.length > 0 && (
+                                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                                  <span className="text-xs font-medium text-[#767D8A]">
+                                    {t.practice.correctAnswer}:
+                                  </span>
+                                  {correctOpts.map((co) => (
+                                    <span
+                                      key={co.id}
+                                      className="text-xs font-semibold px-2.5 py-0.5 rounded bg-[#E5F2EC] text-[#1F6B48]"
+                                    >
+                                      {co.text}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()
+            ) : null}
+          </section>
+        )}
 
         <Modal
           open={finishEarlyOpen && canFinishEarly}
@@ -994,13 +1305,19 @@ export const LiveArenaTab: React.FC = () => {
             </div>
           </div>
 
-          {/* Allow Custom Player Photo Avatars Toggle */}
-          <div className="rounded-lg bg-[#F2F0EA] p-1">
+          {/* Custom Avatar & Late Join Toggles */}
+          <div className="rounded-lg bg-[#F2F0EA] p-1 space-y-1">
             <ToggleSwitch
               checked={allowCustomAvatar}
               onChange={setAllowCustomAvatar}
               label={t.live.allowCustomAvatarLabel}
               description={t.live.allowCustomAvatarDesc}
+            />
+            <ToggleSwitch
+              checked={allowLateJoin}
+              onChange={setAllowLateJoin}
+              label={t.live.allowLateJoinLabel}
+              description={t.live.allowLateJoinDesc}
             />
           </div>
 

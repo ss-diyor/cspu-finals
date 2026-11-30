@@ -1,4 +1,4 @@
-import type { OtpCode, SessionStatistics } from '../types/quiz';
+import type { LiveGameAnalytics, OtpCode, SessionStatistics } from '../types/quiz';
 import { formatDurationMs } from './format';
 
 function escapeCsvCell(value: string | number | null | undefined): string {
@@ -118,6 +118,75 @@ export function exportOtpsCsv(groupCode: string, otps: OtpCode[]): void {
     o.expires_at ?? '',
   ]);
   downloadCsvFile(`${groupCode.toLowerCase()}-otp-codes.csv`, [header, ...rows]);
+}
+
+export function exportLiveLeaderboardCsv(analytics: LiveGameAnalytics): void {
+  const header = [
+    'Rank',
+    'Nickname',
+    'Points',
+    'Correct',
+    'Incorrect',
+    'Unanswered',
+    'Questions Played',
+    'Accuracy (%)',
+    'Avg Response Time',
+  ];
+  const rows = analytics.leaderboard.map((row) => [
+    row.rank,
+    row.nickname,
+    row.score,
+    row.correct_count,
+    row.incorrect_count,
+    row.unanswered_count,
+    analytics.questions_played,
+    row.accuracy_pct,
+    formatDurationMs(row.avg_time_ms),
+  ]);
+  const safeName = `${analytics.title}-pin-${analytics.pin}`
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/(^-|-$)/g, '');
+  downloadCsvFile(`${safeName || 'live-arena'}-leaderboard.csv`, [header, ...rows]);
+}
+
+export function exportLiveQuestionsCsv(analytics: LiveGameAnalytics): void {
+  const header = [
+    'Question #',
+    'Bank #',
+    'Variant',
+    'Prompt',
+    'Answered',
+    'Correct',
+    'Incorrect',
+    'Unanswered',
+    'Accuracy (%)',
+    'Avg Response Time',
+    'Option Breakdown',
+  ];
+  const rows = analytics.questions.map((q) => [
+    q.index + 1,
+    q.bank_number ?? q.index + 1,
+    q.variant ?? '',
+    q.prompt,
+    q.answered_count,
+    q.correct_count,
+    q.incorrect_count,
+    q.unanswered_count,
+    q.accuracy_pct,
+    formatDurationMs(q.avg_time_ms),
+    q.options
+      .map(
+        (opt, i) =>
+          `${String.fromCharCode(65 + i)}${opt.is_correct ? '*' : ''}: ${opt.text} (${opt.vote_count})`
+      )
+      .join(' | '),
+  ]);
+  const safeName = `${analytics.title}-pin-${analytics.pin}`
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/(^-|-$)/g, '');
+  downloadCsvFile(`${safeName || 'live-arena'}-questions.csv`, [header, ...rows]);
 }
 
 export function downloadTextFile(filename: string, content: string, mime = 'text/plain;charset=utf-8'): void {

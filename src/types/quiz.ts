@@ -80,6 +80,7 @@ export interface LiveGameSummary {
   player_count: number;
   show_question_on_player: boolean;
   allow_custom_avatar?: boolean;
+  allow_late_join?: boolean;
   question_time_sec: number;
   double_points_every: number;
   auto_advance_sec?: number;
@@ -90,6 +91,7 @@ export interface LiveGameSettingsCheck {
   exists: boolean;
   phase: LiveGamePhase | null;
   allow_custom_avatar: boolean;
+  allow_late_join?: boolean;
 }
 
 export interface LivePlayerChip {
@@ -158,6 +160,9 @@ export interface LiveGameView {
   player_count: number;
   show_question_on_player: boolean;
   allow_custom_avatar?: boolean;
+  allow_late_join?: boolean;
+  is_paused?: boolean;
+  paused_remaining_ms?: number | null;
   double_points_every: number;
   question_time_sec: number;
   auto_advance_sec?: number;
@@ -166,6 +171,50 @@ export interface LiveGameView {
   question: LiveQuestionPayload | null;
   top: LiveLeaderboardEntry[];
   me: LiveMeState | null;
+}
+
+export interface LiveAnalyticsPlayerRow {
+  rank: number;
+  id: string;
+  nickname: string;
+  score: number;
+  streak: number;
+  correct_count: number;
+  incorrect_count: number;
+  unanswered_count: number;
+  accuracy_pct: number;
+  avg_time_ms: number;
+}
+
+export interface LiveAnalyticsQuestionOption {
+  id: string;
+  text: string;
+  is_correct: boolean;
+  vote_count: number;
+}
+
+export interface LiveAnalyticsQuestionRow {
+  index: number;
+  bank_number: number | null;
+  variant: string | null;
+  prompt: string;
+  answered_count: number;
+  correct_count: number;
+  incorrect_count: number;
+  unanswered_count: number;
+  accuracy_pct: number;
+  avg_time_ms: number;
+  options: LiveAnalyticsQuestionOption[];
+}
+
+export interface LiveGameAnalytics {
+  pin: string;
+  title: string;
+  total_questions: number;
+  questions_played: number;
+  player_count: number;
+  leaderboard: LiveAnalyticsPlayerRow[];
+  questions: LiveAnalyticsQuestionRow[];
 }
 
 export interface LiveJoinResult {
@@ -186,6 +235,7 @@ export interface CreateLiveGameInput {
   time_per_question: number;
   show_question_on_player: boolean;
   allow_custom_avatar?: boolean;
+  allow_late_join?: boolean;
   double_points_every: number;
   auto_advance_sec?: number;
   range_start?: number | null;
