@@ -38,6 +38,7 @@ export const LiveArenaTab: React.FC = () => {
   const [copiedLink, setCopiedLink] = useState(false);
   const [confettiBurst, setConfettiBurst] = useState(1);
   const [congratulatedCount, setCongratulatedCount] = useState(0);
+  const [finishEarlyOpen, setFinishEarlyOpen] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(readLiveSoundEnabled);
 
   const hostArenaMusic = useLiveArenaMusic({
@@ -267,6 +268,24 @@ export const LiveArenaTab: React.FC = () => {
     }
   };
 
+  const handleFinishEarly = async () => {
+    if (!activePin || busy) return;
+    unlockAudio();
+    setBusy(true);
+    setError(null);
+    try {
+      const next = await quizService.liveFinishEarly(activePin);
+      setServerOffsetMs(Date.parse(next.server_now) - Date.now());
+      setHostView(next);
+      setFinishEarlyOpen(false);
+      void loadList();
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleClearPlayerAvatar = async (playerId: string) => {
     if (!activePin) return;
     try {
@@ -320,6 +339,9 @@ export const LiveArenaTab: React.FC = () => {
   // ============================================================================
   if (activePin && hostView) {
     const isLastQ = hostView.question_index + 1 >= hostView.total_questions;
+    const canFinishEarly =
+      hostView.phase === 'question' || (hostView.phase === 'reveal' && !isLastQ);
+    const currentQNum = Math.max(1, hostView.question_index + 1);
     const actionLabel =
       hostView.phase === 'lobby'
         ? t.live.startGame
@@ -461,6 +483,17 @@ export const LiveArenaTab: React.FC = () => {
               />
             )}
 
+            {canFinishEarly && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setFinishEarlyOpen(true)}
+                className="btn-danger py-3 px-4 text-sm"
+              >
+                {t.live.finishEarlyButton}
+              </button>
+            )}
+
             <button
               type="button"
               disabled={busy || (hostView.phase === 'lobby' && hostView.player_count === 0)}
@@ -469,6 +502,7 @@ export const LiveArenaTab: React.FC = () => {
                   setActivePin(null);
                   setHostView(null);
                   setCongratulatedCount(0);
+                  setFinishEarlyOpen(false);
                   setCreateOpen(true);
                 } else {
                   void handleHostNext();
@@ -480,6 +514,41 @@ export const LiveArenaTab: React.FC = () => {
             </button>
           </div>
         </div>
+
+        <Modal
+          open={finishEarlyOpen && canFinishEarly}
+          onClose={() => {
+            if (!busy) setFinishEarlyOpen(false);
+          }}
+          title={t.live.finishEarlyModalTitle}
+          maxWidthClass="max-w-md"
+        >
+          <div className="space-y-5">
+            <p className="text-sm text-[#4E5563] leading-relaxed">
+              {t.live.finishEarlyModalDesc
+                .replace('{current}', String(currentQNum))
+                .replace('{total}', String(hostView.total_questions))}
+            </p>
+            <div className="flex items-center justify-end gap-2.5 pt-1">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setFinishEarlyOpen(false)}
+                className="btn-secondary text-sm"
+              >
+                {t.app.cancel}
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleFinishEarly()}
+                className="btn-danger text-sm"
+              >
+                {busy ? t.app.saving : t.live.finishEarlyConfirm}
+              </button>
+            </div>
+          </div>
+        </Modal>
 
         <LiveReactionOverlay reactions={liveReactions} phase={hostView.phase} />
       </div>

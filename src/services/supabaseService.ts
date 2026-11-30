@@ -808,6 +808,13 @@ export const supabaseService: QuizService = {
     return data as LiveGameView;
   },
 
+  async liveFinishEarly(pin: string): Promise<LiveGameView> {
+    const client = requireClient();
+    const { data, error } = await client.rpc('live_finish_early', { p_pin: pin });
+    if (error) throw new Error(error.message);
+    return data as LiveGameView;
+  },
+
   async liveCheckGameSettings(pin: string): Promise<LiveGameSettingsCheck> {
     const client = requireClient();
     const { data, error } = await client.rpc('live_check_game_settings', { p_pin: pin });

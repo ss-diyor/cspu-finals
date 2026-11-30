@@ -1829,6 +1829,25 @@ export const demoService: QuizService = {
     return buildDemoLiveView(store, game, 'host', null);
   },
 
+  async liveFinishEarly(pin: string): Promise<LiveGameView> {
+    const store = loadStore();
+    const cleanPin = pin.replace(/[^0-9]/g, '');
+    const game = (store.liveGames ?? []).find((g) => g.pin === cleanPin);
+    if (!game) throw new Error('LIVE_GAME_NOT_FOUND');
+
+    if (game.phase === 'question') {
+      revealDemoLiveGame(store, game);
+    }
+    if (game.phase !== 'final') {
+      game.phase = 'final';
+      game.question_ends_at = null;
+      game.reveal_ends_at = null;
+      saveStore(store);
+      broadcastDemoLivePulse(cleanPin, 'final');
+    }
+    return buildDemoLiveView(store, game, 'host', null);
+  },
+
   async liveCheckGameSettings(pin: string): Promise<LiveGameSettingsCheck> {
     const store = loadStore();
     const cleanPin = pin.replace(/[^0-9]/g, '');

@@ -60,6 +60,7 @@ export interface QuizService {
   createLiveGame(input: CreateLiveGameInput): Promise<{ id: string; pin: string; title: string; total_questions: number }>;
   deleteLiveGame(pin: string): Promise<void>;
   liveHostNext(pin: string): Promise<LiveGameView>;
+  liveFinishEarly(pin: string): Promise<LiveGameView>;
   liveCheckGameSettings(pin: string): Promise<LiveGameSettingsCheck>;
   liveJoinPlayer(
     pin: string,
