@@ -906,29 +906,47 @@ export const LiveBoard: React.FC<LiveBoardProps> = ({
           )}
         </div>
 
-        {/* Ranks #4..#10 — Announced FIRST to build suspense before Top 3 */}
+        {/* Ranks #4..#N — Announced FIRST to build suspense before Top 3; displays ALL participants */}
         {top.length > 3 && (
-          <div className="space-y-2 max-w-2xl mx-auto">
-            {top.slice(3).map((r, idx) => (
-              <div
-                key={r.id}
-                className="buzz-anim-rise rounded-lg bg-[#F6F5F0] px-4 py-2.5 flex items-center justify-between gap-3"
-                style={{ animationDelay: `${0.08 + idx * 0.14}s` }}
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <span className="font-mono-tabular text-sm font-bold text-[#767D8A] w-6">
-                    #{r.rank}
-                  </span>
-                  <LiveAvatar avatar={r.avatar} avatarUrl={r.avatar_url} className="w-8 h-8" />
-                  <span className="font-semibold text-sm text-[#181A1F] truncate">
-                    {r.nickname}
-                  </span>
-                </div>
-                <span className="font-mono-tabular text-base font-bold text-[#1D3557]">
-                  {r.score}
-                </span>
-              </div>
-            ))}
+          <div className={`${top.length > 10 ? 'max-w-4xl' : 'max-w-2xl'} mx-auto space-y-2.5`}>
+            <div className="text-xs uppercase tracking-wider font-semibold text-[#767D8A] text-center font-mono-tabular">
+              {t.live.finalOtherRanks
+                .replace('{end}', String(top.length))
+                .replace('{total}', String(top.length))}
+            </div>
+            <div
+              className={
+                top.length > 10
+                  ? 'grid grid-cols-1 md:grid-cols-2 gap-2'
+                  : 'space-y-2'
+              }
+            >
+              {top.slice(3).map((r, idx) => {
+                const isMe = Boolean(view.me && view.me.id === r.id);
+                return (
+                  <div
+                    key={r.id}
+                    className={`buzz-anim-rise rounded-lg px-4 py-2.5 flex items-center justify-between gap-3 ${
+                      isMe ? 'bg-[#E7EEF6]' : 'bg-[#F6F5F0]'
+                    }`}
+                    style={{ animationDelay: `${Math.min(1.5, 0.06 + idx * 0.06)}s` }}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="font-mono-tabular text-sm font-bold text-[#767D8A] w-9 shrink-0">
+                        #{r.rank}
+                      </span>
+                      <LiveAvatar avatar={r.avatar} avatarUrl={r.avatar_url} className="w-8 h-8" />
+                      <span className="font-semibold text-sm text-[#181A1F] truncate">
+                        {r.nickname}
+                      </span>
+                    </div>
+                    <span className="font-mono-tabular text-base font-bold text-[#1D3557] shrink-0">
+                      {r.score}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         )}
       </div>

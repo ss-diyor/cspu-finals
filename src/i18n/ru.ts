@@ -156,6 +156,7 @@ export const ru: TranslationDict = {
     answeredOf: 'Ответили {answered} из {total}',
     leaderboardHeading: 'Таблица лидеров',
     finalResultsHeading: 'Итоговые результаты',
+    finalOtherRanks: 'Места 4–{end} · Всего {total} участников',
     ceremonyLowerRanks: '4-е место и ниже',
     ceremonyBronze: 'Объявлено 3-е место',
     ceremonySilver: 'Объявлено 2-е место',

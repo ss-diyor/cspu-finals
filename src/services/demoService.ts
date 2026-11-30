@@ -2290,7 +2290,7 @@ function buildDemoLiveView(
     auto_advance_sec: game.auto_advance_sec ?? 4,
     reveal_ends_at: game.reveal_ends_at ?? null,
     players:
-      role !== 'player'
+      role !== 'player' && game.phase === 'lobby'
         ? players.map((p) => ({
             id: p.id,
             nickname: p.nickname,
@@ -2300,7 +2300,7 @@ function buildDemoLiveView(
           }))
         : [],
     question: questionPayload,
-    top: game.phase === 'final' ? ranked.slice(0, 10) : game.phase === 'reveal' ? ranked.slice(0, 5) : [],
+    top: game.phase === 'final' ? ranked : game.phase === 'reveal' ? ranked.slice(0, 5) : [],
     me,
   };
 }

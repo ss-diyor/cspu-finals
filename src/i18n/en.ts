@@ -156,6 +156,7 @@ export const en: TranslationDict = {
     answeredOf: '{answered} of {total} answered',
     leaderboardHeading: 'Leaderboard',
     finalResultsHeading: 'Final Results',
+    finalOtherRanks: 'Ranks 4–{end} · {total} participants',
     ceremonyLowerRanks: '4th place and below',
     ceremonyBronze: '3rd place revealed',
     ceremonySilver: '2nd place revealed',

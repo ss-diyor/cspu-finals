@@ -154,6 +154,7 @@ export const uz = {
     answeredOf: '{answered} / {total} javob berdi',
     leaderboardHeading: 'Yetakchilar jadvali',
     finalResultsHeading: 'Yakuniy natijalar',
+    finalOtherRanks: '4–{end}-oʻrinlar · Jami {total} ishtirokchi',
     ceremonyLowerRanks: '4-oʻrin va undan keyingilar',
     ceremonyBronze: '3-oʻrin eʼlon qilindi',
     ceremonySilver: '2-oʻrin eʼlon qilindi',
