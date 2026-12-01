@@ -615,5 +615,60 @@ html.dark .buzz-dg-2 { color: #f5b21b; }
       buzz-avatar-cheer 0.68s cubic-bezier(0.22, 1, 0.36, 1) 0.16s backwards,
       buzz-champ-float 2.6s ease-in-out 0.95s infinite;
   }
+
+  /* Living 2.5D Character Micro-Animations (staggered per avatar instance) */
+  .av-live-svg .av-head {
+    transform-box: fill-box;
+    transform-origin: 50% 85%;
+    animation: av-idle-bob 3.6s ease-in-out var(--av-delay, 0s) infinite;
+  }
+
+  .av-live-svg .av-eyes {
+    transform-box: fill-box;
+    transform-origin: 50% 50%;
+    animation: av-eye-blink var(--av-blink-dur, 4.6s) ease-in-out var(--av-delay, 0s) infinite;
+  }
+
+  .av-live-svg .av-ears {
+    transform-box: fill-box;
+    transform-origin: 50% 90%;
+    animation: av-ear-perk 4.2s ease-in-out var(--av-delay, 0s) infinite;
+  }
+}
+
+@keyframes av-idle-bob {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  35% {
+    transform: translateY(-0.9px) rotate(-1.3deg);
+  }
+  70% {
+    transform: translateY(-0.4px) rotate(1.3deg);
+  }
+}
+
+@keyframes av-eye-blink {
+  0%, 44%, 48%, 94%, 100% {
+    transform: scaleY(1);
+  }
+  46% {
+    transform: scaleY(0.08);
+  }
+  96% {
+    transform: scaleY(0.1);
+  }
+}
+
+@keyframes av-ear-perk {
+  0%, 76%, 100% {
+    transform: translateY(0px) scaleY(1);
+  }
+  82% {
+    transform: translateY(-1px) scaleY(1.06);
+  }
+  88% {
+    transform: translateY(0px) scaleY(0.98);
+  }
 }
 
