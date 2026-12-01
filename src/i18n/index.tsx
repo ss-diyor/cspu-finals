@@ -37,9 +37,13 @@ export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const t = DICTIONARIES[locale];
     const errorText = (err: unknown): string => {
       const msg = err instanceof Error ? err.message : typeof err === 'string' ? err : '';
+      const rlMatch = msg.match(/RATE_LIMITED:(\d+)/);
+      if (rlMatch) {
+        return t.errors.RATE_LIMITED_SEC.replace('{sec}', rlMatch[1]);
+      }
       const errorsMap = t.errors as Record<string, string>;
       for (const code of Object.keys(errorsMap)) {
-        if (code !== 'GENERIC' && msg.includes(code)) {
+        if (code !== 'GENERIC' && code !== 'RATE_LIMITED_SEC' && msg.includes(code)) {
           return errorsMap[code];
         }
       }

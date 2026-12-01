@@ -35,6 +35,19 @@ function requireClient() {
   return supabase;
 }
 
+/**
+ * Unwraps structured RPC error payloads ({ ok: false, error: 'CODE' }) returned by
+ * rate-limited PostgreSQL functions so failed-attempt buckets commit before throwing.
+ */
+function unwrapRpcError(data: unknown): void {
+  if (data && typeof data === 'object' && 'error' in data) {
+    const errCode = (data as { error?: unknown }).error;
+    if (typeof errCode === 'string' && errCode.length > 0) {
+      throw new Error(errCode);
+    }
+  }
+}
+
 async function resolveVerifiedAdminUser(
   rawUser: { id: string; email?: string | null },
   throwOnDenied: boolean
@@ -235,6 +248,7 @@ export const supabaseService: QuizService = {
       p_student_identifier: studentIdentifier || null,
     });
     if (error) throw new Error(error.message);
+    unwrapRpcError(data);
     return data as JoinSessionResult;
   },
 
@@ -244,6 +258,7 @@ export const supabaseService: QuizService = {
       p_access_token: accessToken,
     });
     if (error) throw new Error(error.message);
+    unwrapRpcError(data);
     return data as StudentSessionState;
   },
 
@@ -258,12 +273,13 @@ export const supabaseService: QuizService = {
 
   async submitAnswer(accessToken: string, questionId: string, selectedOptionIds: string[]): Promise<void> {
     const client = requireClient();
-    const { error } = await client.rpc('submit_answer', {
+    const { data, error } = await client.rpc('submit_answer', {
       p_access_token: accessToken,
       p_question_id: questionId,
       p_selected_option_ids: selectedOptionIds,
     });
     if (error) throw new Error(error.message);
+    unwrapRpcError(data);
   },
 
   async advanceSelfPaced(accessToken: string, action: 'reveal' | 'next'): Promise<{ finished?: boolean }> {
@@ -880,9 +896,11 @@ export const supabaseService: QuizService = {
       // Fallback gracefully if migration_013 has not yet been applied
       const retry = await client.rpc('live_join_player', baseParams);
       if (retry.error) throw new Error(retry.error.message);
+      unwrapRpcError(retry.data);
       return retry.data as LiveJoinResult;
     }
     if (error) throw new Error(error.message);
+    unwrapRpcError(data);
     return data as LiveJoinResult;
   },
 
@@ -921,6 +939,7 @@ export const supabaseService: QuizService = {
       p_option_id: optionId,
     });
     if (error) throw new Error(error.message);
+    unwrapRpcError(data);
     return data as LiveGameView;
   },
 
@@ -936,6 +955,7 @@ export const supabaseService: QuizService = {
       p_player_token: playerToken ?? null,
     });
     if (error) throw new Error(error.message);
+    unwrapRpcError(data);
     return data as LiveGameView;
   },
 

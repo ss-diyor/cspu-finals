@@ -2,6 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { useI18n } from '../i18n';
 import type { JoinSessionResult, PublicQuizSummary } from '../types/quiz';
 import { normalizeOtpInput } from '../lib/format';
+import {
+  getRateLimitCooldownSec,
+  parseRateLimitSeconds,
+  recordRateLimitFailure,
+  resetRateLimitGuard,
+  setRateLimitCooldown,
+} from '../lib/rateLimit';
 import { quizService } from '../services/quizService';
 import { BrandLoader } from '../components/BrandLoader';
 
@@ -28,9 +35,18 @@ export const JoinPage: React.FC<JoinPageProps> = ({
   const [studentId, setStudentId] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [cooldownSec, setCooldownSec] = useState(() => getRateLimitCooldownSec('otp_join'));
 
   const [publicQuizzes, setPublicQuizzes] = useState<PublicQuizSummary[]>([]);
   const [publicLoading, setPublicLoading] = useState(true);
+
+  useEffect(() => {
+    if (cooldownSec <= 0) return;
+    const tid = window.setInterval(() => {
+      setCooldownSec(getRateLimitCooldownSec('otp_join'));
+    }, 500);
+    return () => window.clearInterval(tid);
+  }, [cooldownSec]);
 
   useEffect(() => {
     let active = true;
@@ -52,12 +68,36 @@ export const JoinPage: React.FC<JoinPageProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const rem = getRateLimitCooldownSec('otp_join');
+    if (rem > 0) {
+      setCooldownSec(rem);
+      setError(t.errors.RATE_LIMITED_SEC.replace('{sec}', String(rem)));
+      return;
+    }
     setError(null);
     setLoading(true);
     try {
       const joined = await quizService.joinWithOtp(otpCode, displayName, studentId);
+      resetRateLimitGuard('otp_join');
+      setCooldownSec(0);
       onJoined(joined);
     } catch (err) {
+      const serverRl = parseRateLimitSeconds(err);
+      if (serverRl) {
+        setRateLimitCooldown('otp_join', serverRl);
+        setCooldownSec(serverRl);
+      } else {
+        const msg = err instanceof Error ? err.message : '';
+        if (
+          msg.includes('INVALID_OTP') ||
+          msg.includes('OTP_INACTIVE') ||
+          msg.includes('OTP_EXPIRED') ||
+          msg.includes('OTP_EXHAUSTED')
+        ) {
+          const { cooldownSec: nextCd } = recordRateLimitFailure('otp_join');
+          if (nextCd > 0) setCooldownSec(nextCd);
+        }
+      }
       setError(errorText(err));
     } finally {
       setLoading(false);
@@ -160,8 +200,16 @@ export const JoinPage: React.FC<JoinPageProps> = ({
                 </div>
               )}
 
-              <button type="submit" disabled={loading} className="btn-primary w-full py-3">
-                {loading ? t.join.joining : t.join.submit}
+              <button
+                type="submit"
+                disabled={loading || cooldownSec > 0}
+                className="btn-primary w-full py-3"
+              >
+                {loading
+                  ? t.join.joining
+                  : cooldownSec > 0
+                    ? `${t.join.submit} (${cooldownSec} ${t.app.secondsShort})`
+                    : t.join.submit}
               </button>
             </form>
           </div>

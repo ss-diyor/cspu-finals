@@ -18,6 +18,13 @@ import { LiveReactionDock } from '../components/live/LiveReactions';
 import { compressPlayerAvatarFile, isSafeAvatarUrl } from '../lib/avatarPhoto';
 import { useLiveReactionSender } from '../lib/liveReactions';
 import { playAvatarSound, playCongratulateFanfare, unlockAudio } from '../lib/avatarSounds';
+import {
+  getRateLimitCooldownSec,
+  parseRateLimitSeconds,
+  recordRateLimitFailure,
+  resetRateLimitGuard,
+  setRateLimitCooldown,
+} from '../lib/rateLimit';
 
 const SAVED_LIVE_PLAYER_KEY = 'cspu_finals_live_player';
 const SAVED_LIVE_AVATAR_KEY = 'cspu_finals_live_avatar';
@@ -120,6 +127,7 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
   const [joining, setJoining] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [joinCooldownSec, setJoinCooldownSec] = useState(() => getRateLimitCooldownSec('live_pin'));
 
   const [player, setPlayer] = useState<LiveJoinResult | null>(readSavedPlayer);
   const [view, setView] = useState<LiveGameView | null>(null);
@@ -249,9 +257,17 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
     };
   }, [player, fetchView]);
 
+  useEffect(() => {
+    if (joinCooldownSec <= 0) return;
+    const tid = window.setInterval(() => {
+      setJoinCooldownSec(getRateLimitCooldownSec('live_pin'));
+    }, 500);
+    return () => window.clearInterval(tid);
+  }, [joinCooldownSec]);
+
   // Check game settings as soon as 6 digits of PIN are entered (to respect host custom-photo toggle)
   useEffect(() => {
-    if (player) return;
+    if (player || joinCooldownSec > 0) return;
     const cleanPin = pinInput.replace(/[^0-9]/g, '');
     if (cleanPin.length !== 6) {
       setAllowCustomAvatarForPin(true);
@@ -274,7 +290,7 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
       cancelled = true;
       window.clearTimeout(tid);
     };
-  }, [pinInput, player]);
+  }, [pinInput, player, joinCooldownSec]);
 
   const handlePhotoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -296,6 +312,12 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
   const handleJoin = async (e: React.FormEvent) => {
     e.preventDefault();
     unlockAudio();
+    const rem = getRateLimitCooldownSec('live_pin');
+    if (rem > 0) {
+      setJoinCooldownSec(rem);
+      setError(t.errors.RATE_LIMITED_SEC.replace('{sec}', String(rem)));
+      return;
+    }
     const cleanPin = pinInput.replace(/[^0-9]/g, '').slice(0, 6);
     if (cleanPin.length !== 6) {
       setError(t.errors.LIVE_GAME_NOT_FOUND);
@@ -307,9 +329,22 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
       localStorage.setItem(SAVED_LIVE_AVATAR_KEY, String(avatar));
       const photoToSend = allowCustomAvatarForPin && isSafeAvatarUrl(customAvatarUrl) ? customAvatarUrl : null;
       const res = await quizService.liveJoinPlayer(cleanPin, nickname, avatar, null, photoToSend);
+      resetRateLimitGuard('live_pin');
+      setJoinCooldownSec(0);
       localStorage.setItem(SAVED_LIVE_PLAYER_KEY, JSON.stringify(res));
       setPlayer(res);
     } catch (err) {
+      const serverRl = parseRateLimitSeconds(err);
+      if (serverRl) {
+        setRateLimitCooldown('live_pin', serverRl);
+        setJoinCooldownSec(serverRl);
+      } else {
+        const msg = err instanceof Error ? err.message : '';
+        if (msg.includes('LIVE_GAME_NOT_FOUND')) {
+          const { cooldownSec: nextCd } = recordRateLimitFailure('live_pin');
+          if (nextCd > 0) setJoinCooldownSec(nextCd);
+        }
+      }
       setError(errorText(err));
     } finally {
       setJoining(false);
@@ -530,8 +565,16 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
               </div>
             )}
 
-            <button type="submit" disabled={joining} className="btn-primary w-full py-3.5 text-base">
-              {joining ? t.live.joining : t.live.joinButton}
+            <button
+              type="submit"
+              disabled={joining || joinCooldownSec > 0}
+              className="btn-primary w-full py-3.5 text-base"
+            >
+              {joining
+                ? t.live.joining
+                : joinCooldownSec > 0
+                  ? `${t.live.joinButton} (${joinCooldownSec} ${t.app.secondsShort})`
+                  : t.live.joinButton}
             </button>
           </form>
         </div>
