@@ -4,6 +4,8 @@ import type {
   AdminSecurityStatus,
   AdminSessionMonitorData,
   AdminUser,
+  ContactMessage,
+  ContactMessageStatus,
   CreateLiveGameInput,
   GenerateOtpInput,
   Group,
@@ -24,6 +26,8 @@ import type {
   SessionMode,
   SessionStatistics,
   StudentSessionState,
+  SubmitContactInput,
+  SubmitContactResult,
 } from '../types/quiz';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { supabaseService } from './supabaseService';
@@ -122,6 +126,12 @@ export interface QuizService {
   generateOtps(input: GenerateOtpInput): Promise<OtpCode[]>;
   toggleOtpActive(otpId: string, isActive: boolean): Promise<void>;
   deleteOtp(otpId: string): Promise<void>;
+
+  // Dispatch Desk (/contact) & Admin Inbox
+  submitContactMessage(input: SubmitContactInput): Promise<SubmitContactResult>;
+  listContactMessages(): Promise<ContactMessage[]>;
+  updateContactMessageStatus(id: string, status: ContactMessageStatus): Promise<void>;
+  deleteContactMessage(id: string): Promise<void>;
 }
 
 export const quizService: QuizService = isSupabaseConfigured ? supabaseService : demoService;

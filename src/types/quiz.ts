@@ -563,3 +563,33 @@ export interface GenerateOtpInput {
   label: string | null;
   entries?: Array<{ name: string; student_id?: string }>;
 }
+
+export type ContactTopic = 'exam' | 'tech' | 'collab' | 'other';
+export type ContactMessageStatus = 'new' | 'read' | 'resolved';
+
+export interface ContactMessage {
+  id: string;
+  slip_code: string;
+  topic: ContactTopic;
+  sender_name: string;
+  sender_group: string | null;
+  reply_contact: string;
+  message: string;
+  status: ContactMessageStatus;
+  created_at: string;
+}
+
+export interface SubmitContactInput {
+  topic: ContactTopic;
+  sender_name: string;
+  sender_group?: string | null;
+  reply_contact: string;
+  message: string;
+}
+
+export interface SubmitContactResult {
+  id: string;
+  slip_code: string;
+  topic: ContactTopic;
+  created_at: string;
+}

@@ -17,6 +17,7 @@ import { JoinPage } from './pages/JoinPage';
 import { PracticePage } from './pages/PracticePage';
 import { LivePlayPage } from './pages/LivePlayPage';
 import { LiveDisplayPage } from './pages/LiveDisplayPage';
+import { ContactPage } from './pages/ContactPage';
 import { SessionRoomPage } from './pages/SessionRoomPage';
 import { AdminLoginPage } from './pages/AdminLoginPage';
 import { AdminLayout } from './pages/admin/AdminLayout';
@@ -33,6 +34,7 @@ function readInitialRoute(): AppRoute {
   if (isAdminRoutePath(p)) return 'admin';
   if (p.startsWith('/practice')) return 'practice';
   if (p.startsWith('/live')) return 'live';
+  if (p.startsWith('/contact')) return 'contact';
   return 'student';
 }
 
@@ -151,7 +153,9 @@ const AppShell: React.FC = () => {
           ? '/practice'
           : target === 'live'
             ? '/live'
-            : '/';
+            : target === 'contact'
+              ? '/contact'
+              : '/';
     if (window.location.pathname !== nextPath) {
       window.history.pushState({}, '', nextPath);
     }
@@ -241,6 +245,8 @@ const AppShell: React.FC = () => {
         />
       ) : route === 'live' ? (
         <LivePlayPage onFullScreenModeChange={setLiveFullScreen} />
+      ) : route === 'contact' ? (
+        <ContactPage />
       ) : !authChecked ? (
         <div className="max-w-md mx-auto py-20">
           <BrandLoader size="md" />

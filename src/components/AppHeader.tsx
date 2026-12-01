@@ -5,7 +5,7 @@ import type { AdminUser, Locale } from '../types/quiz';
 import { quizService } from '../services/quizService';
 import { BrandLogo } from './BrandLogo';
 
-export type AppRoute = 'student' | 'practice' | 'live' | 'admin';
+export type AppRoute = 'student' | 'practice' | 'live' | 'contact' | 'admin';
 
 interface AppHeaderProps {
   route: AppRoute;
@@ -91,6 +91,17 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
               }`}
             >
               {t.app.liveArena}
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('contact')}
+              className={`px-2.5 sm:px-3 py-1.5 rounded text-xs sm:text-sm font-medium cursor-pointer transition-colors ${
+                route === 'contact'
+                  ? 'bg-[#FFFFFF] text-[#181A1F]'
+                  : 'bg-transparent text-[#4E5563] hover:text-[#181A1F]'
+              }`}
+            >
+              {t.app.contact}
             </button>
           </nav>
 

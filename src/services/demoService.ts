@@ -4,6 +4,8 @@ import type {
   AdminSecurityStatus,
   AdminSessionMonitorData,
   AdminUser,
+  ContactMessage,
+  ContactMessageStatus,
   CreateLiveGameInput,
   GenerateOtpInput,
   Group,
@@ -26,6 +28,8 @@ import type {
   SessionMode,
   SessionStatistics,
   StudentSessionState,
+  SubmitContactInput,
+  SubmitContactResult,
 } from '../types/quiz';
 import type { QuizService } from './quizService';
 import { selectQuestionIds } from '../lib/questionSelection';
@@ -125,6 +129,7 @@ interface DemoStore {
   liveGames?: DemoLiveGame[];
   livePlayers?: DemoLivePlayer[];
   liveAnswers?: DemoLiveAnswer[];
+  contactMessages?: ContactMessage[];
 }
 
 function uid(): string {
@@ -2240,6 +2245,57 @@ export const demoService: QuizService = {
       window.removeEventListener('storage', onStorage);
       bc?.close();
     };
+  },
+
+  async submitContactMessage(input: SubmitContactInput): Promise<SubmitContactResult> {
+    const senderName = input.sender_name.trim().slice(0, 60);
+    const replyContact = input.reply_contact.trim().slice(0, 96);
+    const message = input.message.trim().slice(0, 600);
+    if (senderName.length < 2 || replyContact.length < 3 || message.length < 8) {
+      throw new Error('CONTACT_INVALID_INPUT');
+    }
+    const store = loadStore();
+    store.contactMessages = store.contactMessages ?? [];
+    const now = new Date();
+    const slipCode = `CSPU-${now.getFullYear()}-${String(1000 + Math.floor(Math.random() * 9000))}`;
+    const item: ContactMessage = {
+      id: uid(),
+      slip_code: slipCode,
+      topic: input.topic,
+      sender_name: senderName,
+      sender_group: input.sender_group?.trim().slice(0, 60) || null,
+      reply_contact: replyContact,
+      message,
+      status: 'new',
+      created_at: now.toISOString(),
+    };
+    store.contactMessages.unshift(item);
+    saveStore(store);
+    return {
+      id: item.id,
+      slip_code: item.slip_code,
+      topic: item.topic,
+      created_at: item.created_at,
+    };
+  },
+
+  async listContactMessages(): Promise<ContactMessage[]> {
+    const store = loadStore();
+    return [...(store.contactMessages ?? [])].sort((a, b) => b.created_at.localeCompare(a.created_at));
+  },
+
+  async updateContactMessageStatus(id: string, status: ContactMessageStatus): Promise<void> {
+    const store = loadStore();
+    store.contactMessages = (store.contactMessages ?? []).map((m) =>
+      m.id === id ? { ...m, status } : m
+    );
+    saveStore(store);
+  },
+
+  async deleteContactMessage(id: string): Promise<void> {
+    const store = loadStore();
+    store.contactMessages = (store.contactMessages ?? []).filter((m) => m.id !== id);
+    saveStore(store);
   },
 };
 

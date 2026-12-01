@@ -6,6 +6,8 @@ import type {
   AdminSecurityStatus,
   AdminSessionMonitorData,
   AdminUser,
+  ContactMessage,
+  ContactMessageStatus,
   CreateLiveGameInput,
   GenerateOtpInput,
   Group,
@@ -27,6 +29,8 @@ import type {
   SessionMode,
   SessionStatistics,
   StudentSessionState,
+  SubmitContactInput,
+  SubmitContactResult,
 } from '../types/quiz';
 import type { QuizService } from './quizService';
 
@@ -982,5 +986,52 @@ export const supabaseService: QuizService = {
     return () => {
       void client.removeChannel(channel);
     };
+  },
+
+  async submitContactMessage(input: SubmitContactInput): Promise<SubmitContactResult> {
+    const client = requireClient();
+    const { data, error } = await client.rpc('submit_contact_message', {
+      p_topic: input.topic,
+      p_sender_name: input.sender_name,
+      p_sender_group: input.sender_group?.trim() || null,
+      p_reply_contact: input.reply_contact,
+      p_message: input.message,
+    });
+    if (error) {
+      if (error.code === 'PGRST202' || /submit_contact_message/i.test(error.message)) {
+        throw new Error('CONTACT_NOT_READY');
+      }
+      throw new Error(error.message);
+    }
+    unwrapRpcError(data);
+    return data as SubmitContactResult;
+  },
+
+  async listContactMessages(): Promise<ContactMessage[]> {
+    const client = requireClient();
+    const { data, error } = await client
+      .from('contact_messages')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(200);
+    if (error) {
+      if (error.code === '42P01' || /contact_messages/i.test(error.message)) {
+        return [];
+      }
+      throw new Error(error.message);
+    }
+    return (data ?? []) as ContactMessage[];
+  },
+
+  async updateContactMessageStatus(id: string, status: ContactMessageStatus): Promise<void> {
+    const client = requireClient();
+    const { error } = await client.from('contact_messages').update({ status }).eq('id', id);
+    if (error) throw new Error(error.message);
+  },
+
+  async deleteContactMessage(id: string): Promise<void> {
+    const client = requireClient();
+    const { error } = await client.from('contact_messages').delete().eq('id', id);
+    if (error) throw new Error(error.message);
   },
 };

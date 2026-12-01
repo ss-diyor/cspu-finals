@@ -1,7 +1,7 @@
 const STORAGE_PREFIX = 'cspu_finals_rl_v1_';
 const STALE_RESET_MS = 10 * 60 * 1000;
 
-export type ClientRateLimitScope = 'otp_join' | 'live_pin';
+export type ClientRateLimitScope = 'otp_join' | 'live_pin' | 'contact_send';
 
 interface GuardState {
   fails: number;

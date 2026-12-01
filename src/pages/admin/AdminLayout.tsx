@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useI18n } from '../../i18n';
 import type { AdminUser, Group } from '../../types/quiz';
+import { quizService } from '../../services/quizService';
 import { GroupsTab } from './GroupsTab';
 import { GroupDetailView } from './GroupDetailView';
 import { QuizzesTab } from './QuizzesTab';
@@ -9,6 +10,7 @@ import { SessionsTab } from './SessionsTab';
 import { SessionMonitorView } from './SessionMonitorView';
 import { LiveArenaTab } from './LiveArenaTab';
 import { AdminSecurityTab } from './AdminSecurityTab';
+import { MessagesTab } from './MessagesTab';
 
 type AdminView =
   | { tab: 'groups' }
@@ -18,6 +20,7 @@ type AdminView =
   | { tab: 'sessions' }
   | { tab: 'session_monitor'; sessionId: string; returnGroup?: Group }
   | { tab: 'live' }
+  | { tab: 'messages' }
   | { tab: 'security' };
 
 interface AdminLayoutProps {
@@ -28,17 +31,37 @@ interface AdminLayoutProps {
 export const AdminLayout: React.FC<AdminLayoutProps> = ({ adminUser, onSignedOut }) => {
   const { t } = useI18n();
   const [view, setView] = useState<AdminView>({ tab: 'groups' });
+  const [unreadMessages, setUnreadMessages] = useState(0);
 
-  const activeNav: 'groups' | 'quizzes' | 'sessions' | 'live' | 'security' =
+  useEffect(() => {
+    let active = true;
+    void quizService
+      .listContactMessages()
+      .then((list) => {
+        if (active) {
+          setUnreadMessages(list.filter((m) => m.status === 'new').length);
+        }
+      })
+      .catch(() => {
+        // Non-blocking if migration_019 is not yet run
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const activeNav: 'groups' | 'quizzes' | 'sessions' | 'live' | 'messages' | 'security' =
     view.tab === 'groups' || view.tab === 'group_detail'
       ? 'groups'
       : view.tab === 'quizzes' || view.tab === 'quiz_editor'
         ? 'quizzes'
         : view.tab === 'live'
           ? 'live'
-          : view.tab === 'security'
-            ? 'security'
-            : 'sessions';
+          : view.tab === 'messages'
+            ? 'messages'
+            : view.tab === 'security'
+              ? 'security'
+              : 'sessions';
 
   return (
     <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 space-y-6">
@@ -86,6 +109,22 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ adminUser, onSignedOut
           }`}
         >
           {t.admin.navLive}
+        </button>
+        <button
+          type="button"
+          onClick={() => setView({ tab: 'messages' })}
+          className={`inline-flex items-center gap-1.5 px-4 py-2 rounded text-sm font-medium cursor-pointer transition-colors ${
+            activeNav === 'messages'
+              ? 'bg-[#FFFFFF] text-[#181A1F]'
+              : 'bg-transparent text-[#4E5563] hover:text-[#181A1F]'
+          }`}
+        >
+          <span>{t.admin.navMessages}</span>
+          {unreadMessages > 0 && (
+            <span className="font-mono-tabular text-[11px] font-bold px-1.5 py-0.5 rounded-full bg-[#1D3557] text-[#FFFFFF] leading-none">
+              {unreadMessages}
+            </span>
+          )}
         </button>
         <button
           type="button"
@@ -140,6 +179,8 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ adminUser, onSignedOut
       )}
 
       {view.tab === 'live' && <LiveArenaTab />}
+
+      {view.tab === 'messages' && <MessagesTab onUnreadCountChange={setUnreadMessages} />}
 
       {view.tab === 'security' && (
         <AdminSecurityTab adminUser={adminUser} onSignedOut={onSignedOut} />

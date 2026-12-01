@@ -672,3 +672,41 @@ html.dark .buzz-dg-2 { color: #f5b21b; }
   }
 }
 
+/* Dispatch Desk (/contact) tactile postcard & stamp motion */
+.contact-postcard {
+  background-color: var(--bg-sheet);
+  box-shadow: 0 20px 46px rgba(24, 26, 31, 0.1), 0 4px 12px rgba(24, 26, 31, 0.05);
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html.dark .contact-postcard {
+  background-color: #1d2430;
+  box-shadow: 0 24px 54px rgba(0, 0, 0, 0.5), 0 4px 12px rgba(0, 0, 0, 0.32);
+}
+
+.contact-stamp-overlay {
+  opacity: 0;
+  transform: scale(2.25) rotate(-18deg);
+  transition: opacity 220ms ease, transform 340ms cubic-bezier(0.2, 1.35, 0.4, 1);
+}
+
+.contact-postcard.is-stamped .contact-stamp-overlay {
+  opacity: 0.95;
+  transform: scale(1) rotate(-11deg);
+}
+
+@keyframes contact-pulse-dot {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.36);
+    opacity: 0.45;
+  }
+}
+
+.contact-status-dot {
+  animation: contact-pulse-dot 2.2s ease-in-out infinite;
+}
+
