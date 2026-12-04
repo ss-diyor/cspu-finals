@@ -710,3 +710,50 @@ html.dark .contact-postcard {
   animation: contact-pulse-dot 2.2s ease-in-out infinite;
 }
 
+/* Mobile-first homepage helpers (zero borderlines, zero gradients) */
+.sheet-elevated {
+  background-color: var(--bg-sheet);
+  box-shadow: 0 18px 46px rgba(24, 26, 31, 0.095), 0 4px 12px rgba(24, 26, 31, 0.045);
+}
+
+html.dark .sheet-elevated {
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.48), 0 4px 12px rgba(0, 0, 0, 0.32);
+}
+
+.home-navy-card {
+  background-color: #1d3557;
+  color: #ffffff;
+  box-shadow: 0 18px 46px rgba(24, 26, 31, 0.14), 0 4px 12px rgba(24, 26, 31, 0.06);
+}
+
+html.dark .home-navy-card {
+  background-color: #192b45;
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.5), 0 4px 12px rgba(0, 0, 0, 0.34);
+}
+
+.home-stage-navy {
+  background-color: #132036;
+  color: #ffffff;
+}
+
+html.dark .home-stage-navy {
+  background-color: #0e1625;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@media (max-width: 639px) {
+  /* Prevent iOS Safari focus zoom on form inputs */
+  .field-input {
+    font-size: 16px;
+    padding: 0.78rem 0.9rem;
+  }
+}
+

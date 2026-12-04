@@ -182,6 +182,20 @@ const AppShell: React.FC = () => {
     window.scrollTo(0, 0);
   };
 
+  const handleOpenLiveArena = (pin?: string) => {
+    setDisplayPin(null);
+    setLiveFullScreen(false);
+    setSelectedPracticeQuizId(null);
+    setActiveStudentSession(null);
+    const cleanPin = pin ? pin.replace(/[^0-9]/g, '').slice(0, 6) : '';
+    const nextUrl = cleanPin ? `/live?pin=${cleanPin}` : '/live';
+    if (window.location.pathname + window.location.search !== nextUrl) {
+      window.history.pushState({}, '', nextUrl);
+    }
+    setRoute('live');
+    window.scrollTo(0, 0);
+  };
+
   const handleJoined = (result: JoinSessionResult) => {
     localStorage.setItem(SAVED_SESSION_KEY, JSON.stringify(result));
     setSavedSession(result);
@@ -235,6 +249,8 @@ const AppShell: React.FC = () => {
             onJoined={handleJoined}
             onOpenPracticeQuiz={handleOpenPracticeQuiz}
             onOpenAllPractice={() => navigate('practice')}
+            onOpenLiveArena={handleOpenLiveArena}
+            onOpenContact={() => navigate('contact')}
           />
         )
       ) : route === 'practice' ? (
