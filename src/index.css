@@ -901,6 +901,11 @@ html.dark .lg-lens {
   bottom: 2px;
 }
 
+.lg-lens-flush {
+  top: 0;
+  bottom: 0;
+}
+
 html.dark .lg-lens-accent {
   background-color: rgba(76, 130, 195, 0.88);
   box-shadow:

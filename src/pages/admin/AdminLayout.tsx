@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useI18n } from '../../i18n';
 import type { AdminUser, Group } from '../../types/quiz';
 import { quizService } from '../../services/quizService';
@@ -40,6 +40,12 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ adminUser, onSignedOut
   const [view, setView] = useState<AdminView>({ tab: 'overview' });
   const [unreadMessages, setUnreadMessages] = useState(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
+
+  // Liquid Glass gliding lens state for horizontally scrollable admin tabs
+  const navTrackRef = useRef<HTMLElement | null>(null);
+  const tabBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const [lensRect, setLensRect] = useState({ left: 0, width: 0, visible: false });
+  const [navSheenX, setNavSheenX] = useState<number | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -101,40 +107,110 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ adminUser, onSignedOut
     { id: 'security', label: t.admin.navSecurity },
   ];
 
+  const navLabelsKey = `${navItems.map((i) => i.label).join('|')}:${unreadMessages}`;
+
+  const measureNavLens = useCallback(() => {
+    const btn = tabBtnRefs.current[activeNav];
+    if (!btn || btn.offsetWidth <= 0) return;
+    const left = btn.offsetLeft;
+    const width = btn.offsetWidth;
+    setLensRect((prev) =>
+      prev.left === left && prev.width === width && prev.visible
+        ? prev
+        : { left, width, visible: true }
+    );
+  }, [activeNav]);
+
+  useLayoutEffect(() => {
+    measureNavLens();
+    const activeBtn = tabBtnRefs.current[activeNav];
+    activeBtn?.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
+
+    const track = navTrackRef.current;
+    if (!track || typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', measureNavLens);
+      return () => window.removeEventListener('resize', measureNavLens);
+    }
+    const ro = new ResizeObserver(() => measureNavLens());
+    ro.observe(track);
+    window.addEventListener('resize', measureNavLens);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', measureNavLens);
+    };
+  }, [activeNav, measureNavLens, navLabelsKey]);
+
   const handleNavigateTab = (tab: AdminNavSection) => {
     setView({ tab });
   };
 
   return (
     <main className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 pb-16 space-y-5 sm:space-y-6">
-      {/* Mobile-First Swipeable Admin Navigation + Quick Command Trigger */}
-      <div className="no-print flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-        <nav className="flex items-center overflow-x-auto no-scrollbar bg-[#EFEDE6] p-1 rounded-xl gap-1 w-full sm:w-auto">
-          {navItems.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => handleNavigateTab(item.id)}
-              className={`shrink-0 min-h-[40px] sm:min-h-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium cursor-pointer transition-colors ${
-                activeNav === item.id
-                  ? 'bg-[#FFFFFF] text-[#181A1F]'
-                  : 'bg-transparent text-[#4E5563] hover:text-[#181A1F]'
-              }`}
-            >
-              <span>{item.label}</span>
-              {item.badge !== undefined && item.badge > 0 && (
-                <span className="font-mono-tabular text-[11px] font-bold px-1.5 py-0.5 rounded-full bg-[#1D3557] text-[#FFFFFF] leading-none">
-                  {item.badge}
-                </span>
-              )}
-            </button>
-          ))}
-        </nav>
+      {/* Mobile-First Swipeable Liquid Glass Admin Navigation + Quick Command Trigger */}
+      <div className="no-print flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+        <div
+          onPointerMove={(e) => {
+            const rect = e.currentTarget.getBoundingClientRect();
+            setNavSheenX(e.clientX - rect.left);
+          }}
+          onPointerLeave={() => setNavSheenX(null)}
+          className="lg-dock p-1 w-full lg:w-auto min-w-0"
+        >
+          <span
+            aria-hidden="true"
+            className="lg-sheen"
+            style={{
+              left: navSheenX === null ? '50%' : `${navSheenX}px`,
+              opacity: navSheenX === null ? 0 : 1,
+            }}
+          />
+          <nav
+            ref={navTrackRef}
+            aria-label="Admin sections"
+            className="relative z-[2] flex items-center overflow-x-auto no-scrollbar gap-1"
+          >
+            <span
+              aria-hidden="true"
+              className="lg-lens lg-lens-flush"
+              style={{
+                transform: `translate3d(${lensRect.left}px, 0, 0)`,
+                width: `${lensRect.width}px`,
+                opacity: lensRect.visible ? 1 : 0,
+              }}
+            />
+            {navItems.map((item) => {
+              const isActive = activeNav === item.id;
+              return (
+                <button
+                  key={item.id}
+                  ref={(node) => {
+                    tabBtnRefs.current[item.id] = node;
+                  }}
+                  type="button"
+                  aria-pressed={isActive}
+                  onClick={() => handleNavigateTab(item.id)}
+                  className={`lg-item shrink-0 min-h-[40px] sm:min-h-0 inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-semibold cursor-pointer bg-transparent ${
+                    isActive
+                      ? 'text-[#181A1F]'
+                      : 'text-[#4E5563] hover:text-[#181A1F]'
+                  }`}
+                >
+                  <span>{item.label}</span>
+                  {item.badge !== undefined && item.badge > 0 && (
+                    <span className="font-mono-tabular text-[11px] font-bold px-1.5 py-0.5 rounded-full bg-[#1D3557] text-[#FFFFFF] leading-none">
+                      {item.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
 
         <button
           type="button"
           onClick={() => setPaletteOpen(true)}
-          className="inline-flex items-center justify-between sm:justify-center gap-2.5 min-h-[42px] px-3.5 py-2 rounded-xl bg-[#EFEDE6] hover:bg-[#E5E2D9] text-xs font-semibold text-[#4E5563] hover:text-[#181A1F] cursor-pointer transition-colors shrink-0"
+          className="lg-pill-btn inline-flex items-center justify-between lg:justify-center gap-2.5 min-h-[42px] px-4 py-2 text-xs font-semibold cursor-pointer shrink-0"
         >
           <span className="inline-flex items-center gap-2">
             <svg
@@ -151,7 +227,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ adminUser, onSignedOut
             </svg>
             <span>{t.adminPro.cmdTriggerLabel}</span>
           </span>
-          <span className="font-mono-tabular text-[10.5px] px-1.5 py-0.5 rounded bg-[#FFFFFF] text-[#767D8A]">
+          <span className="font-mono-tabular text-[10.5px] px-2 py-0.5 rounded-full bg-[#FFFFFF]/80 text-[#767D8A]">
             Ctrl+K
           </span>
         </button>
