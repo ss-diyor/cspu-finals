@@ -15,6 +15,13 @@ import { ClassroomToolsTab } from './ClassroomToolsTab';
 import { AdminSecurityTab } from './AdminSecurityTab';
 import { MessagesTab } from './MessagesTab';
 import { AdminCommandPalette } from '../../components/AdminCommandPalette';
+import {
+  AdminNavSidebar,
+  AdminSectionIcon,
+  LayoutSidebarIcon,
+  LayoutTopbarIcon,
+  type AdminNavItemDef,
+} from '../../components/AdminNavSidebar';
 
 type AdminView =
   | { tab: 'overview' }
@@ -30,6 +37,34 @@ type AdminView =
   | { tab: 'messages' }
   | { tab: 'security' };
 
+type AdminNavLayoutMode = 'top' | 'sidebar';
+
+const ADMIN_NAV_LAYOUT_KEY = 'cspu_admin_nav_layout_v1';
+const ADMIN_SIDEBAR_COLLAPSED_KEY = 'cspu_admin_sidebar_collapsed_v1';
+
+function readStoredLayout(): AdminNavLayoutMode {
+  try {
+    const val = window.localStorage.getItem(ADMIN_NAV_LAYOUT_KEY);
+    return val === 'sidebar' ? 'sidebar' : 'top';
+  } catch {
+    return 'top';
+  }
+}
+
+function readStoredCollapsed(): boolean {
+  try {
+    return window.localStorage.getItem(ADMIN_SIDEBAR_COLLAPSED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+}
+
 interface AdminLayoutProps {
   adminUser: AdminUser;
   onSignedOut: () => void;
@@ -41,11 +76,31 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ adminUser, onSignedOut
   const [unreadMessages, setUnreadMessages] = useState(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
 
+  const [navLayout, setNavLayout] = useState<AdminNavLayoutMode>(readStoredLayout);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(readStoredCollapsed);
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+
   // Liquid Glass gliding lens state for horizontally scrollable admin tabs
   const navTrackRef = useRef<HTMLElement | null>(null);
   const tabBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const [lensRect, setLensRect] = useState({ left: 0, width: 0, visible: false });
   const [navSheenX, setNavSheenX] = useState<number | null>(null);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(ADMIN_NAV_LAYOUT_KEY, navLayout);
+    } catch {
+      // Ignore storage errors in restricted contexts
+    }
+  }, [navLayout]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(ADMIN_SIDEBAR_COLLAPSED_KEY, sidebarCollapsed ? '1' : '0');
+    } catch {
+      // Ignore storage errors in restricted contexts
+    }
+  }, [sidebarCollapsed]);
 
   useEffect(() => {
     let active = true;
@@ -64,17 +119,29 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ adminUser, onSignedOut
     };
   }, []);
 
-  // Global Ctrl+K / Cmd+K Command Palette shortcut
+  // Global Ctrl+K (Command Palette) & Ctrl+B (Sidebar toggle) shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setPaletteOpen((prev) => !prev);
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b' && !isEditableTarget(e.target)) {
+        e.preventDefault();
+        if (navLayout === 'sidebar') {
+          setSidebarCollapsed((prev) => !prev);
+        } else {
+          setNavLayout('sidebar');
+        }
+      }
+      if (e.key === 'Escape' && mobileDrawerOpen) {
+        setMobileDrawerOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [navLayout, mobileDrawerOpen]);
 
   const activeNav: AdminNavSection =
     view.tab === 'overview'
@@ -95,7 +162,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ adminUser, onSignedOut
                     ? 'security'
                     : 'sessions';
 
-  const navItems: Array<{ id: AdminNavSection; label: string; badge?: number }> = [
+  const navItems: AdminNavItemDef[] = [
     { id: 'overview', label: t.admin.navOverview },
     { id: 'groups', label: t.admin.navGroups },
     { id: 'quizzes', label: t.admin.navQuizzes },
@@ -107,9 +174,11 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ adminUser, onSignedOut
     { id: 'security', label: t.admin.navSecurity },
   ];
 
+  const activeItemLabel = navItems.find((item) => item.id === activeNav)?.label ?? '';
   const navLabelsKey = `${navItems.map((i) => i.label).join('|')}:${unreadMessages}`;
 
   const measureNavLens = useCallback(() => {
+    if (navLayout !== 'top') return;
     const btn = tabBtnRefs.current[activeNav];
     if (!btn || btn.offsetWidth <= 0) return;
     const left = btn.offsetLeft;
@@ -119,9 +188,10 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ adminUser, onSignedOut
         ? prev
         : { left, width, visible: true }
     );
-  }, [activeNav]);
+  }, [activeNav, navLayout]);
 
   useLayoutEffect(() => {
+    if (navLayout !== 'top') return;
     measureNavLens();
     const activeBtn = tabBtnRefs.current[activeNav];
     activeBtn?.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
@@ -138,101 +208,14 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ adminUser, onSignedOut
       ro.disconnect();
       window.removeEventListener('resize', measureNavLens);
     };
-  }, [activeNav, measureNavLens, navLabelsKey]);
+  }, [activeNav, measureNavLens, navLabelsKey, navLayout]);
 
   const handleNavigateTab = (tab: AdminNavSection) => {
     setView({ tab });
   };
 
-  return (
-    <main className="w-full max-w-[1920px] mx-auto px-3.5 sm:px-6 lg:px-8 xl:px-10 pb-16 space-y-5 sm:space-y-6">
-      {/* Mobile-First Swipeable Liquid Glass Admin Navigation + Quick Command Trigger */}
-      <div className="no-print flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
-        <div
-          onPointerMove={(e) => {
-            const rect = e.currentTarget.getBoundingClientRect();
-            setNavSheenX(e.clientX - rect.left);
-          }}
-          onPointerLeave={() => setNavSheenX(null)}
-          className="lg-dock p-1 w-full lg:w-auto min-w-0"
-        >
-          <span
-            aria-hidden="true"
-            className="lg-sheen"
-            style={{
-              left: navSheenX === null ? '50%' : `${navSheenX}px`,
-              opacity: navSheenX === null ? 0 : 1,
-            }}
-          />
-          <nav
-            ref={navTrackRef}
-            aria-label="Admin sections"
-            className="relative z-[2] flex items-center overflow-x-auto no-scrollbar gap-1"
-          >
-            <span
-              aria-hidden="true"
-              className="lg-lens lg-lens-flush"
-              style={{
-                transform: `translate3d(${lensRect.left}px, 0, 0)`,
-                width: `${lensRect.width}px`,
-                opacity: lensRect.visible ? 1 : 0,
-              }}
-            />
-            {navItems.map((item) => {
-              const isActive = activeNav === item.id;
-              return (
-                <button
-                  key={item.id}
-                  ref={(node) => {
-                    tabBtnRefs.current[item.id] = node;
-                  }}
-                  type="button"
-                  aria-pressed={isActive}
-                  onClick={() => handleNavigateTab(item.id)}
-                  className={`lg-item shrink-0 min-h-[40px] sm:min-h-0 inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-semibold cursor-pointer bg-transparent ${
-                    isActive
-                      ? 'text-[#181A1F]'
-                      : 'text-[#4E5563] hover:text-[#181A1F]'
-                  }`}
-                >
-                  <span>{item.label}</span>
-                  {item.badge !== undefined && item.badge > 0 && (
-                    <span className="font-mono-tabular text-[11px] font-bold px-1.5 py-0.5 rounded-full bg-[#1D3557] text-[#FFFFFF] leading-none">
-                      {item.badge}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </nav>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => setPaletteOpen(true)}
-          className="lg-pill-btn inline-flex items-center justify-between lg:justify-center gap-2.5 min-h-[42px] px-4 py-2 text-xs font-semibold cursor-pointer shrink-0"
-        >
-          <span className="inline-flex items-center gap-2">
-            <svg
-              viewBox="0 0 24 24"
-              className="w-3.5 h-3.5 shrink-0"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              aria-hidden="true"
-            >
-              <circle cx="11" cy="11" r="7" />
-              <path d="m20 20-3.5-3.5" />
-            </svg>
-            <span>{t.adminPro.cmdTriggerLabel}</span>
-          </span>
-          <span className="font-mono-tabular text-[10.5px] px-2 py-0.5 rounded-full bg-[#FFFFFF]/80 text-[#767D8A]">
-            Ctrl+K
-          </span>
-        </button>
-      </div>
-
+  const renderActiveContent = () => (
+    <>
       {view.tab === 'overview' && (
         <AdminOverviewTab
           onNavigateTab={handleNavigateTab}
@@ -297,6 +280,196 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ adminUser, onSignedOut
 
       {view.tab === 'security' && (
         <AdminSecurityTab adminUser={adminUser} onSignedOut={onSignedOut} />
+      )}
+    </>
+  );
+
+  return (
+    <main className="w-full max-w-[1920px] mx-auto px-3.5 sm:px-6 lg:px-8 xl:px-10 pb-16 space-y-5 sm:space-y-6">
+      {navLayout === 'top' ? (
+        <>
+          {/* Mobile-First Swipeable Liquid Glass Admin Navigation + Quick Command + Sidebar Switch */}
+          <div className="no-print flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+            <div
+              onPointerMove={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                setNavSheenX(e.clientX - rect.left);
+              }}
+              onPointerLeave={() => setNavSheenX(null)}
+              className="lg-dock p-1 w-full lg:w-auto min-w-0"
+            >
+              <span
+                aria-hidden="true"
+                className="lg-sheen"
+                style={{
+                  left: navSheenX === null ? '50%' : `${navSheenX}px`,
+                  opacity: navSheenX === null ? 0 : 1,
+                }}
+              />
+              <nav
+                ref={navTrackRef}
+                aria-label="Admin sections"
+                className="relative z-[2] flex items-center overflow-x-auto no-scrollbar gap-1"
+              >
+                <span
+                  aria-hidden="true"
+                  className="lg-lens lg-lens-flush"
+                  style={{
+                    transform: `translate3d(${lensRect.left}px, 0, 0)`,
+                    width: `${lensRect.width}px`,
+                    opacity: lensRect.visible ? 1 : 0,
+                  }}
+                />
+                {navItems.map((item) => {
+                  const isActive = activeNav === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      ref={(node) => {
+                        tabBtnRefs.current[item.id] = node;
+                      }}
+                      type="button"
+                      aria-pressed={isActive}
+                      onClick={() => handleNavigateTab(item.id)}
+                      className={`lg-item shrink-0 min-h-[40px] sm:min-h-0 inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-semibold cursor-pointer bg-transparent ${
+                        isActive
+                          ? 'text-[#181A1F]'
+                          : 'text-[#4E5563] hover:text-[#181A1F]'
+                      }`}
+                    >
+                      <span>{item.label}</span>
+                      {item.badge !== undefined && item.badge > 0 && (
+                        <span className="font-mono-tabular text-[11px] font-bold px-1.5 py-0.5 rounded-full bg-[#1D3557] text-[#FFFFFF] leading-none">
+                          {item.badge}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </nav>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setPaletteOpen(true)}
+                className="lg-pill-btn flex-1 lg:flex-initial inline-flex items-center justify-between lg:justify-center gap-2.5 min-h-[42px] px-4 py-2 text-xs font-semibold cursor-pointer shrink-0"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="w-3.5 h-3.5 shrink-0"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    aria-hidden="true"
+                  >
+                    <circle cx="11" cy="11" r="7" />
+                    <path d="m20 20-3.5-3.5" />
+                  </svg>
+                  <span>{t.adminPro.cmdTriggerLabel}</span>
+                </span>
+                <span className="font-mono-tabular text-[10.5px] px-2 py-0.5 rounded-full bg-[#FFFFFF]/80 text-[#767D8A]">
+                  Ctrl+K
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setNavLayout('sidebar')}
+                title={t.adminPro.layoutSwitchToSidebar}
+                aria-label={t.adminPro.layoutSwitchToSidebar}
+                className="lg-pill-btn inline-flex items-center justify-center gap-2 min-h-[42px] px-3.5 lg:w-[42px] lg:px-0 py-2 text-xs font-semibold cursor-pointer shrink-0"
+              >
+                <LayoutSidebarIcon className="w-[17px] h-[17px] shrink-0" />
+                <span className="lg:hidden">{t.adminPro.layoutSwitchToSidebar}</span>
+              </button>
+            </div>
+          </div>
+
+          {renderActiveContent()}
+        </>
+      ) : (
+        <div className="flex flex-col lg:flex-row lg:items-start gap-4 lg:gap-6">
+          {/* Mobile / Tablet compact Sidebar Header Bar */}
+          <div className="no-print lg:hidden flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setMobileDrawerOpen(true)}
+              aria-label={t.adminPro.sidebarMenuOpen}
+              className="lg-pill-btn flex-1 min-w-0 inline-flex items-center justify-between gap-2 min-h-[42px] px-3.5 py-2 text-xs font-semibold cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-2 min-w-0">
+                <LayoutSidebarIcon className="w-4 h-4 shrink-0 text-[#1D3557]" />
+                <AdminSectionIcon id={activeNav} className="w-4 h-4 shrink-0 text-[#4E5563]" />
+                <span className="truncate text-[#181A1F]">{activeItemLabel}</span>
+              </span>
+              {unreadMessages > 0 && (
+                <span className="font-mono-tabular text-[10.5px] font-bold px-1.5 py-0.5 rounded-full bg-[#1D3557] text-[#FFFFFF] leading-none shrink-0">
+                  {unreadMessages}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setPaletteOpen(true)}
+              aria-label={t.adminPro.cmdTriggerLabel}
+              title={t.adminPro.cmdTriggerLabel}
+              className="lg-pill-btn inline-flex items-center justify-center w-[42px] h-[42px] cursor-pointer shrink-0"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                className="w-4 h-4"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                aria-hidden="true"
+              >
+                <circle cx="11" cy="11" r="7" />
+                <path d="m20 20-3.5-3.5" />
+              </svg>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setNavLayout('top')}
+              title={t.adminPro.layoutSwitchToTop}
+              aria-label={t.adminPro.layoutSwitchToTop}
+              className="lg-pill-btn inline-flex items-center justify-center w-[42px] h-[42px] cursor-pointer shrink-0"
+            >
+              <LayoutTopbarIcon className="w-4 h-4" />
+            </button>
+          </div>
+
+          <AdminNavSidebar
+            items={navItems}
+            activeNav={activeNav}
+            collapsed={sidebarCollapsed}
+            mobileOpen={mobileDrawerOpen}
+            onSelect={handleNavigateTab}
+            onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
+            onSwitchToTop={() => setNavLayout('top')}
+            onOpenPalette={() => setPaletteOpen(true)}
+            onCloseMobile={() => setMobileDrawerOpen(false)}
+            labels={{
+              searchLabel: t.adminPro.cmdTriggerLabel,
+              switchToTop: t.adminPro.layoutSwitchToTop,
+              collapseLabel: t.adminPro.sidebarCollapse,
+              expandLabel: t.adminPro.sidebarExpand,
+              closeLabel: t.app.close,
+              groupCore: t.adminPro.sidebarGroupCore,
+              groupTeaching: t.adminPro.sidebarGroupTeaching,
+              groupSystem: t.adminPro.sidebarGroupSystem,
+            }}
+          />
+
+          <div className="flex-1 min-w-0 space-y-5 sm:space-y-6">
+            {renderActiveContent()}
+          </div>
+        </div>
       )}
 
       <AdminCommandPalette
