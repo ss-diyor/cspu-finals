@@ -622,7 +622,7 @@ export const en: TranslationDict = {
     inboxRefresh: 'Refresh',
   },
   home: {
-    eyebrow: 'CHDPU · 2026',
+    eyebrow: 'CSPU · 2026',
     heroTitleBefore: 'Academic exams and ',
     heroTitleEm: 'live classrooms',
     heroTitleAfter: ' — unified.',
