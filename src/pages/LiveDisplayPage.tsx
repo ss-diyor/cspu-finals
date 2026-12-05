@@ -135,7 +135,7 @@ export const LiveDisplayPage: React.FC<LiveDisplayPageProps> = ({ pin, onExit })
       className="min-h-dvh bg-[#F6F5F0] text-[#181A1F] flex flex-col"
     >
       {/* Minimal Projector Top Strip */}
-      <div className="max-w-7xl w-full mx-auto px-4 sm:px-8 pt-4 pb-2 flex items-center justify-between gap-3">
+      <div className="max-w-[1920px] w-full mx-auto px-4 sm:px-8 xl:px-10 pt-4 pb-2 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <BrandLogo mode="once" className="w-8 h-8 shrink-0" />
           <span className="font-academic text-lg font-semibold text-[#181A1F]">{t.app.title}</span>
@@ -184,7 +184,7 @@ export const LiveDisplayPage: React.FC<LiveDisplayPageProps> = ({ pin, onExit })
       </div>
 
       {/* Main Projector Board */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-8 py-4 sm:py-6 flex flex-col justify-center gap-5">
+      <main className="flex-1 max-w-[1920px] w-full mx-auto px-4 sm:px-8 xl:px-10 py-4 sm:py-6 flex flex-col justify-center gap-5">
         {loading && !view ? (
           <BrandLoader size="lg" className="py-12" />
         ) : error && !view ? (

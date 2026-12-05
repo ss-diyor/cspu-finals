@@ -407,7 +407,7 @@ export const PracticePage: React.FC<PracticePageProps> = ({
   // ============================================================================
   if (phase === 'catalog') {
     return (
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-16 space-y-6">
+      <main className="w-full max-w-[1920px] mx-auto px-3.5 sm:px-6 lg:px-8 xl:px-10 pt-4 pb-16 space-y-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="max-w-2xl">
             <div className="text-xs uppercase tracking-wider font-medium text-[#1F6B48] mb-1">
@@ -520,7 +520,7 @@ export const PracticePage: React.FC<PracticePageProps> = ({
   if (phase === 'setup') {
     if (bundleLoading || !bundle) {
       return (
-        <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
+        <main className="w-full max-w-[1920px] mx-auto px-3.5 sm:px-6 lg:px-8 xl:px-10 py-16">
           <BrandLoader size="md" />
         </main>
       );
@@ -582,7 +582,7 @@ export const PracticePage: React.FC<PracticePageProps> = ({
     ];
 
     return (
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-16 space-y-6">
+      <main className="w-full max-w-[1920px] mx-auto px-3.5 sm:px-6 lg:px-8 xl:px-10 pt-4 pb-16 space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <button
@@ -879,7 +879,7 @@ export const PracticePage: React.FC<PracticePageProps> = ({
 
     return (
       <>
-        <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-2 pb-28 space-y-5">
+        <main className="w-full max-w-[1920px] mx-auto px-3.5 sm:px-6 lg:px-8 xl:px-10 pt-2 pb-28 space-y-5">
           {/* Top Context Strip */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm text-[#4E5563]">
@@ -1232,7 +1232,7 @@ export const PracticePage: React.FC<PracticePageProps> = ({
 
         {/* FIXED BOTTOM ACTION DOCK — Stable Button Position Across All Questions */}
         <div className="fixed bottom-0 inset-x-0 z-30 quiz-action-dock">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between gap-4">
+          <div className="w-full max-w-[1920px] mx-auto px-3.5 sm:px-6 lg:px-8 xl:px-10 py-3.5 flex items-center justify-between gap-4">
             <div className="min-w-0 flex items-center gap-3 text-xs sm:text-sm">
               <span className="font-mono-tabular font-semibold text-[#181A1F] shrink-0">
                 {currentIndex + 1} / {items.length}
@@ -1308,7 +1308,7 @@ export const PracticePage: React.FC<PracticePageProps> = ({
     });
 
   return (
-    <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-16 space-y-6">
+    <main className="w-full max-w-[1920px] mx-auto px-3.5 sm:px-6 lg:px-8 xl:px-10 pt-4 pb-16 space-y-6">
       <div className="sheet rounded-lg p-6 sm:p-9 space-y-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>

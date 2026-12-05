@@ -227,7 +227,7 @@ export const JoinPage: React.FC<JoinPageProps> = ({
   ];
 
   return (
-    <main className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 pt-2 sm:pt-5 pb-14 sm:pb-20 space-y-8 sm:space-y-12 overflow-x-clip">
+    <main className="w-full max-w-[1920px] mx-auto px-3.5 sm:px-6 lg:px-8 xl:px-10 pt-2 sm:pt-5 pb-14 sm:pb-20 space-y-8 sm:space-y-12 overflow-x-clip">
       {/* =====================================================================
           ACTIVE SAVED SESSION BANNER (1-TAP RECOVERY ON MOBILE & DESKTOP)
           ===================================================================== */}

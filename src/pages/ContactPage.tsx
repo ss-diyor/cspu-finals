@@ -189,7 +189,7 @@ export const ContactPage: React.FC = () => {
   ];
 
   return (
-    <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-3 sm:pt-5 pb-16 space-y-7">
+    <main className="w-full max-w-[1920px] mx-auto px-3.5 sm:px-6 lg:px-8 xl:px-10 pt-3 sm:pt-5 pb-16 space-y-7">
       {/* SECTION 1: EDITORIAL MASTHEAD (NO KICKER BOX; TITLE: "Dispatch Desk") */}
       <section className="sheet rounded-3xl p-6 sm:p-10 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center">
         <div className="lg:col-span-7 space-y-4">

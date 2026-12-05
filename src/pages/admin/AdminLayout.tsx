@@ -145,7 +145,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ adminUser, onSignedOut
   };
 
   return (
-    <main className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 pb-16 space-y-5 sm:space-y-6">
+    <main className="w-full max-w-[1920px] mx-auto px-3.5 sm:px-6 lg:px-8 xl:px-10 pb-16 space-y-5 sm:space-y-6">
       {/* Mobile-First Swipeable Liquid Glass Admin Navigation + Quick Command Trigger */}
       <div className="no-print flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
         <div

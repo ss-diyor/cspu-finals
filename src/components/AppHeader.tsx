@@ -255,7 +255,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           {t.app.demoBanner}
         </div>
       )}
-      <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 py-3 sm:py-4 flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5 sm:gap-4">
+      <div className="w-full max-w-[1920px] mx-auto px-3.5 sm:px-6 lg:px-8 xl:px-10 py-3 sm:py-4 flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5 sm:gap-4">
         <div className="flex items-center justify-between gap-2.5">
           <button
             type="button"

@@ -275,7 +275,7 @@ export const SessionRoomPage: React.FC<SessionRoomPageProps> = ({
   return (
     <>
       <main
-        className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-5 ${
+        className={`w-full max-w-[1920px] mx-auto px-3.5 sm:px-6 lg:px-8 xl:px-10 space-y-5 ${
           showActiveQuestion ? 'pb-28' : 'pb-16'
         }`}
       >
@@ -746,7 +746,7 @@ export const SessionRoomPage: React.FC<SessionRoomPageProps> = ({
       {/* FIXED BOTTOM ACTION DOCK — Stable Button Position on Mobile & Desktop */}
       {showActiveQuestion && currentQuestion && (
         <div className="fixed bottom-0 inset-x-0 z-30 quiz-action-dock">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between gap-3 sm:gap-4">
+          <div className="w-full max-w-[1920px] mx-auto px-3.5 sm:px-6 lg:px-8 xl:px-10 py-3.5 flex items-center justify-between gap-3 sm:gap-4">
             <div className="min-w-0 flex items-center gap-2.5 text-xs sm:text-sm">
               <span className="font-mono-tabular font-semibold text-[#181A1F] shrink-0">
                 {currentQuestion.index + 1} / {currentQuestion.total}
