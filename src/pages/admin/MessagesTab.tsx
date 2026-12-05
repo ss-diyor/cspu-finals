@@ -3,6 +3,7 @@ import { useI18n } from '../../i18n';
 import type { ContactMessage, ContactMessageStatus, ContactTopic } from '../../types/quiz';
 import { quizService } from '../../services/quizService';
 import { BrandLoader } from '../../components/BrandLoader';
+import { LiquidSegmentedControl } from '../../components/LiquidSegmentedControl';
 
 const TOPIC_COLORS: Record<ContactTopic, string> = {
   exam: '#2E5BFF',
@@ -114,28 +115,17 @@ export const MessagesTab: React.FC<MessagesTabProps> = ({ onUnreadCountChange })
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex bg-[#EFEDE6] p-1 rounded-md gap-1">
-            {(
-              [
-                { id: 'all', label: `${t.contact.inboxFilterAll} (${messages.length})` },
-                { id: 'new', label: `${t.contact.inboxFilterNew} (${newCount})` },
-                { id: 'resolved', label: `${t.contact.inboxFilterResolved} (${resolvedCount})` },
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setFilter(opt.id)}
-                className={`px-3 py-1.5 rounded text-xs font-semibold cursor-pointer transition-colors ${
-                  filter === opt.id
-                    ? 'bg-[#FFFFFF] text-[#181A1F]'
-                    : 'bg-transparent text-[#4E5563] hover:text-[#181A1F]'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
+          <LiquidSegmentedControl
+            value={filter}
+            onChange={setFilter}
+            options={[
+              { value: 'all', label: `${t.contact.inboxFilterAll} (${messages.length})` },
+              { value: 'new', label: `${t.contact.inboxFilterNew} (${newCount})` },
+              { value: 'resolved', label: `${t.contact.inboxFilterResolved} (${resolvedCount})` },
+            ]}
+            className="inline-flex gap-1"
+            itemClassName="px-3.5 py-1.5 text-xs font-semibold"
+          />
 
           <button
             type="button"

@@ -13,6 +13,7 @@ import { quizService } from '../services/quizService';
 import { BrandLoader } from '../components/BrandLoader';
 import { BrandLogo } from '../components/BrandLogo';
 import { DeviceDiagnosticsModal } from '../components/DeviceDiagnosticsModal';
+import { LiquidSegmentedControl } from '../components/LiquidSegmentedControl';
 import { LiveAvatar, LiveOptionShape } from '../components/live/LiveAvatars';
 
 interface JoinPageProps {
@@ -348,34 +349,19 @@ export const JoinPage: React.FC<JoinPageProps> = ({
               </button>
             </div>
 
-            {/* 3-Tab Segmented Control (44px touch targets for mobile thumbs) */}
-            <div
-              role="tablist"
-              className="grid grid-cols-3 gap-1 bg-[#EFEDE6] p-1 rounded-xl"
-            >
-              {(
-                [
-                  { id: 'otp', label: t.home.dockTabOtp },
-                  { id: 'pin', label: t.home.dockTabPin },
-                  { id: 'open', label: t.home.dockTabOpen },
-                ] as Array<{ id: DockTab; label: string }>
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={dockTab === tab.id}
-                  onClick={() => setDockTab(tab.id)}
-                  className={`min-h-[42px] px-2 py-2 rounded-lg text-xs sm:text-[13px] font-semibold cursor-pointer transition-colors ${
-                    dockTab === tab.id
-                      ? 'bg-[#FFFFFF] text-[#181A1F]'
-                      : 'bg-transparent text-[#4E5563] hover:text-[#181A1F]'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
+            {/* 3-Tab Liquid Glass Segmented Control (44px touch targets for mobile thumbs) */}
+            <LiquidSegmentedControl
+              value={dockTab}
+              onChange={setDockTab}
+              ariaLabel={t.home.dockEyebrow}
+              options={[
+                { value: 'otp', label: t.home.dockTabOtp },
+                { value: 'pin', label: t.home.dockTabPin },
+                { value: 'open', label: t.home.dockTabOpen },
+              ]}
+              className="grid grid-cols-3 gap-1"
+              itemClassName="min-h-[42px] px-2 py-2 text-xs sm:text-[13px] font-semibold"
+            />
 
             {/* TAB 1: REAL OTP EXAM JOIN FORM */}
             {dockTab === 'otp' && (
@@ -641,10 +627,10 @@ export const JoinPage: React.FC<JoinPageProps> = ({
         </div>
 
         <div className="sheet rounded-2xl sm:rounded-3xl p-4 sm:p-7 lg:p-8 space-y-5 sm:space-y-6">
-          {/* Swipeable pill tabs on narrow mobile screens */}
+          {/* Swipeable Liquid Glass pill tabs on narrow mobile screens */}
           <div
             role="tablist"
-            className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5"
+            className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1"
           >
             {(
               [
@@ -659,10 +645,8 @@ export const JoinPage: React.FC<JoinPageProps> = ({
                 role="tab"
                 aria-selected={stageTab === tab.id}
                 onClick={() => setStageTab(tab.id)}
-                className={`shrink-0 min-h-[44px] inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold cursor-pointer transition-colors ${
-                  stageTab === tab.id
-                    ? 'bg-[#1D3557] text-[#FFFFFF]'
-                    : 'bg-[#EFEDE6] text-[#4E5563] hover:text-[#181A1F]'
+                className={`shrink-0 min-h-[44px] inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-semibold cursor-pointer ${
+                  stageTab === tab.id ? 'lg-chip-active' : 'lg-chip'
                 }`}
               >
                 <span className="font-mono-tabular text-[11px] opacity-80">{tab.num}</span>
@@ -811,7 +795,7 @@ export const JoinPage: React.FC<JoinPageProps> = ({
                   <button
                     type="button"
                     onClick={() => onOpenLiveArena()}
-                    className="px-5 py-2.5 min-h-[44px] rounded-xl bg-white text-[#181A1F] text-sm font-semibold cursor-pointer hover:opacity-90 transition-opacity"
+                    className="lg-btn-white px-5 py-2.5 min-h-[44px] text-sm font-semibold cursor-pointer"
                   >
                     {t.home.ctaArena}
                   </button>
@@ -1119,37 +1103,17 @@ export const JoinPage: React.FC<JoinPageProps> = ({
             </h2>
           </div>
 
-          <div
-            role="tablist"
-            className="grid grid-cols-2 sm:inline-flex bg-[#EFEDE6] p-1 rounded-xl gap-1 w-full sm:w-auto"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={workflowRole === 'student'}
-              onClick={() => setWorkflowRole('student')}
-              className={`min-h-[42px] px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold cursor-pointer transition-colors ${
-                workflowRole === 'student'
-                  ? 'bg-[#FFFFFF] text-[#181A1F]'
-                  : 'bg-transparent text-[#4E5563] hover:text-[#181A1F]'
-              }`}
-            >
-              {t.home.roleStudent}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={workflowRole === 'teacher'}
-              onClick={() => setWorkflowRole('teacher')}
-              className={`min-h-[42px] px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold cursor-pointer transition-colors ${
-                workflowRole === 'teacher'
-                  ? 'bg-[#FFFFFF] text-[#181A1F]'
-                  : 'bg-transparent text-[#4E5563] hover:text-[#181A1F]'
-              }`}
-            >
-              {t.home.roleTeacher}
-            </button>
-          </div>
+          <LiquidSegmentedControl
+            value={workflowRole}
+            onChange={setWorkflowRole}
+            ariaLabel={t.home.wfTitle}
+            options={[
+              { value: 'student', label: t.home.roleStudent },
+              { value: 'teacher', label: t.home.roleTeacher },
+            ]}
+            className="grid grid-cols-2 sm:inline-flex gap-1 w-full sm:w-auto"
+            itemClassName="min-h-[42px] px-4 py-2 text-xs sm:text-sm font-semibold"
+          />
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -1185,14 +1149,14 @@ export const JoinPage: React.FC<JoinPageProps> = ({
           <button
             type="button"
             onClick={focusOtpDock}
-            className="min-h-[48px] px-6 py-3 rounded-xl bg-white text-[#181A1F] text-sm font-bold cursor-pointer hover:opacity-90 transition-opacity"
+            className="lg-btn-white min-h-[48px] px-6 py-3 text-sm font-bold cursor-pointer"
           >
             {t.home.ctaBtnOtp}
           </button>
           <button
             type="button"
             onClick={() => onOpenLiveArena()}
-            className="min-h-[48px] px-5 py-3 rounded-xl bg-white/15 text-white text-sm font-semibold cursor-pointer hover:bg-white/25 transition-colors"
+            className="lg-btn-on-dark min-h-[48px] px-5 py-3 text-sm font-semibold cursor-pointer"
           >
             {t.home.ctaBtnArena}
           </button>

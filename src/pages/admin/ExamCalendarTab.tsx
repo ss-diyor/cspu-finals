@@ -4,6 +4,7 @@ import type { Group, LiveGameSummary, QuizSession } from '../../types/quiz';
 import { quizService } from '../../services/quizService';
 import { formatDateTime } from '../../lib/format';
 import { BrandLoader } from '../../components/BrandLoader';
+import { LiquidSegmentedControl } from '../../components/LiquidSegmentedControl';
 
 interface ExamCalendarTabProps {
   onOpenMonitor: (sessionId: string) => void;
@@ -208,30 +209,16 @@ export const ExamCalendarTab: React.FC<ExamCalendarTabProps> = ({
             </p>
           </div>
 
-          <div className="grid grid-cols-2 sm:inline-flex bg-[#EFEDE6] p-1 rounded-xl gap-1">
-            <button
-              type="button"
-              onClick={() => setViewMode('month')}
-              className={`min-h-[40px] px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold cursor-pointer transition-colors ${
-                viewMode === 'month'
-                  ? 'bg-[#FFFFFF] text-[#181A1F]'
-                  : 'bg-transparent text-[#4E5563]'
-              }`}
-            >
-              {t.calendar.viewMonth}
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('agenda')}
-              className={`min-h-[40px] px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold cursor-pointer transition-colors ${
-                viewMode === 'agenda'
-                  ? 'bg-[#FFFFFF] text-[#181A1F]'
-                  : 'bg-transparent text-[#4E5563]'
-              }`}
-            >
-              {t.calendar.viewAgenda}
-            </button>
-          </div>
+          <LiquidSegmentedControl
+            value={viewMode}
+            onChange={setViewMode}
+            options={[
+              { value: 'month', label: t.calendar.viewMonth },
+              { value: 'agenda', label: t.calendar.viewAgenda },
+            ]}
+            className="grid grid-cols-2 sm:inline-flex gap-1"
+            itemClassName="min-h-[40px] px-4 py-1.5 text-xs sm:text-sm font-semibold"
+          />
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
@@ -247,10 +234,8 @@ export const ExamCalendarTab: React.FC<ExamCalendarTabProps> = ({
                 key={f.id}
                 type="button"
                 onClick={() => setStatusFilter(f.id)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
-                  statusFilter === f.id
-                    ? 'bg-[#1D3557] text-[#FFFFFF]'
-                    : 'bg-[#EFEDE6] text-[#4E5563] hover:text-[#181A1F]'
+                className={`px-3.5 py-1.5 text-xs font-semibold cursor-pointer ${
+                  statusFilter === f.id ? 'lg-chip-active' : 'lg-chip'
                 }`}
               >
                 {f.label}

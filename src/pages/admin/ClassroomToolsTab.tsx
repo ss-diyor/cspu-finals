@@ -3,6 +3,7 @@ import { useI18n } from '../../i18n';
 import type { Group } from '../../types/quiz';
 import { quizService } from '../../services/quizService';
 import { ToggleSwitch } from '../../components/ToggleSwitch';
+import { LiquidSegmentedControl } from '../../components/LiquidSegmentedControl';
 
 type ToolSubTab = 'wheel' | 'timer' | 'poll';
 
@@ -235,28 +236,17 @@ export const ClassroomToolsTab: React.FC = () => {
           </button>
         </div>
 
-        <div className="grid grid-cols-3 sm:inline-flex bg-[#EFEDE6] p-1 rounded-xl gap-1 w-full sm:w-auto">
-          {(
-            [
-              { id: 'wheel', label: t.classroom.tabWheel },
-              { id: 'timer', label: t.classroom.tabTimer },
-              { id: 'poll', label: t.classroom.tabPoll },
-            ] as Array<{ id: ToolSubTab; label: string }>
-          ).map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setSubTab(tab.id)}
-              className={`min-h-[40px] px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold cursor-pointer transition-colors text-center ${
-                subTab === tab.id
-                  ? 'bg-[#FFFFFF] text-[#181A1F]'
-                  : 'bg-transparent text-[#4E5563] hover:text-[#181A1F]'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
+        <LiquidSegmentedControl
+          value={subTab}
+          onChange={setSubTab}
+          options={[
+            { value: 'wheel', label: t.classroom.tabWheel },
+            { value: 'timer', label: t.classroom.tabTimer },
+            { value: 'poll', label: t.classroom.tabPoll },
+          ]}
+          className="grid grid-cols-3 sm:inline-flex gap-1 w-full sm:w-auto"
+          itemClassName="min-h-[40px] px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold"
+        />
       </section>
 
       {/* TOOL 1: RANDOM STUDENT SPIN WHEEL */}
@@ -459,10 +449,8 @@ export const ClassroomToolsTab: React.FC = () => {
                 key={p.sec}
                 type="button"
                 onClick={() => setTimerPreset(p.sec)}
-                className={`px-3.5 py-2 rounded-xl font-mono-tabular text-xs sm:text-sm font-semibold cursor-pointer transition-colors ${
-                  timerTotalSec === p.sec
-                    ? 'bg-[#1D3557] text-[#FFFFFF]'
-                    : 'bg-[#EFEDE6] text-[#4E5563] hover:text-[#181A1F]'
+                className={`px-4 py-2 font-mono-tabular text-xs sm:text-sm font-semibold cursor-pointer ${
+                  timerTotalSec === p.sec ? 'lg-chip-active' : 'lg-chip'
                 }`}
               >
                 {p.label}

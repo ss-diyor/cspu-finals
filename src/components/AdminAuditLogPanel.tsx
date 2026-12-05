@@ -221,10 +221,8 @@ export const AdminAuditLogPanel: React.FC = () => {
               key={f.id}
               type="button"
               onClick={() => setFilter(f.id)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
-                filter === f.id
-                  ? 'bg-[#1D3557] text-[#FFFFFF]'
-                  : 'bg-[#EFEDE6] text-[#4E5563] hover:text-[#181A1F]'
+              className={`px-3.5 py-1.5 text-xs font-semibold cursor-pointer ${
+                filter === f.id ? 'lg-chip-active' : 'lg-chip'
               }`}
             >
               {f.label}

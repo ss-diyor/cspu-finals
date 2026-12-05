@@ -3,6 +3,7 @@ import { useI18n } from '../i18n';
 import type { SessionStatistics } from '../types/quiz';
 import { formatDateTime, formatDurationMs, optionLetter } from '../lib/format';
 import { exportLeaderboardCsv, exportQuestionStatsCsv } from '../lib/csvExport';
+import { LiquidSegmentedControl } from './LiquidSegmentedControl';
 
 interface StatisticsViewProps {
   stats: SessionStatistics;
@@ -134,30 +135,16 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
 
       {/* Tab Navigation */}
       <div className="flex items-center gap-2">
-        <div className="inline-flex bg-[#EFEDE6] p-1 rounded-md gap-1">
-          <button
-            type="button"
-            onClick={() => setTab('leaderboard')}
-            className={`px-4 py-2 rounded text-sm font-medium cursor-pointer transition-colors ${
-              tab === 'leaderboard'
-                ? 'bg-[#FFFFFF] text-[#181A1F]'
-                : 'bg-transparent text-[#4E5563] hover:text-[#181A1F]'
-            }`}
-          >
-            {t.stats.tabLeaderboard} ({stats.leaderboard.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('questions')}
-            className={`px-4 py-2 rounded text-sm font-medium cursor-pointer transition-colors ${
-              tab === 'questions'
-                ? 'bg-[#FFFFFF] text-[#181A1F]'
-                : 'bg-transparent text-[#4E5563] hover:text-[#181A1F]'
-            }`}
-          >
-            {t.stats.tabQuestions} ({stats.questions.length})
-          </button>
-        </div>
+        <LiquidSegmentedControl
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: 'leaderboard', label: `${t.stats.tabLeaderboard} (${stats.leaderboard.length})` },
+            { value: 'questions', label: `${t.stats.tabQuestions} (${stats.questions.length})` },
+          ]}
+          className="inline-flex gap-1"
+          itemClassName="px-4 py-2 text-sm font-semibold"
+        />
       </div>
 
       {/* Tab 1: Leaderboard */}
