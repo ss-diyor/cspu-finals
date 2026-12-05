@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
 import { useTheme } from '../lib/theme';
 import type { AdminUser, Locale } from '../types/quiz';
@@ -20,6 +20,210 @@ const LOCALES: Array<{ code: Locale; label: string }> = [
   { code: 'ru', label: 'RU' },
 ];
 
+interface IndicatorRect {
+  left: number;
+  width: number;
+  visible: boolean;
+}
+
+interface LiquidSegmentOption<T extends string> {
+  value: T;
+  label: string;
+}
+
+function LiquidSegmentedDock<T extends string>({
+  options,
+  activeValue,
+  onSelect,
+  variant = 'surface',
+  compact = false,
+  className = '',
+  itemClassName = '',
+  role,
+  ariaLabel,
+  asNav = false,
+}: {
+  options: Array<LiquidSegmentOption<T>>;
+  activeValue: T | null;
+  onSelect: (value: T) => void;
+  variant?: 'surface' | 'accent';
+  compact?: boolean;
+  className?: string;
+  itemClassName?: string;
+  role?: string;
+  ariaLabel?: string;
+  asNav?: boolean;
+}) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const btnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const [indicator, setIndicator] = useState<IndicatorRect>({ left: 0, width: 0, visible: false });
+  const [sheenX, setSheenX] = useState<number | null>(null);
+
+  const measure = useCallback(() => {
+    if (!activeValue) {
+      setIndicator((prev) => (prev.visible ? { ...prev, visible: false } : prev));
+      return;
+    }
+    const btn = btnRefs.current[activeValue];
+    if (!btn) {
+      setIndicator((prev) => (prev.visible ? { ...prev, visible: false } : prev));
+      return;
+    }
+    const left = btn.offsetLeft;
+    const width = btn.offsetWidth;
+    if (width <= 0) return;
+    setIndicator((prev) =>
+      prev.left === left && prev.width === width && prev.visible
+        ? prev
+        : { left, width, visible: true }
+    );
+  }, [activeValue]);
+
+  const labelsSignature = options.map((o) => o.label).join('|');
+
+  useLayoutEffect(() => {
+    measure();
+    const el = containerRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', measure);
+      return () => window.removeEventListener('resize', measure);
+    }
+    const ro = new ResizeObserver(() => measure());
+    ro.observe(el);
+    window.addEventListener('resize', measure);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [measure, labelsSignature]);
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    setSheenX(e.clientX - rect.left);
+  };
+
+  const handlePointerLeave = () => {
+    setSheenX(null);
+  };
+
+  const lensClass =
+    variant === 'accent'
+      ? `lg-lens-accent${compact ? ' lg-lens-accent-compact' : ''}`
+      : 'lg-lens';
+
+  const content = (
+    <>
+      <span
+        aria-hidden="true"
+        className="lg-sheen"
+        style={{
+          left: sheenX === null ? '50%' : `${sheenX}px`,
+          opacity: sheenX === null ? 0 : 1,
+        }}
+      />
+      <span
+        aria-hidden="true"
+        className={lensClass}
+        style={{
+          transform: `translate3d(${indicator.left}px, 0, 0)`,
+          width: `${indicator.width}px`,
+          opacity: indicator.visible ? 1 : 0,
+        }}
+      />
+      {options.map((opt) => {
+        const isActive = opt.value === activeValue;
+        const activeTextClass =
+          variant === 'accent'
+            ? isActive
+              ? 'text-[#FFFFFF]'
+              : 'text-[#4E5563] hover:text-[#181A1F]'
+            : isActive
+              ? 'text-[#181A1F]'
+              : 'text-[#4E5563] hover:text-[#181A1F]';
+
+        return (
+          <button
+            key={opt.value}
+            ref={(node) => {
+              btnRefs.current[opt.value] = node;
+            }}
+            type="button"
+            aria-pressed={isActive}
+            onClick={() => onSelect(opt.value)}
+            className={`lg-item bg-transparent cursor-pointer ${itemClassName} ${activeTextClass}`}
+          >
+            {opt.label}
+          </button>
+        );
+      })}
+    </>
+  );
+
+  if (asNav) {
+    return (
+      <nav
+        ref={containerRef as React.RefObject<HTMLElement>}
+        aria-label={ariaLabel}
+        onPointerMove={handlePointerMove}
+        onPointerLeave={handlePointerLeave}
+        className={`lg-dock ${className}`}
+      >
+        {content}
+      </nav>
+    );
+  }
+
+  return (
+    <div
+      ref={containerRef}
+      role={role}
+      aria-label={ariaLabel}
+      onPointerMove={handlePointerMove}
+      onPointerLeave={handlePointerLeave}
+      className={`lg-dock ${className}`}
+    >
+      {content}
+    </div>
+  );
+}
+
+const ThemeIcon: React.FC<{ isDark: boolean; className: string }> = ({ isDark, className }) =>
+  isDark ? (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+    >
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2v2" />
+      <path d="M12 20v2" />
+      <path d="m4.93 4.93 1.41 1.41" />
+      <path d="m17.66 17.66 1.41 1.41" />
+      <path d="M2 12h2" />
+      <path d="M20 12h2" />
+      <path d="m6.34 17.66-1.41 1.41" />
+      <path d="m19.07 4.93-1.41 1.41" />
+    </svg>
+  ) : (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+    >
+      <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+    </svg>
+  );
+
 export const AppHeader: React.FC<AppHeaderProps> = ({
   route,
   onNavigate,
@@ -30,14 +234,28 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   const { theme, toggleTheme } = useTheme();
   const [logoReplayKey, setLogoReplayKey] = useState(0);
 
+  const navOptions: Array<LiquidSegmentOption<'student' | 'practice' | 'live'>> = [
+    { value: 'student', label: t.app.studentPortal },
+    { value: 'practice', label: t.app.openPractice },
+    { value: 'live', label: t.app.liveArena },
+  ];
+
+  const activeNavRoute =
+    route === 'student' || route === 'practice' || route === 'live' ? route : null;
+
+  const localeOptions: Array<LiquidSegmentOption<Locale>> = LOCALES.map((item) => ({
+    value: item.code,
+    label: item.label,
+  }));
+
   return (
-    <header className="no-print w-full">
+    <header className="no-print lg-header-bar w-full">
       {quizService.isDemo && (
         <div className="bg-[#F7EFE1] text-[#9A6316] px-4 py-2 text-center text-xs sm:text-sm font-medium">
           {t.app.demoBanner}
         </div>
       )}
-      <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 py-3.5 sm:py-5 flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5 sm:gap-4">
+      <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 py-3 sm:py-4 flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5 sm:gap-4">
         <div className="flex items-center justify-between gap-2.5">
           <button
             type="button"
@@ -58,182 +276,75 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             </span>
           </button>
 
-          {/* Compact mobile-only utility cluster (Language + Theme) */}
+          {/* Compact mobile-only Liquid Glass utility cluster (Language + Theme) */}
           <div className="flex sm:hidden items-center gap-1.5 shrink-0">
-            <div
+            <LiquidSegmentedDock
+              options={localeOptions}
+              activeValue={locale}
+              onSelect={setLocale}
+              variant="accent"
+              compact
               role="group"
-              aria-label="Language"
-              className="flex items-center bg-[#EFEDE6] p-0.5 rounded-lg gap-0.5"
-            >
-              {LOCALES.map((item) => (
-                <button
-                  key={item.code}
-                  type="button"
-                  onClick={() => setLocale(item.code)}
-                  className={`px-2 py-1.5 rounded-md text-[11px] font-mono-tabular font-semibold cursor-pointer transition-colors ${
-                    locale === item.code
-                      ? 'bg-[#1D3557] text-[#FFFFFF]'
-                      : 'bg-transparent text-[#4E5563]'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
+              ariaLabel="Language"
+              className="flex items-center p-0.5 gap-0.5"
+              itemClassName="px-2.5 py-1.5 text-[11px] font-mono-tabular font-semibold"
+            />
 
             <button
               type="button"
               onClick={toggleTheme}
               aria-label={t.app.toggleTheme}
               title={t.app.toggleTheme}
-              className="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-[#EFEDE6] text-[#181A1F] cursor-pointer transition-colors"
+              className="lg-pill-btn inline-flex items-center justify-center w-9 h-9 cursor-pointer"
             >
-              {theme === 'dark' ? (
-                <svg
-                  aria-hidden="true"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="w-4 h-4 shrink-0"
-                >
-                  <circle cx="12" cy="12" r="4" />
-                  <path d="M12 2v2" />
-                  <path d="M12 20v2" />
-                  <path d="m4.93 4.93 1.41 1.41" />
-                  <path d="m17.66 17.66 1.41 1.41" />
-                  <path d="M2 12h2" />
-                  <path d="M20 12h2" />
-                  <path d="m6.34 17.66-1.41 1.41" />
-                  <path d="m19.07 4.93-1.41 1.41" />
-                </svg>
-              ) : (
-                <svg
-                  aria-hidden="true"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="w-4 h-4 shrink-0"
-                >
-                  <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
-                </svg>
-              )}
+              <ThemeIcon isDark={theme === 'dark'} className="w-4 h-4 shrink-0" />
             </button>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-          <nav className="grid grid-cols-3 sm:flex items-center w-full sm:w-auto bg-[#EFEDE6] p-1 rounded-xl sm:rounded-md gap-1">
-            <button
-              type="button"
-              onClick={() => onNavigate('student')}
-              className={`min-h-[40px] sm:min-h-0 px-2 sm:px-3 py-1.5 rounded-lg sm:rounded text-xs sm:text-sm font-medium cursor-pointer transition-colors text-center ${
-                route === 'student'
-                  ? 'bg-[#FFFFFF] text-[#181A1F]'
-                  : 'bg-transparent text-[#4E5563] hover:text-[#181A1F]'
-              }`}
-            >
-              {t.app.studentPortal}
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('practice')}
-              className={`min-h-[40px] sm:min-h-0 px-2 sm:px-3 py-1.5 rounded-lg sm:rounded text-xs sm:text-sm font-medium cursor-pointer transition-colors text-center ${
-                route === 'practice'
-                  ? 'bg-[#FFFFFF] text-[#181A1F]'
-                  : 'bg-transparent text-[#4E5563] hover:text-[#181A1F]'
-              }`}
-            >
-              {t.app.openPractice}
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('live')}
-              className={`min-h-[40px] sm:min-h-0 px-2 sm:px-3 py-1.5 rounded-lg sm:rounded text-xs sm:text-sm font-medium cursor-pointer transition-colors text-center ${
-                route === 'live'
-                  ? 'bg-[#FFFFFF] text-[#181A1F]'
-                  : 'bg-transparent text-[#4E5563] hover:text-[#181A1F]'
-              }`}
-            >
-              {t.app.liveArena}
-            </button>
-          </nav>
+          {/* Main Navigation Liquid Glass Pill Dock */}
+          <LiquidSegmentedDock
+            asNav
+            ariaLabel="Primary navigation"
+            options={navOptions}
+            activeValue={activeNavRoute}
+            onSelect={onNavigate}
+            variant="surface"
+            className="grid grid-cols-3 sm:flex items-center w-full sm:w-auto p-1 gap-1"
+            itemClassName="min-h-[40px] sm:min-h-0 px-2.5 sm:px-3.5 py-1.5 text-xs sm:text-sm font-semibold text-center"
+          />
 
-          <div
+          {/* Desktop Language Liquid Glass Pill Dock */}
+          <LiquidSegmentedDock
+            options={localeOptions}
+            activeValue={locale}
+            onSelect={setLocale}
+            variant="accent"
             role="group"
-            aria-label="Language"
-            className="hidden sm:flex items-center bg-[#EFEDE6] p-1 rounded-md gap-0.5"
-          >
-            {LOCALES.map((item) => (
-              <button
-                key={item.code}
-                type="button"
-                onClick={() => setLocale(item.code)}
-                className={`px-2 sm:px-2.5 py-1 rounded text-xs font-mono-tabular font-medium cursor-pointer transition-colors ${
-                  locale === item.code
-                    ? 'bg-[#1D3557] text-[#FFFFFF]'
-                    : 'bg-transparent text-[#4E5563] hover:text-[#181A1F]'
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
+            ariaLabel="Language"
+            className="hidden sm:flex items-center p-1 gap-0.5"
+            itemClassName="px-2.5 py-1.5 text-xs font-mono-tabular font-semibold"
+          />
 
+          {/* Desktop Theme Liquid Glass Droplet Pill */}
           <button
             type="button"
             onClick={toggleTheme}
             aria-label={t.app.toggleTheme}
             title={t.app.toggleTheme}
-            className="hidden sm:inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-md bg-[#EFEDE6] text-[#181A1F] hover:bg-[#E5E2D9] text-xs font-medium cursor-pointer transition-colors"
+            className="lg-pill-btn hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold cursor-pointer"
           >
-            {theme === 'dark' ? (
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className="w-3.5 h-3.5 shrink-0"
-              >
-                <circle cx="12" cy="12" r="4" />
-                <path d="M12 2v2" />
-                <path d="M12 20v2" />
-                <path d="m4.93 4.93 1.41 1.41" />
-                <path d="m17.66 17.66 1.41 1.41" />
-                <path d="M2 12h2" />
-                <path d="M20 12h2" />
-                <path d="m6.34 17.66-1.41 1.41" />
-                <path d="m19.07 4.93-1.41 1.41" />
-              </svg>
-            ) : (
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className="w-3.5 h-3.5 shrink-0"
-              >
-                <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
-              </svg>
-            )}
-            <span className="hidden sm:inline">
-              {theme === 'dark' ? t.app.themeLight : t.app.themeDark}
-            </span>
+            <ThemeIcon isDark={theme === 'dark'} className="w-3.5 h-3.5 shrink-0" />
+            <span>{theme === 'dark' ? t.app.themeLight : t.app.themeDark}</span>
           </button>
 
           {route === 'admin' && adminUser && (
-            <button type="button" onClick={onAdminSignOut} className="btn-secondary w-full sm:w-auto text-xs sm:text-sm py-2 sm:py-1.5 px-3">
+            <button
+              type="button"
+              onClick={onAdminSignOut}
+              className="lg-pill-btn w-full sm:w-auto text-xs sm:text-sm font-semibold py-2 px-4 cursor-pointer"
+            >
               {t.app.signOut}
             </button>
           )}

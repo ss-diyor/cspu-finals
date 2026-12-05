@@ -757,6 +757,251 @@ html.dark .home-stage-navy {
   }
 }
 
+/* ============================================================================
+   Liquid Glass Navigation Controls (OTP Join, Open Tests, Live Arena, Lang, Theme)
+   Pure optical backdrop refraction + layered inset specular rim shadows
+   (zero borderlines, zero CSS gradients; tuned for Light & Dark themes).
+   ============================================================================ */
+.lg-header-bar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background-color: rgba(246, 245, 240, 0.72);
+  backdrop-filter: blur(16px) saturate(150%);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+  transition: background-color 180ms ease;
+}
+
+html.dark .lg-header-bar {
+  background-color: rgba(17, 20, 26, 0.74);
+}
+
+.lg-dock {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 9999px;
+  background-color: rgba(255, 255, 255, 0.52);
+  backdrop-filter: blur(24px) saturate(190%) brightness(1.03);
+  -webkit-backdrop-filter: blur(24px) saturate(190%) brightness(1.03);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.95),
+    inset 0 -1.5px 2px rgba(29, 53, 87, 0.08),
+    inset 1px 0 1px rgba(255, 255, 255, 0.6),
+    inset -1px 0 1px rgba(255, 255, 255, 0.48),
+    0 8px 24px rgba(24, 26, 31, 0.075),
+    0 1.5px 4px rgba(24, 26, 31, 0.04);
+  transition: background-color 180ms ease, box-shadow 180ms ease;
+}
+
+.lg-dock::before {
+  content: '';
+  position: absolute;
+  top: 1px;
+  left: 12px;
+  right: 12px;
+  height: 2px;
+  border-radius: 9999px;
+  background-color: rgba(255, 255, 255, 0.72);
+  filter: blur(1px);
+  pointer-events: none;
+  z-index: 3;
+}
+
+html.dark .lg-dock {
+  background-color: rgba(30, 38, 52, 0.54);
+  backdrop-filter: blur(24px) saturate(195%) brightness(1.06);
+  -webkit-backdrop-filter: blur(24px) saturate(195%) brightness(1.06);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.24),
+    inset 0 -1.5px 2px rgba(0, 0, 0, 0.45),
+    inset 1px 0 1px rgba(255, 255, 255, 0.11),
+    inset -1px 0 1px rgba(255, 255, 255, 0.08),
+    0 10px 28px rgba(0, 0, 0, 0.46),
+    0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
+html.dark .lg-dock::before {
+  background-color: rgba(255, 255, 255, 0.24);
+}
+
+.lg-sheen {
+  position: absolute;
+  top: 50%;
+  width: 72px;
+  height: 44px;
+  border-radius: 9999px;
+  background-color: rgba(255, 255, 255, 0.48);
+  filter: blur(14px);
+  pointer-events: none;
+  z-index: 0;
+  transform: translate(-50%, -50%);
+  transition: opacity 220ms ease;
+}
+
+html.dark .lg-sheen {
+  background-color: rgba(142, 187, 240, 0.24);
+}
+
+.lg-lens {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 0;
+  border-radius: 9999px;
+  background-color: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(12px) saturate(160%);
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 1),
+    inset 0 -1.5px 2px rgba(29, 53, 87, 0.09),
+    0 4px 12px rgba(24, 26, 31, 0.1),
+    0 1px 2px rgba(24, 26, 31, 0.06);
+  pointer-events: none;
+  z-index: 1;
+  will-change: transform, width;
+  transition:
+    transform 380ms cubic-bezier(0.22, 1.16, 0.36, 1),
+    width 340ms cubic-bezier(0.22, 1.1, 0.36, 1),
+    opacity 180ms ease;
+}
+
+html.dark .lg-lens {
+  background-color: rgba(255, 255, 255, 0.16);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.38),
+    inset 0 -1.5px 2px rgba(0, 0, 0, 0.36),
+    0 5px 14px rgba(0, 0, 0, 0.44);
+}
+
+.lg-lens-accent {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 0;
+  border-radius: 9999px;
+  background-color: rgba(29, 53, 87, 0.9);
+  backdrop-filter: blur(12px) saturate(180%);
+  -webkit-backdrop-filter: blur(12px) saturate(180%);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.4),
+    inset 0 -1.5px 2px rgba(10, 22, 42, 0.38),
+    0 4px 12px rgba(29, 53, 87, 0.28);
+  pointer-events: none;
+  z-index: 1;
+  will-change: transform, width;
+  transition:
+    transform 360ms cubic-bezier(0.22, 1.16, 0.36, 1),
+    width 320ms cubic-bezier(0.22, 1.1, 0.36, 1),
+    opacity 180ms ease;
+}
+
+.lg-lens-accent-compact {
+  top: 2px;
+  bottom: 2px;
+}
+
+html.dark .lg-lens-accent {
+  background-color: rgba(76, 130, 195, 0.88);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.45),
+    inset 0 -1.5px 2px rgba(10, 26, 48, 0.42),
+    0 5px 14px rgba(59, 105, 158, 0.38);
+}
+
+.lg-item {
+  position: relative;
+  z-index: 2;
+  border-radius: 9999px;
+  transition: color 180ms ease, transform 120ms ease;
+}
+
+.lg-item:active {
+  transform: scale(0.95);
+}
+
+.lg-pill-btn {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 9999px;
+  background-color: rgba(255, 255, 255, 0.56);
+  color: var(--ink-primary);
+  backdrop-filter: blur(24px) saturate(190%) brightness(1.03);
+  -webkit-backdrop-filter: blur(24px) saturate(190%) brightness(1.03);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.96),
+    inset 0 -1.5px 2px rgba(29, 53, 87, 0.08),
+    inset 1px 0 1px rgba(255, 255, 255, 0.58),
+    inset -1px 0 1px rgba(255, 255, 255, 0.46),
+    0 8px 22px rgba(24, 26, 31, 0.075),
+    0 1.5px 4px rgba(24, 26, 31, 0.04);
+  transition:
+    background-color 160ms ease,
+    box-shadow 180ms ease,
+    transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.lg-pill-btn::before {
+  content: '';
+  position: absolute;
+  top: 1px;
+  left: 10px;
+  right: 10px;
+  height: 2px;
+  border-radius: 9999px;
+  background-color: rgba(255, 255, 255, 0.78);
+  filter: blur(1px);
+  pointer-events: none;
+}
+
+.lg-pill-btn:hover {
+  background-color: rgba(255, 255, 255, 0.78);
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 1),
+    inset 0 -1.5px 2px rgba(29, 53, 87, 0.1),
+    0 10px 26px rgba(24, 26, 31, 0.1),
+    0 2px 5px rgba(24, 26, 31, 0.05);
+}
+
+.lg-pill-btn:active {
+  transform: scale(0.95);
+}
+
+html.dark .lg-pill-btn {
+  background-color: rgba(30, 38, 52, 0.58);
+  color: var(--ink-primary);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.25),
+    inset 0 -1.5px 2px rgba(0, 0, 0, 0.45),
+    inset 1px 0 1px rgba(255, 255, 255, 0.11),
+    inset -1px 0 1px rgba(255, 255, 255, 0.08),
+    0 10px 26px rgba(0, 0, 0, 0.45),
+    0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
+html.dark .lg-pill-btn::before {
+  background-color: rgba(255, 255, 255, 0.26);
+}
+
+html.dark .lg-pill-btn:hover {
+  background-color: rgba(42, 54, 74, 0.72);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.34),
+    inset 0 -1.5px 2px rgba(0, 0, 0, 0.45),
+    0 12px 30px rgba(0, 0, 0, 0.54);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lg-lens,
+  .lg-lens-accent,
+  .lg-pill-btn,
+  .lg-item {
+    transition: none;
+  }
+}
+
 /* Clean A4 Paper Exam Printing Rules */
 @media print {
   @page {
