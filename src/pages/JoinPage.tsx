@@ -12,6 +12,7 @@ import {
 import { quizService } from '../services/quizService';
 import { BrandLoader } from '../components/BrandLoader';
 import { BrandLogo } from '../components/BrandLogo';
+import { DeviceDiagnosticsModal } from '../components/DeviceDiagnosticsModal';
 import { LiveAvatar, LiveOptionShape } from '../components/live/LiveAvatars';
 
 interface JoinPageProps {
@@ -98,6 +99,7 @@ export const JoinPage: React.FC<JoinPageProps> = ({
   const [mockTimer, setMockTimer] = useState(24);
   const [arenaTapResult, setArenaTapResult] = useState<'idle' | 'ok' | 'no'>('idle');
   const [workflowRole, setWorkflowRole] = useState<WorkflowRole>('student');
+  const [diagOpen, setDiagOpen] = useState(false);
 
   useEffect(() => {
     if (cooldownSec <= 0) return;
@@ -336,9 +338,14 @@ export const JoinPage: React.FC<JoinPageProps> = ({
               <span className="font-mono-tabular text-[11px] font-bold uppercase tracking-widest text-[#767D8A]">
                 {t.home.dockEyebrow}
               </span>
-              <span className="px-2.5 py-1 rounded-md bg-[#E5F2EC] text-[#1F6B48] font-mono-tabular text-[11px] font-semibold">
-                {t.home.dockLiveBadge}
-              </span>
+              <button
+                type="button"
+                onClick={() => setDiagOpen(true)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#E5F2EC] hover:bg-[#D5E2F0] text-[#1F6B48] font-mono-tabular text-[11px] font-semibold cursor-pointer transition-colors"
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-[#17A673] shrink-0" />
+                <span>{t.diag.openBtn}</span>
+              </button>
             </div>
 
             {/* 3-Tab Segmented Control (44px touch targets for mobile thumbs) */}
@@ -1241,6 +1248,7 @@ export const JoinPage: React.FC<JoinPageProps> = ({
           </div>
         </div>
       </footer>
+      <DeviceDiagnosticsModal open={diagOpen} onClose={() => setDiagOpen(false)} />
     </main>
   );
 };

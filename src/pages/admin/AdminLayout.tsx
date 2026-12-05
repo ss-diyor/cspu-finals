@@ -9,7 +9,9 @@ import { QuizzesTab } from './QuizzesTab';
 import { QuizEditorView } from './QuizEditorView';
 import { SessionsTab } from './SessionsTab';
 import { SessionMonitorView } from './SessionMonitorView';
+import { ExamCalendarTab } from './ExamCalendarTab';
 import { LiveArenaTab } from './LiveArenaTab';
+import { ClassroomToolsTab } from './ClassroomToolsTab';
 import { AdminSecurityTab } from './AdminSecurityTab';
 import { MessagesTab } from './MessagesTab';
 import { AdminCommandPalette } from '../../components/AdminCommandPalette';
@@ -22,7 +24,9 @@ type AdminView =
   | { tab: 'quiz_editor'; quizId: string }
   | { tab: 'sessions' }
   | { tab: 'session_monitor'; sessionId: string; returnGroup?: Group }
+  | { tab: 'calendar' }
   | { tab: 'live' }
+  | { tab: 'classroom' }
   | { tab: 'messages' }
   | { tab: 'security' };
 
@@ -73,20 +77,26 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ adminUser, onSignedOut
         ? 'groups'
         : view.tab === 'quizzes' || view.tab === 'quiz_editor'
           ? 'quizzes'
-          : view.tab === 'live'
-            ? 'live'
-            : view.tab === 'messages'
-              ? 'messages'
-              : view.tab === 'security'
-                ? 'security'
-                : 'sessions';
+          : view.tab === 'calendar'
+            ? 'calendar'
+            : view.tab === 'live'
+              ? 'live'
+              : view.tab === 'classroom'
+                ? 'classroom'
+                : view.tab === 'messages'
+                  ? 'messages'
+                  : view.tab === 'security'
+                    ? 'security'
+                    : 'sessions';
 
   const navItems: Array<{ id: AdminNavSection; label: string; badge?: number }> = [
     { id: 'overview', label: t.admin.navOverview },
     { id: 'groups', label: t.admin.navGroups },
     { id: 'quizzes', label: t.admin.navQuizzes },
     { id: 'sessions', label: t.admin.navSessions },
+    { id: 'calendar', label: t.admin.navCalendar },
     { id: 'live', label: t.admin.navLive },
+    { id: 'classroom', label: t.admin.navClassroom },
     { id: 'messages', label: t.admin.navMessages, badge: unreadMessages },
     { id: 'security', label: t.admin.navSecurity },
   ];
@@ -196,7 +206,16 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ adminUser, onSignedOut
         />
       )}
 
+      {view.tab === 'calendar' && (
+        <ExamCalendarTab
+          onOpenMonitor={(sessionId) => setView({ tab: 'session_monitor', sessionId })}
+          onOpenLive={() => setView({ tab: 'live' })}
+        />
+      )}
+
       {view.tab === 'live' && <LiveArenaTab />}
+
+      {view.tab === 'classroom' && <ClassroomToolsTab />}
 
       {view.tab === 'messages' && <MessagesTab onUnreadCountChange={setUnreadMessages} />}
 

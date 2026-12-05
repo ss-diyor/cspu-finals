@@ -593,3 +593,38 @@ export interface SubmitContactResult {
   topic: ContactTopic;
   created_at: string;
 }
+
+export type AdminAuditCategory =
+  | 'auth'
+  | 'group'
+  | 'quiz'
+  | 'session'
+  | 'otp'
+  | 'live'
+  | 'message'
+  | 'security'
+  | 'system';
+
+export type AdminAuditOutcome = 'success' | 'failed' | 'blocked' | 'info';
+
+export interface AdminAuditLogEntry {
+  id: string;
+  category: AdminAuditCategory;
+  action: string;
+  outcome: AdminAuditOutcome;
+  actor_email: string | null;
+  actor_user_id?: string | null;
+  target_type?: string | null;
+  target_id?: string | null;
+  target_label?: string | null;
+  reason?: string | null;
+  ip_address?: string | null;
+  user_agent?: string | null;
+  details?: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface AdminAuditListResult {
+  logs: AdminAuditLogEntry[];
+  dbReady: boolean;
+}

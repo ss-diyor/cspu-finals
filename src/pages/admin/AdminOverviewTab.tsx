@@ -16,7 +16,9 @@ export type AdminNavSection =
   | 'groups'
   | 'quizzes'
   | 'sessions'
+  | 'calendar'
   | 'live'
+  | 'classroom'
   | 'messages'
   | 'security';
 
@@ -152,6 +154,12 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
     URL.revokeObjectURL(url);
     setBackupNotice(true);
     window.setTimeout(() => setBackupNotice(false), 2400);
+    void quizService.logAdminAction({
+      category: 'system',
+      action: 'backup_exported',
+      targetType: 'backup',
+      targetLabel: `${groups.length} groups / ${quizzes.length} quizzes`,
+    });
   };
 
   if (loading) {

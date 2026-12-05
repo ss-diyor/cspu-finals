@@ -48,6 +48,12 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
     const rem = getLoginCooldownRemainingSec();
     if (rem > 0) {
       setCooldownSec(rem);
+      void quizService.logAdminSignInAttempt({
+        email: pendingMfaUser?.email || email.trim() || null,
+        action: 'signin_rate_limited',
+        outcome: 'blocked',
+        reason: `MFA_COOLDOWN_${rem}S`,
+      });
       return;
     }
 
@@ -78,6 +84,12 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
     const rem = getLoginCooldownRemainingSec();
     if (rem > 0) {
       setCooldownSec(rem);
+      void quizService.logAdminSignInAttempt({
+        email: pendingMfaUser?.email || email.trim() || null,
+        action: 'signin_rate_limited',
+        outcome: 'blocked',
+        reason: `MFA_COOLDOWN_${rem}S`,
+      });
       return;
     }
 

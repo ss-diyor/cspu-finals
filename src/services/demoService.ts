@@ -1,4 +1,7 @@
 import type {
+  AdminAuditCategory,
+  AdminAuditListResult,
+  AdminAuditOutcome,
   AdminMfaEnrollment,
   AdminMfaFactor,
   AdminSecurityStatus,
@@ -34,6 +37,11 @@ import type {
 import type { QuizService } from './quizService';
 import { selectQuestionIds } from '../lib/questionSelection';
 import { computeLivePoints, isLiveDoublePointsQuestion } from '../lib/liveScoring';
+import {
+  appendLocalAuditLog,
+  detectDeviceSummary,
+  loadLocalAuditLogs,
+} from '../lib/adminAudit';
 
 const STORE_KEY = 'cspu_finals_demo_store_v1';
 const AUTH_KEY = 'cspu_finals_demo_admin';
@@ -519,10 +527,23 @@ export const demoService: QuizService = {
       sessionStorage.removeItem(AUTH_KEY);
     }
     authListeners.forEach((cb) => cb(user));
+    void this.logAdminSignInAttempt({
+      email: user.email,
+      action: 'signin_success',
+      outcome: 'success',
+      details: { ephemeral: Boolean(options?.ephemeral), demo: true },
+    });
     return user;
   },
 
-  async signOutAdmin(): Promise<void> {
+  async signOutAdmin(scope: 'local' | 'global' = 'local'): Promise<void> {
+    const current = await this.getAdminUser();
+    void this.logAdminSignInAttempt({
+      email: current?.email ?? 'admin@cspu.uz',
+      action: scope === 'global' ? 'signout_global' : 'signout_local',
+      outcome: 'info',
+      details: { scope, demo: true },
+    });
     localStorage.removeItem(AUTH_KEY);
     sessionStorage.removeItem(AUTH_KEY);
     authListeners.forEach((cb) => cb(null));
@@ -2296,6 +2317,102 @@ export const demoService: QuizService = {
     const store = loadStore();
     store.contactMessages = (store.contactMessages ?? []).filter((m) => m.id !== id);
     saveStore(store);
+  },
+
+  async listAdminAuditLogs(limit = 200): Promise<AdminAuditListResult> {
+    const existing = loadLocalAuditLogs();
+    if (existing.length > 0) {
+      return { logs: existing.slice(0, limit), dbReady: true };
+    }
+    const now = Date.now();
+    const seeded = [
+      {
+        id: 'demo-audit-1',
+        category: 'auth' as const,
+        action: 'signin_success',
+        outcome: 'success' as const,
+        actor_email: 'admin@cspu.uz',
+        target_type: 'admin_portal',
+        ip_address: '192.168.1.24',
+        user_agent: 'Chrome / Windows (1440x900)',
+        details: { aal: 'aal2', ephemeral: false },
+        created_at: new Date(now - 1000 * 60 * 12).toISOString(),
+      },
+      {
+        id: 'demo-audit-2',
+        category: 'auth' as const,
+        action: 'signin_failed',
+        outcome: 'failed' as const,
+        actor_email: 'guest@example.com',
+        target_type: 'admin_portal',
+        reason: 'INVALID_ADMIN_CREDENTIALS',
+        ip_address: '185.139.137.41',
+        user_agent: 'Safari / iOS (390x844)',
+        details: { attempt: 1 },
+        created_at: new Date(now - 1000 * 60 * 48).toISOString(),
+      },
+      {
+        id: 'demo-audit-3',
+        category: 'session' as const,
+        action: 'session_created',
+        outcome: 'success' as const,
+        actor_email: 'admin@cspu.uz',
+        target_type: 'session',
+        target_label: 'Pedagogika · 204-guruh',
+        ip_address: '192.168.1.24',
+        user_agent: 'Chrome / Windows (1440x900)',
+        details: { mode: 'sync' },
+        created_at: new Date(now - 1000 * 60 * 95).toISOString(),
+      },
+    ];
+    return { logs: seeded, dbReady: true };
+  },
+
+  async logAdminSignInAttempt(input: {
+    email?: string | null;
+    action: string;
+    outcome: AdminAuditOutcome;
+    reason?: string | null;
+    details?: Record<string, unknown>;
+  }): Promise<void> {
+    const dev = detectDeviceSummary();
+    appendLocalAuditLog({
+      category: 'auth',
+      action: input.action,
+      outcome: input.outcome,
+      actor_email: input.email ?? null,
+      target_type: 'admin_portal',
+      reason: input.reason ?? null,
+      ip_address: '127.0.0.1',
+      user_agent: dev.userAgentShort,
+      details: { browser: dev.browser, os: dev.os, ...(input.details ?? {}) },
+    });
+  },
+
+  async logAdminAction(input: {
+    category: AdminAuditCategory;
+    action: string;
+    outcome?: AdminAuditOutcome;
+    targetType?: string | null;
+    targetId?: string | null;
+    targetLabel?: string | null;
+    reason?: string | null;
+    details?: Record<string, unknown>;
+  }): Promise<void> {
+    const dev = detectDeviceSummary();
+    appendLocalAuditLog({
+      category: input.category,
+      action: input.action,
+      outcome: input.outcome ?? 'success',
+      actor_email: 'admin@cspu.uz',
+      target_type: input.targetType ?? null,
+      target_id: input.targetId ?? null,
+      target_label: input.targetLabel ?? null,
+      reason: input.reason ?? null,
+      ip_address: '127.0.0.1',
+      user_agent: dev.userAgentShort,
+      details: { browser: dev.browser, os: dev.os, ...(input.details ?? {}) },
+    });
   },
 };
 

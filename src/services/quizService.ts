@@ -1,4 +1,7 @@
 import type {
+  AdminAuditCategory,
+  AdminAuditListResult,
+  AdminAuditOutcome,
   AdminMfaEnrollment,
   AdminMfaFactor,
   AdminSecurityStatus,
@@ -132,6 +135,26 @@ export interface QuizService {
   listContactMessages(): Promise<ContactMessage[]>;
   updateContactMessageStatus(id: string, status: ContactMessageStatus): Promise<void>;
   deleteContactMessage(id: string): Promise<void>;
+
+  // Admin Audit Log & Sign-In Attempts
+  listAdminAuditLogs(limit?: number): Promise<AdminAuditListResult>;
+  logAdminSignInAttempt(input: {
+    email?: string | null;
+    action: string;
+    outcome: AdminAuditOutcome;
+    reason?: string | null;
+    details?: Record<string, unknown>;
+  }): Promise<void>;
+  logAdminAction(input: {
+    category: AdminAuditCategory;
+    action: string;
+    outcome?: AdminAuditOutcome;
+    targetType?: string | null;
+    targetId?: string | null;
+    targetLabel?: string | null;
+    reason?: string | null;
+    details?: Record<string, unknown>;
+  }): Promise<void>;
 }
 
 export const quizService: QuizService = isSupabaseConfigured ? supabaseService : demoService;

@@ -14,6 +14,7 @@ import {
 } from '../../lib/adminSecurity';
 import { formatDateTime } from '../../lib/format';
 import { BrandLoader } from '../../components/BrandLoader';
+import { AdminAuditLogPanel } from '../../components/AdminAuditLogPanel';
 
 interface AdminSecurityTabProps {
   adminUser: AdminUser;
@@ -419,6 +420,8 @@ export const AdminSecurityTab: React.FC<AdminSecurityTabProps> = ({
           </div>
         </div>
       </div>
+      {/* Detailed Audit Log & Sign-In Attempts */}
+      <AdminAuditLogPanel />
     </div>
   );
 };

@@ -1,6 +1,15 @@
 import { supabase } from '../lib/supabase';
 import { setEphemeralAdminSession } from '../lib/adminSecurity';
+import {
+  appendLocalAuditLog,
+  detectDeviceSummary,
+  loadLocalAuditLogs,
+} from '../lib/adminAudit';
 import type {
+  AdminAuditCategory,
+  AdminAuditListResult,
+  AdminAuditLogEntry,
+  AdminAuditOutcome,
   AdminMfaEnrollment,
   AdminMfaFactor,
   AdminSecurityStatus,
@@ -112,20 +121,62 @@ export const supabaseService: QuizService = {
     options?: { ephemeral?: boolean }
   ): Promise<AdminUser> {
     const client = requireClient();
-    setEphemeralAdminSession(Boolean(options?.ephemeral));
-    const { data, error } = await client.auth.signInWithPassword({ email, password });
+    const cleanEmail = email.trim();
+    const ephemeral = Boolean(options?.ephemeral);
+    setEphemeralAdminSession(ephemeral);
+    const { data, error } = await client.auth.signInWithPassword({ email: cleanEmail, password });
     if (error || !data.user) {
+      void this.logAdminSignInAttempt({
+        email: cleanEmail,
+        action: 'signin_failed',
+        outcome: 'failed',
+        reason: error?.message ? error.message.slice(0, 100) : 'INVALID_ADMIN_CREDENTIALS',
+        details: { ephemeral },
+      });
       throw new Error('INVALID_ADMIN_CREDENTIALS');
     }
-    const verified = await resolveVerifiedAdminUser(data.user, true);
-    if (!verified) {
-      throw new Error('ADMIN_ACCESS_DENIED');
+    try {
+      const verified = await resolveVerifiedAdminUser(data.user, true);
+      if (!verified) {
+        void this.logAdminSignInAttempt({
+          email: cleanEmail,
+          action: 'signin_denied',
+          outcome: 'blocked',
+          reason: 'ADMIN_ACCESS_DENIED',
+          details: { ephemeral },
+        });
+        throw new Error('ADMIN_ACCESS_DENIED');
+      }
+      void this.logAdminSignInAttempt({
+        email: verified.email || cleanEmail,
+        action: verified.mfaRequired ? 'signin_mfa_required' : 'signin_success',
+        outcome: verified.mfaRequired ? 'info' : 'success',
+        details: { ephemeral, aal: verified.aal ?? 'aal1' },
+      });
+      return verified;
+    } catch (err) {
+      if (err instanceof Error && err.message === 'ADMIN_ACCESS_DENIED') {
+        void this.logAdminSignInAttempt({
+          email: cleanEmail,
+          action: 'signin_denied',
+          outcome: 'blocked',
+          reason: 'ADMIN_ACCESS_DENIED',
+          details: { ephemeral },
+        });
+      }
+      throw err;
     }
-    return verified;
   },
 
   async signOutAdmin(scope: 'local' | 'global' = 'local'): Promise<void> {
     const client = requireClient();
+    const { data: userData } = await client.auth.getUser().catch(() => ({ data: { user: null } }));
+    await this.logAdminSignInAttempt({
+      email: userData.user?.email ?? null,
+      action: scope === 'global' ? 'signout_global' : 'signout_local',
+      outcome: 'info',
+      details: { scope },
+    });
     await client.auth.signOut({ scope });
     setEphemeralAdminSession(false);
   },
@@ -159,6 +210,11 @@ export const supabaseService: QuizService = {
       code: cleaned,
     });
     if (error) {
+      void this.logAdminSignInAttempt({
+        action: 'mfa_failed',
+        outcome: 'failed',
+        reason: 'MFA_INVALID_CODE',
+      });
       throw new Error('MFA_INVALID_CODE');
     }
     const { data: userData, error: userErr } = await client.auth.getUser();
@@ -169,6 +225,12 @@ export const supabaseService: QuizService = {
     if (!verified) {
       throw new Error('ADMIN_ACCESS_DENIED');
     }
+    void this.logAdminSignInAttempt({
+      email: verified.email,
+      action: 'mfa_verified',
+      outcome: 'success',
+      details: { aal: verified.aal ?? 'aal2' },
+    });
     return verified;
   },
 
@@ -201,6 +263,13 @@ export const supabaseService: QuizService = {
     if (error || !data) {
       throw new Error(error?.message ?? 'MFA_ENROLL_FAILED');
     }
+    void this.logAdminAction({
+      category: 'security',
+      action: 'mfa_enrolled',
+      targetType: 'mfa_factor',
+      targetId: data.id,
+      targetLabel: friendlyName,
+    });
     return {
       factorId: data.id,
       qrCode: data.totp.qr_code,
@@ -213,6 +282,12 @@ export const supabaseService: QuizService = {
     const client = requireClient();
     const { error } = await client.auth.mfa.unenroll({ factorId });
     if (error) throw new Error(error.message);
+    void this.logAdminAction({
+      category: 'security',
+      action: 'mfa_disabled',
+      targetType: 'mfa_factor',
+      targetId: factorId,
+    });
   },
 
   async getAdminSecurityStatus(): Promise<AdminSecurityStatus> {
@@ -368,7 +443,15 @@ export const supabaseService: QuizService = {
       .select()
       .single();
     if (error) throw new Error(error.message);
-    return data as Group;
+    const created = data as Group;
+    void this.logAdminAction({
+      category: 'group',
+      action: 'group_created',
+      targetType: 'group',
+      targetId: created.id,
+      targetLabel: `${created.name} (${created.code})`,
+    });
+    return created;
   },
 
   async updateGroup(id, input): Promise<Group> {
@@ -380,13 +463,27 @@ export const supabaseService: QuizService = {
       .select()
       .single();
     if (error) throw new Error(error.message);
-    return data as Group;
+    const created = data as Group;
+    void this.logAdminAction({
+      category: 'group',
+      action: 'group_created',
+      targetType: 'group',
+      targetId: created.id,
+      targetLabel: `${created.name} (${created.code})`,
+    });
+    return created;
   },
 
   async deleteGroup(id): Promise<void> {
     const client = requireClient();
     const { error } = await client.from('groups').delete().eq('id', id);
     if (error) throw new Error(error.message);
+    void this.logAdminAction({
+      category: 'group',
+      action: 'group_deleted',
+      targetType: 'group',
+      targetId: id,
+    });
   },
 
   async listQuizzes(): Promise<Quiz[]> {
@@ -450,7 +547,15 @@ export const supabaseService: QuizService = {
       .select()
       .single();
     if (error) throw new Error(error.message);
-    return data as Quiz;
+    const created = data as Quiz;
+    void this.logAdminAction({
+      category: 'quiz',
+      action: 'quiz_created',
+      targetType: 'quiz',
+      targetId: created.id,
+      targetLabel: created.title,
+    });
+    return created;
   },
 
   async updateQuiz(quizId, input): Promise<Quiz> {
@@ -463,13 +568,27 @@ export const supabaseService: QuizService = {
       .select()
       .single();
     if (error) throw new Error(error.message);
-    return data as Quiz;
+    const created = data as Quiz;
+    void this.logAdminAction({
+      category: 'quiz',
+      action: 'quiz_created',
+      targetType: 'quiz',
+      targetId: created.id,
+      targetLabel: created.title,
+    });
+    return created;
   },
 
   async deleteQuiz(quizId): Promise<void> {
     const client = requireClient();
     const { error } = await client.from('quizzes').delete().eq('id', quizId);
     if (error) throw new Error(error.message);
+    void this.logAdminAction({
+      category: 'quiz',
+      action: 'quiz_deleted',
+      targetType: 'quiz',
+      targetId: quizId,
+    });
   },
 
   async saveQuizQuestions(quizId: string, drafts: QuestionDraft[]): Promise<Question[]> {
@@ -544,7 +663,15 @@ export const supabaseService: QuizService = {
       .eq('quiz_id', quizId)
       .order('position', { ascending: true });
     if (finalErr) throw new Error(finalErr.message);
-    return (finalRows ?? []) as Question[];
+    const saved = (finalRows ?? []) as Question[];
+    void this.logAdminAction({
+      category: 'quiz',
+      action: 'quiz_questions_saved',
+      targetType: 'quiz',
+      targetId: quizId,
+      details: { count: saved.length },
+    });
+    return saved;
   },
 
   async uploadQuizAsset(file: File): Promise<{ url: string; name: string }> {
@@ -619,13 +746,28 @@ export const supabaseService: QuizService = {
       p_range_end: input.question_range_end ?? null,
     });
     if (error) throw new Error(error.message);
-    return data as QuizSession;
+    const session = data as QuizSession;
+    void this.logAdminAction({
+      category: 'session',
+      action: 'session_created',
+      targetType: 'session',
+      targetId: session.id,
+      targetLabel: session.title,
+      details: { mode: input.mode },
+    });
+    return session;
   },
 
   async deleteSession(sessionId: string): Promise<void> {
     const client = requireClient();
     const { error } = await client.from('quiz_sessions').delete().eq('id', sessionId);
     if (error) throw new Error(error.message);
+    void this.logAdminAction({
+      category: 'session',
+      action: 'session_deleted',
+      targetType: 'session',
+      targetId: sessionId,
+    });
   },
 
   async controlSession(sessionId, action): Promise<QuizSession> {
@@ -635,7 +777,17 @@ export const supabaseService: QuizService = {
       p_action: action,
     });
     if (error) throw new Error(error.message);
-    return data as QuizSession;
+    const session = data as QuizSession;
+    if (action !== 'tick') {
+      void this.logAdminAction({
+        category: 'session',
+        action: `session_${action}`,
+        targetType: 'session',
+        targetId: sessionId,
+        targetLabel: session.title,
+      });
+    }
+    return session;
   },
 
   async getAdminSessionMonitor(sessionId: string): Promise<AdminSessionMonitorData> {
@@ -754,7 +906,16 @@ export const supabaseService: QuizService = {
       p_entries: input.entries && input.entries.length > 0 ? input.entries : null,
     });
     if (error) throw new Error(error.message);
-    return (data ?? []) as OtpCode[];
+    const otps = (data ?? []) as OtpCode[];
+    void this.logAdminAction({
+      category: 'otp',
+      action: 'otp_generated',
+      targetType: 'group',
+      targetId: input.group_id,
+      targetLabel: input.label ?? `${otps.length} x ${input.otp_type}`,
+      details: { count: otps.length, type: input.otp_type },
+    });
+    return otps;
   },
 
   async toggleOtpActive(otpId: string, isActive: boolean): Promise<void> {
@@ -764,12 +925,24 @@ export const supabaseService: QuizService = {
       .update({ is_active: isActive })
       .eq('id', otpId);
     if (error) throw new Error(error.message);
+    void this.logAdminAction({
+      category: 'otp',
+      action: isActive ? 'otp_activated' : 'otp_deactivated',
+      targetType: 'otp',
+      targetId: otpId,
+    });
   },
 
   async deleteOtp(otpId: string): Promise<void> {
     const client = requireClient();
     const { error } = await client.from('otp_codes').delete().eq('id', otpId);
     if (error) throw new Error(error.message);
+    void this.logAdminAction({
+      category: 'otp',
+      action: 'otp_deleted',
+      targetType: 'otp',
+      targetId: otpId,
+    });
   },
 
   // Live Kahoot Arena
@@ -824,13 +997,28 @@ export const supabaseService: QuizService = {
       throw new Error(retry13.error.message);
     }
     if (error) throw new Error(error.message);
-    return data as { id: string; pin: string; title: string; total_questions: number };
+    const created = data as { id: string; pin: string; title: string; total_questions: number };
+    void this.logAdminAction({
+      category: 'live',
+      action: 'live_created',
+      targetType: 'live_game',
+      targetId: created.pin,
+      targetLabel: `${created.title} (PIN ${created.pin})`,
+    });
+    return created;
   },
 
   async deleteLiveGame(pin: string): Promise<void> {
     const client = requireClient();
     const { error } = await client.from('live_games').delete().eq('pin', pin);
     if (error) throw new Error(error.message);
+    void this.logAdminAction({
+      category: 'live',
+      action: 'live_deleted',
+      targetType: 'live_game',
+      targetId: pin,
+      targetLabel: `PIN ${pin}`,
+    });
   },
 
   async liveHostNext(pin: string): Promise<LiveGameView> {
@@ -1027,11 +1215,128 @@ export const supabaseService: QuizService = {
     const client = requireClient();
     const { error } = await client.from('contact_messages').update({ status }).eq('id', id);
     if (error) throw new Error(error.message);
+    void this.logAdminAction({
+      category: 'message',
+      action: `message_${status}`,
+      targetType: 'contact_message',
+      targetId: id,
+    });
   },
 
   async deleteContactMessage(id: string): Promise<void> {
     const client = requireClient();
     const { error } = await client.from('contact_messages').delete().eq('id', id);
     if (error) throw new Error(error.message);
+    void this.logAdminAction({
+      category: 'message',
+      action: 'message_deleted',
+      targetType: 'contact_message',
+      targetId: id,
+    });
+  },
+
+  async listAdminAuditLogs(limit = 200): Promise<AdminAuditListResult> {
+    const client = requireClient();
+    const { data, error } = await client
+      .from('admin_audit_logs')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(limit);
+    if (error) {
+      if (error.code === '42P01' || /admin_audit_logs/i.test(error.message)) {
+        return { logs: loadLocalAuditLogs().slice(0, limit), dbReady: false };
+      }
+      return { logs: loadLocalAuditLogs().slice(0, limit), dbReady: false };
+    }
+    return { logs: (data ?? []) as AdminAuditLogEntry[], dbReady: true };
+  },
+
+  async logAdminSignInAttempt(input: {
+    email?: string | null;
+    action: string;
+    outcome: AdminAuditOutcome;
+    reason?: string | null;
+    details?: Record<string, unknown>;
+  }): Promise<void> {
+    const dev = detectDeviceSummary();
+    const mergedDetails = {
+      browser: dev.browser,
+      os: dev.os,
+      viewport: dev.viewport,
+      timezone: dev.timezone,
+      path: dev.path,
+      ...(input.details ?? {}),
+    };
+    appendLocalAuditLog({
+      category: 'auth',
+      action: input.action,
+      outcome: input.outcome,
+      actor_email: input.email ?? null,
+      target_type: 'admin_portal',
+      reason: input.reason ?? null,
+      ip_address: null,
+      user_agent: dev.userAgentShort,
+      details: mergedDetails,
+    });
+    try {
+      const client = requireClient();
+      await client.rpc('log_admin_signin_attempt', {
+        p_email: input.email ?? null,
+        p_action: input.action,
+        p_outcome: input.outcome,
+        p_reason: input.reason ?? null,
+        p_user_agent: dev.userAgentShort,
+        p_details: mergedDetails,
+      });
+    } catch {
+      // Non-blocking if migration_020 has not yet been applied
+    }
+  },
+
+  async logAdminAction(input: {
+    category: AdminAuditCategory;
+    action: string;
+    outcome?: AdminAuditOutcome;
+    targetType?: string | null;
+    targetId?: string | null;
+    targetLabel?: string | null;
+    reason?: string | null;
+    details?: Record<string, unknown>;
+  }): Promise<void> {
+    const dev = detectDeviceSummary();
+    const mergedDetails = {
+      browser: dev.browser,
+      os: dev.os,
+      ...(input.details ?? {}),
+    };
+    appendLocalAuditLog({
+      category: input.category,
+      action: input.action,
+      outcome: input.outcome ?? 'success',
+      actor_email: null,
+      target_type: input.targetType ?? null,
+      target_id: input.targetId ?? null,
+      target_label: input.targetLabel ?? null,
+      reason: input.reason ?? null,
+      ip_address: null,
+      user_agent: dev.userAgentShort,
+      details: mergedDetails,
+    });
+    try {
+      const client = requireClient();
+      await client.rpc('log_admin_action', {
+        p_category: input.category,
+        p_action: input.action,
+        p_outcome: input.outcome ?? 'success',
+        p_target_type: input.targetType ?? null,
+        p_target_id: input.targetId ?? null,
+        p_target_label: input.targetLabel ?? null,
+        p_reason: input.reason ?? null,
+        p_user_agent: dev.userAgentShort,
+        p_details: mergedDetails,
+      });
+    } catch {
+      // Non-blocking if migration_020 has not yet been applied
+    }
   },
 };

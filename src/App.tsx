@@ -93,10 +93,19 @@ const AppShell: React.FC = () => {
     let timerId = 0;
 
     const triggerIdleLogout = () => {
-      void quizService.signOutAdmin('local').finally(() => {
-        setAdminUser(null);
-        setIdleLogoutNotice(true);
-      });
+      void quizService
+        .logAdminSignInAttempt({
+          email: adminUser.email,
+          action: 'signout_idle',
+          outcome: 'info',
+          reason: 'IDLE_TIMEOUT',
+        })
+        .finally(() =>
+          quizService.signOutAdmin('local').finally(() => {
+            setAdminUser(null);
+            setIdleLogoutNotice(true);
+          })
+        );
     };
 
     let lastReset = 0;
