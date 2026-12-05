@@ -628,3 +628,24 @@ export interface AdminAuditListResult {
   logs: AdminAuditLogEntry[];
   dbReady: boolean;
 }
+
+export type ReminderColor = 'yellow' | 'mint' | 'sky' | 'rose';
+
+export interface CalendarReminder {
+  id: string;
+  date_key: string;
+  time_label: string | null;
+  title: string;
+  note: string | null;
+  color: ReminderColor;
+  is_done: boolean;
+  created_at: string;
+}
+
+export interface CreateCalendarReminderInput {
+  date_key: string;
+  time_label?: string | null;
+  title: string;
+  note?: string | null;
+  color: ReminderColor;
+}

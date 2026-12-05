@@ -15,8 +15,10 @@ import type {
   AdminSecurityStatus,
   AdminSessionMonitorData,
   AdminUser,
+  CalendarReminder,
   ContactMessage,
   ContactMessageStatus,
+  CreateCalendarReminderInput,
   CreateLiveGameInput,
   GenerateOtpInput,
   Group,
@@ -1339,4 +1341,134 @@ export const supabaseService: QuizService = {
       // Non-blocking if migration_020 has not yet been applied
     }
   },
+
+  async listCalendarReminders(): Promise<CalendarReminder[]> {
+    const client = requireClient();
+    const { data, error } = await client
+      .from('calendar_reminders')
+      .select('*')
+      .order('date_key', { ascending: true })
+      .order('created_at', { ascending: true });
+    if (error) {
+      return loadLocalReminders();
+    }
+    return (data ?? []) as CalendarReminder[];
+  },
+
+  async createCalendarReminder(input: CreateCalendarReminderInput): Promise<CalendarReminder> {
+    const client = requireClient();
+    const row = {
+      date_key: input.date_key,
+      time_label: input.time_label?.trim() || null,
+      title: input.title.trim().slice(0, 120),
+      note: input.note?.trim().slice(0, 320) || null,
+      color: input.color,
+      is_done: false,
+    };
+    const { data, error } = await client
+      .from('calendar_reminders')
+      .insert(row)
+      .select()
+      .single();
+    if (error) {
+      const localItem: CalendarReminder = {
+        ...row,
+        id: `local-rem-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        created_at: new Date().toISOString(),
+      };
+      saveLocalReminders([...loadLocalReminders(), localItem]);
+      return localItem;
+    }
+    const created = data as CalendarReminder;
+    void this.logAdminAction({
+      category: 'system',
+      action: 'reminder_created',
+      targetType: 'calendar_reminder',
+      targetId: created.id,
+      targetLabel: `${created.date_key}: ${created.title}`,
+    });
+    return created;
+  },
+
+  async updateCalendarReminder(
+    id: string,
+    patch: Partial<Pick<CalendarReminder, 'title' | 'note' | 'time_label' | 'color' | 'is_done' | 'date_key'>>
+  ): Promise<CalendarReminder> {
+    if (id.startsWith('local-rem-')) {
+      const list = loadLocalReminders();
+      let updated: CalendarReminder | null = null;
+      const next = list.map((r) => {
+        if (r.id === id) {
+          updated = { ...r, ...patch };
+          return updated;
+        }
+        return r;
+      });
+      saveLocalReminders(next);
+      if (!updated) throw new Error('REMINDER_NOT_FOUND');
+      return updated;
+    }
+    const client = requireClient();
+    const { data, error } = await client
+      .from('calendar_reminders')
+      .update(patch)
+      .eq('id', id)
+      .select()
+      .single();
+    if (error) {
+      const list = loadLocalReminders();
+      let updated: CalendarReminder | null = null;
+      const next = list.map((r) => {
+        if (r.id === id) {
+          updated = { ...r, ...patch };
+          return updated;
+        }
+        return r;
+      });
+      saveLocalReminders(next);
+      if (updated) return updated;
+      throw new Error(error.message);
+    }
+    return data as CalendarReminder;
+  },
+
+  async deleteCalendarReminder(id: string): Promise<void> {
+    if (id.startsWith('local-rem-')) {
+      saveLocalReminders(loadLocalReminders().filter((r) => r.id !== id));
+      return;
+    }
+    const client = requireClient();
+    const { error } = await client.from('calendar_reminders').delete().eq('id', id);
+    if (error) {
+      saveLocalReminders(loadLocalReminders().filter((r) => r.id !== id));
+      return;
+    }
+    void this.logAdminAction({
+      category: 'system',
+      action: 'reminder_deleted',
+      targetType: 'calendar_reminder',
+      targetId: id,
+    });
+  },
 };
+
+const LOCAL_REMINDERS_KEY = 'cspu_finals_calendar_reminders_v1';
+
+function loadLocalReminders(): CalendarReminder[] {
+  try {
+    const raw = localStorage.getItem(LOCAL_REMINDERS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as CalendarReminder[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveLocalReminders(items: CalendarReminder[]): void {
+  try {
+    localStorage.setItem(LOCAL_REMINDERS_KEY, JSON.stringify(items));
+  } catch {
+    // ignore storage quota errors
+  }
+}

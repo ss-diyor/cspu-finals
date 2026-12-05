@@ -7,8 +7,10 @@ import type {
   AdminSecurityStatus,
   AdminSessionMonitorData,
   AdminUser,
+  CalendarReminder,
   ContactMessage,
   ContactMessageStatus,
+  CreateCalendarReminderInput,
   CreateLiveGameInput,
   GenerateOtpInput,
   Group,
@@ -2413,6 +2415,85 @@ export const demoService: QuizService = {
       user_agent: dev.userAgentShort,
       details: { browser: dev.browser, os: dev.os, ...(input.details ?? {}) },
     });
+  },
+
+  async listCalendarReminders(): Promise<CalendarReminder[]> {
+    try {
+      const raw = localStorage.getItem('cspu_finals_calendar_reminders_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed as CalendarReminder[];
+      }
+    } catch {
+      // ignore
+    }
+    const today = new Date().toISOString().slice(0, 10);
+    return [
+      {
+        id: 'demo-rem-1',
+        date_key: today,
+        time_label: '10:00',
+        title: '204-guruh yakuniy nazorat OTP kodlarini tayyorlash',
+        note: 'Barcha variantlar auditdan oʻtganini qayta tekshirish.',
+        color: 'yellow',
+        is_done: false,
+        created_at: new Date().toISOString(),
+      },
+    ];
+  },
+
+  async createCalendarReminder(input: CreateCalendarReminderInput): Promise<CalendarReminder> {
+    const existing = await this.listCalendarReminders();
+    const item: CalendarReminder = {
+      id: `demo-rem-${Date.now()}`,
+      date_key: input.date_key,
+      time_label: input.time_label?.trim() || null,
+      title: input.title.trim().slice(0, 120),
+      note: input.note?.trim().slice(0, 320) || null,
+      color: input.color,
+      is_done: false,
+      created_at: new Date().toISOString(),
+    };
+    try {
+      localStorage.setItem('cspu_finals_calendar_reminders_v1', JSON.stringify([...existing, item]));
+    } catch {
+      // ignore
+    }
+    return item;
+  },
+
+  async updateCalendarReminder(
+    id: string,
+    patch: Partial<Pick<CalendarReminder, 'title' | 'note' | 'time_label' | 'color' | 'is_done' | 'date_key'>>
+  ): Promise<CalendarReminder> {
+    const existing = await this.listCalendarReminders();
+    let updated: CalendarReminder | null = null;
+    const next = existing.map((r) => {
+      if (r.id === id) {
+        updated = { ...r, ...patch };
+        return updated;
+      }
+      return r;
+    });
+    try {
+      localStorage.setItem('cspu_finals_calendar_reminders_v1', JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+    if (!updated) throw new Error('REMINDER_NOT_FOUND');
+    return updated;
+  },
+
+  async deleteCalendarReminder(id: string): Promise<void> {
+    const existing = await this.listCalendarReminders();
+    try {
+      localStorage.setItem(
+        'cspu_finals_calendar_reminders_v1',
+        JSON.stringify(existing.filter((r) => r.id !== id))
+      );
+    } catch {
+      // ignore
+    }
   },
 };
 

@@ -7,8 +7,10 @@ import type {
   AdminSecurityStatus,
   AdminSessionMonitorData,
   AdminUser,
+  CalendarReminder,
   ContactMessage,
   ContactMessageStatus,
+  CreateCalendarReminderInput,
   CreateLiveGameInput,
   GenerateOtpInput,
   Group,
@@ -155,6 +157,15 @@ export interface QuizService {
     reason?: string | null;
     details?: Record<string, unknown>;
   }): Promise<void>;
+
+  // Admin Calendar Pinned Sticky-Note Reminders
+  listCalendarReminders(): Promise<CalendarReminder[]>;
+  createCalendarReminder(input: CreateCalendarReminderInput): Promise<CalendarReminder>;
+  updateCalendarReminder(
+    id: string,
+    patch: Partial<Pick<CalendarReminder, 'title' | 'note' | 'time_label' | 'color' | 'is_done' | 'date_key'>>
+  ): Promise<CalendarReminder>;
+  deleteCalendarReminder(id: string): Promise<void>;
 }
 
 export const quizService: QuizService = isSupabaseConfigured ? supabaseService : demoService;
