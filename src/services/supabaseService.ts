@@ -1450,9 +1450,132 @@ export const supabaseService: QuizService = {
       targetId: id,
     });
   },
+
+  async getSnowfallEnabled(): Promise<{ enabled: boolean; dbReady: boolean }> {
+    const client = requireClient();
+    const { data, error } = await client
+      .from('site_settings')
+      .select('value_bool')
+      .eq('key', 'snowfall_enabled')
+      .maybeSingle();
+
+    if (error || !data) {
+      return { enabled: readLocalSnowfall(), dbReady: false };
+    }
+    const enabled = Boolean((data as { value_bool: boolean }).value_bool);
+    writeLocalSnowfall(enabled);
+    return { enabled, dbReady: true };
+  },
+
+  async setSnowfallEnabled(enabled: boolean): Promise<{ enabled: boolean; dbReady: boolean }> {
+    writeLocalSnowfall(enabled);
+    emitSnowfallEvent(enabled);
+    const client = requireClient();
+    const { error } = await client.from('site_settings').upsert(
+      {
+        key: 'snowfall_enabled',
+        value_bool: enabled,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'key' }
+    );
+
+    void this.logAdminAction({
+      category: 'system',
+      action: enabled ? 'snowfall_enabled' : 'snowfall_disabled',
+      targetType: 'site_setting',
+      targetId: 'snowfall_enabled',
+      targetLabel: enabled ? 'ON' : 'OFF',
+    });
+
+    if (error) {
+      return { enabled, dbReady: false };
+    }
+    return { enabled, dbReady: true };
+  },
+
+  subscribeSnowfallEnabled(onChange: (enabled: boolean) => void): () => void {
+    const onCustom = (e: Event) => {
+      const detail = (e as CustomEvent<boolean>).detail;
+      if (typeof detail === 'boolean') onChange(detail);
+    };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === LOCAL_SNOWFALL_KEY && e.newValue !== null) {
+        onChange(e.newValue !== '0');
+      }
+    };
+    window.addEventListener(SNOWFALL_EVENT_NAME, onCustom);
+    window.addEventListener('storage', onStorage);
+
+    let channel: ReturnType<ReturnType<typeof requireClient>['channel']> | null = null;
+    try {
+      const client = requireClient();
+      channel = client
+        .channel('site-settings-snowfall')
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'site_settings',
+            filter: 'key=eq.snowfall_enabled',
+          },
+          (payload) => {
+            const nextRow = payload.new as { value_bool?: boolean } | null;
+            if (nextRow && typeof nextRow.value_bool === 'boolean') {
+              writeLocalSnowfall(nextRow.value_bool);
+              onChange(nextRow.value_bool);
+            }
+          }
+        )
+        .subscribe();
+    } catch {
+      // Realtime optional if migration_022 is not yet applied
+    }
+
+    return () => {
+      window.removeEventListener(SNOWFALL_EVENT_NAME, onCustom);
+      window.removeEventListener('storage', onStorage);
+      if (channel) {
+        try {
+          void requireClient().removeChannel(channel);
+        } catch {
+          // ignore
+        }
+      }
+    };
+  },
 };
 
 const LOCAL_REMINDERS_KEY = 'cspu_finals_calendar_reminders_v1';
+const LOCAL_SNOWFALL_KEY = 'cspu_finals_snowfall_enabled_v1';
+const SNOWFALL_EVENT_NAME = 'cspu:snowfall-change';
+
+function readLocalSnowfall(): boolean {
+  try {
+    const raw = localStorage.getItem(LOCAL_SNOWFALL_KEY);
+    if (raw === '0') return false;
+    return true;
+  } catch {
+    return true;
+  }
+}
+
+function writeLocalSnowfall(enabled: boolean): void {
+  try {
+    localStorage.setItem(LOCAL_SNOWFALL_KEY, enabled ? '1' : '0');
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function emitSnowfallEvent(enabled: boolean): void {
+  try {
+    window.dispatchEvent(new CustomEvent<boolean>(SNOWFALL_EVENT_NAME, { detail: enabled }));
+  } catch {
+    // ignore
+  }
+}
 
 function loadLocalReminders(): CalendarReminder[] {
   try {

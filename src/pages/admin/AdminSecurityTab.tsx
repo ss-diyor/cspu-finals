@@ -15,15 +15,25 @@ import {
 import { formatDateTime } from '../../lib/format';
 import { BrandLoader } from '../../components/BrandLoader';
 import { AdminAuditLogPanel } from '../../components/AdminAuditLogPanel';
+import { ToggleSwitch } from '../../components/ToggleSwitch';
+import { SnowflakeIcon } from '../../components/SnowfallOverlay';
 
 interface AdminSecurityTabProps {
   adminUser: AdminUser;
   onSignedOut: () => void;
+  snowfallEnabled: boolean;
+  snowfallDbReady: boolean;
+  snowfallBusy: boolean;
+  onToggleSnowfall: (next: boolean) => void;
 }
 
 export const AdminSecurityTab: React.FC<AdminSecurityTabProps> = ({
   adminUser,
   onSignedOut,
+  snowfallEnabled,
+  snowfallDbReady,
+  snowfallBusy,
+  onToggleSnowfall,
 }) => {
   const { t, locale, errorText } = useI18n();
   const [loading, setLoading] = useState(true);
@@ -361,6 +371,40 @@ export const AdminSecurityTab: React.FC<AdminSecurityTabProps> = ({
               </div>
             </div>
           </form>
+        )}
+      </div>
+
+      {/* Global Site Visual Settings: Snowfall Effect */}
+      <div className="sheet rounded-lg p-6 sm:p-8 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="inline-flex items-center gap-2.5">
+            <span className="w-8 h-8 rounded-lg bg-[#E7EEF6] text-[#1D3557] inline-flex items-center justify-center shrink-0">
+              <SnowflakeIcon className="w-4 h-4" />
+            </span>
+            <h2 className="font-academic text-xl font-semibold text-[#181A1F]">
+              {t.adminPro.snowCardTitle}
+            </h2>
+          </div>
+
+          {snowfallDbReady && !quizService.isDemo && (
+            <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[#E5F2EC] text-[#1F6B48]">
+              {t.adminPro.snowDbSynced}
+            </span>
+          )}
+        </div>
+
+        <ToggleSwitch
+          checked={snowfallEnabled}
+          disabled={snowfallBusy}
+          onChange={onToggleSnowfall}
+          label={`${t.adminPro.snowLabel}: ${snowfallEnabled ? t.adminPro.snowOn : t.adminPro.snowOff}`}
+          description={t.adminPro.snowCardDesc}
+        />
+
+        {!snowfallDbReady && !quizService.isDemo && (
+          <div className="rounded-lg bg-[#F7EFE1] text-[#9A6316] px-4 py-2.5 text-xs leading-relaxed">
+            {t.adminPro.snowDbLocalNote}
+          </div>
         )}
       </div>
 

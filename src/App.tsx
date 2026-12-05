@@ -13,6 +13,7 @@ import { quizService } from './services/quizService';
 import { AppHeader, type AppRoute } from './components/AppHeader';
 import { BrandLoader } from './components/BrandLoader';
 import { ScrollToTopButton } from './components/ScrollToTopButton';
+import { SnowfallOverlay } from './components/SnowfallOverlay';
 import { JoinPage } from './pages/JoinPage';
 import { PracticePage } from './pages/PracticePage';
 import { LivePlayPage } from './pages/LivePlayPage';
@@ -61,6 +62,52 @@ const AppShell: React.FC = () => {
   const [selectedPracticeQuizId, setSelectedPracticeQuizId] = useState<string | null>(null);
   const [hasBottomDock, setHasBottomDock] = useState(false);
   const [liveFullScreen, setLiveFullScreen] = useState(false);
+  const [practiceTestActive, setPracticeTestActive] = useState(false);
+  const [liveGameJoined, setLiveGameJoined] = useState(false);
+  const [snowfallEnabled, setSnowfallEnabled] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('cspu_finals_snowfall_enabled_v1') !== '0';
+    } catch {
+      return true;
+    }
+  });
+  const [snowfallDbReady, setSnowfallDbReady] = useState<boolean>(false);
+  const [snowfallBusy, setSnowfallBusy] = useState<boolean>(false);
+
+  // Hydrate & live-sync global snowfall setting from Supabase (with local fallback)
+  useEffect(() => {
+    let active = true;
+    void quizService
+      .getSnowfallEnabled()
+      .then((res) => {
+        if (active) {
+          setSnowfallEnabled(res.enabled);
+          setSnowfallDbReady(res.dbReady);
+        }
+      })
+      .catch(() => {
+        // Keep local fallback value
+      });
+    const unsub = quizService.subscribeSnowfallEnabled((next) => {
+      if (active) setSnowfallEnabled(next);
+    });
+    return () => {
+      active = false;
+      unsub();
+    };
+  }, []);
+
+  const handleToggleSnowfall = async (next: boolean) => {
+    setSnowfallEnabled(next);
+    setSnowfallBusy(true);
+    try {
+      const res = await quizService.setSnowfallEnabled(next);
+      setSnowfallEnabled(res.enabled);
+      setSnowfallDbReady(res.dbReady);
+    } finally {
+      setSnowfallBusy(false);
+    }
+  };
 
   // Stealth decoy handling: when a custom VITE_ADMIN_PATH is configured, visiting /admin silently normalizes to /
   useEffect(() => {
@@ -148,6 +195,8 @@ const AppShell: React.FC = () => {
   const navigate = (target: AppRoute) => {
     setDisplayPin(null);
     setLiveFullScreen(false);
+    setPracticeTestActive(false);
+    setLiveGameJoined(false);
     if (target !== 'practice') {
       setSelectedPracticeQuizId(null);
     }
@@ -229,9 +278,17 @@ const AppShell: React.FC = () => {
   };
 
   const hideChrome = route === 'live' && liveFullScreen;
+  const suppressSnowfall =
+    (route === 'student' && Boolean(activeStudentSession)) ||
+    (route === 'practice' && practiceTestActive) ||
+    (route === 'live' && (liveGameJoined || liveFullScreen));
 
   return (
     <div className="min-h-screen bg-[#F6F5F0] text-[#181A1F]">
+      <SnowfallOverlay
+        active={snowfallEnabled && !suppressSnowfall}
+        subtle={route === 'admin'}
+      />
       {!hideChrome && (
         <AppHeader
           route={route}
@@ -267,9 +324,13 @@ const AppShell: React.FC = () => {
           initialQuizId={selectedPracticeQuizId}
           onClearInitialQuiz={() => setSelectedPracticeQuizId(null)}
           onActiveDockChange={setHasBottomDock}
+          onTestActiveChange={setPracticeTestActive}
         />
       ) : route === 'live' ? (
-        <LivePlayPage onFullScreenModeChange={setLiveFullScreen} />
+        <LivePlayPage
+          onFullScreenModeChange={setLiveFullScreen}
+          onGameJoinedChange={setLiveGameJoined}
+        />
       ) : route === 'contact' ? (
         <ContactPage />
       ) : !authChecked ? (
@@ -283,6 +344,10 @@ const AppShell: React.FC = () => {
             setAdminUser(null);
             setIdleLogoutNotice(false);
           }}
+          snowfallEnabled={snowfallEnabled}
+          snowfallDbReady={snowfallDbReady}
+          snowfallBusy={snowfallBusy}
+          onToggleSnowfall={(next) => void handleToggleSnowfall(next)}
         />
       ) : (
         <AdminLoginPage

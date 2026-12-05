@@ -34,6 +34,7 @@ const OPTION_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 
 interface LivePlayPageProps {
   onFullScreenModeChange?: (fullScreen: boolean) => void;
+  onGameJoinedChange?: (joined: boolean) => void;
 }
 
 function readSavedPlayer(): LiveJoinResult | null {
@@ -106,7 +107,10 @@ const RollingPoints: React.FC<{ value: number }> = ({ value }) => {
   );
 };
 
-export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChange }) => {
+export const LivePlayPage: React.FC<LivePlayPageProps> = ({
+  onFullScreenModeChange,
+  onGameJoinedChange,
+}) => {
   const { t, errorText } = useI18n();
 
   const initialPinFromUrl = new URLSearchParams(window.location.search).get('pin') ?? '';
@@ -145,6 +149,12 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({ onFullScreenModeChan
     onFullScreenModeChange?.(isFocusedActive);
     return () => onFullScreenModeChange?.(false);
   }, [isFocusedActive, onFullScreenModeChange]);
+
+  const hasJoinedLive = Boolean(player);
+  useEffect(() => {
+    onGameJoinedChange?.(hasJoinedLive);
+    return () => onGameJoinedChange?.(false);
+  }, [hasJoinedLive, onGameJoinedChange]);
 
   const resetLocalPlayer = useCallback(() => {
     localStorage.removeItem(SAVED_LIVE_PLAYER_KEY);

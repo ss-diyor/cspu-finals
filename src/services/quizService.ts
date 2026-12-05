@@ -166,6 +166,11 @@ export interface QuizService {
     patch: Partial<Pick<CalendarReminder, 'title' | 'note' | 'time_label' | 'color' | 'is_done' | 'date_key'>>
   ): Promise<CalendarReminder>;
   deleteCalendarReminder(id: string): Promise<void>;
+
+  // Global Site Visual Settings (Admin-controlled Snowfall Effect)
+  getSnowfallEnabled(): Promise<{ enabled: boolean; dbReady: boolean }>;
+  setSnowfallEnabled(enabled: boolean): Promise<{ enabled: boolean; dbReady: boolean }>;
+  subscribeSnowfallEnabled(onChange: (enabled: boolean) => void): () => void;
 }
 
 export const quizService: QuizService = isSupabaseConfigured ? supabaseService : demoService;

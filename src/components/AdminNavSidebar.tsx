@@ -1,4 +1,5 @@
 import type { AdminNavSection } from '../pages/admin/AdminOverviewTab';
+import { SnowflakeIcon } from './SnowfallOverlay';
 
 export interface AdminNavItemDef {
   id: AdminNavSection;
@@ -148,6 +149,9 @@ interface AdminNavSidebarProps {
   onSwitchToTop: () => void;
   onOpenPalette: () => void;
   onCloseMobile: () => void;
+  snowfallEnabled: boolean;
+  snowfallBusy?: boolean;
+  onToggleSnowfall: (next: boolean) => void;
   labels: {
     searchLabel: string;
     switchToTop: string;
@@ -157,6 +161,10 @@ interface AdminNavSidebarProps {
     groupCore: string;
     groupTeaching: string;
     groupSystem: string;
+    snowLabel: string;
+    snowOn: string;
+    snowOff: string;
+    snowToggleTitle: string;
   };
 }
 
@@ -174,6 +182,9 @@ export function AdminNavSidebar({
   onSwitchToTop,
   onOpenPalette,
   onCloseMobile,
+  snowfallEnabled,
+  snowfallBusy = false,
+  onToggleSnowfall,
   labels,
 }: AdminNavSidebarProps) {
   const byId = new Map(items.map((item) => [item.id, item]));
@@ -361,6 +372,44 @@ export function AdminNavSidebar({
           </div>
         )}
         {systemItems.map((item) => renderNavItem(item, isCompact, isMobileDrawer))}
+
+        <button
+          type="button"
+          role="switch"
+          aria-checked={snowfallEnabled}
+          disabled={snowfallBusy}
+          onClick={() => onToggleSnowfall(!snowfallEnabled)}
+          title={`${labels.snowLabel}: ${snowfallEnabled ? labels.snowOn : labels.snowOff}`}
+          aria-label={labels.snowToggleTitle}
+          className={`lg-sidebar-item w-full flex items-center cursor-pointer ${
+            isCompact ? 'justify-center h-10 px-0' : 'justify-between gap-2.5 px-3 py-2'
+          } ${snowfallBusy ? 'opacity-60' : ''}`}
+        >
+          <span className={`flex items-center min-w-0 ${isCompact ? 'justify-center relative' : 'gap-2.5'}`}>
+            <SnowflakeIcon
+              className={`w-[17px] h-[17px] shrink-0 ${
+                snowfallEnabled ? 'text-[#1D3557]' : 'text-[#767D8A]'
+              }`}
+            />
+            {!isCompact && (
+              <span className="text-[13px] font-medium truncate">{labels.snowLabel}</span>
+            )}
+            {isCompact && snowfallEnabled && (
+              <span className="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-[#1D3557]" />
+            )}
+          </span>
+          {!isCompact && (
+            <span
+              className={`font-mono-tabular text-[10px] font-bold px-2 py-0.5 rounded-full leading-none shrink-0 ${
+                snowfallEnabled
+                  ? 'bg-[#1D3557] text-[#FFFFFF]'
+                  : 'bg-[#E5E2D9] text-[#767D8A]'
+              }`}
+            >
+              {snowfallEnabled ? labels.snowOn : labels.snowOff}
+            </span>
+          )}
+        </button>
 
         {isCompact && !isMobileDrawer && (
           <button

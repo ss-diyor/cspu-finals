@@ -15,6 +15,7 @@ import { ClassroomToolsTab } from './ClassroomToolsTab';
 import { AdminSecurityTab } from './AdminSecurityTab';
 import { MessagesTab } from './MessagesTab';
 import { AdminCommandPalette } from '../../components/AdminCommandPalette';
+import { SnowflakeIcon } from '../../components/SnowfallOverlay';
 import {
   AdminNavSidebar,
   AdminSectionIcon,
@@ -68,9 +69,20 @@ function isEditableTarget(target: EventTarget | null): boolean {
 interface AdminLayoutProps {
   adminUser: AdminUser;
   onSignedOut: () => void;
+  snowfallEnabled: boolean;
+  snowfallDbReady: boolean;
+  snowfallBusy: boolean;
+  onToggleSnowfall: (next: boolean) => void;
 }
 
-export const AdminLayout: React.FC<AdminLayoutProps> = ({ adminUser, onSignedOut }) => {
+export const AdminLayout: React.FC<AdminLayoutProps> = ({
+  adminUser,
+  onSignedOut,
+  snowfallEnabled,
+  snowfallDbReady,
+  snowfallBusy,
+  onToggleSnowfall,
+}) => {
   const { t } = useI18n();
   const [view, setView] = useState<AdminView>({ tab: 'overview' });
   const [unreadMessages, setUnreadMessages] = useState(0);
@@ -279,7 +291,14 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ adminUser, onSignedOut
       {view.tab === 'messages' && <MessagesTab onUnreadCountChange={setUnreadMessages} />}
 
       {view.tab === 'security' && (
-        <AdminSecurityTab adminUser={adminUser} onSignedOut={onSignedOut} />
+        <AdminSecurityTab
+          adminUser={adminUser}
+          onSignedOut={onSignedOut}
+          snowfallEnabled={snowfallEnabled}
+          snowfallDbReady={snowfallDbReady}
+          snowfallBusy={snowfallBusy}
+          onToggleSnowfall={onToggleSnowfall}
+        />
       )}
     </>
   );
@@ -377,6 +396,21 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ adminUser, onSignedOut
 
               <button
                 type="button"
+                role="switch"
+                aria-checked={snowfallEnabled}
+                disabled={snowfallBusy}
+                onClick={() => onToggleSnowfall(!snowfallEnabled)}
+                title={`${t.adminPro.snowLabel}: ${snowfallEnabled ? t.adminPro.snowOn : t.adminPro.snowOff}`}
+                aria-label={t.adminPro.snowToggleTitle}
+                className={`inline-flex items-center justify-center min-h-[42px] w-[42px] cursor-pointer shrink-0 ${
+                  snowfallEnabled ? 'lg-chip-active' : 'lg-pill-btn'
+                } ${snowfallBusy ? 'opacity-60' : ''}`}
+              >
+                <SnowflakeIcon className="w-[17px] h-[17px] shrink-0" />
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setNavLayout('sidebar')}
                 title={t.adminPro.layoutSwitchToSidebar}
                 aria-label={t.adminPro.layoutSwitchToSidebar}
@@ -435,6 +469,21 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ adminUser, onSignedOut
 
             <button
               type="button"
+              role="switch"
+              aria-checked={snowfallEnabled}
+              disabled={snowfallBusy}
+              onClick={() => onToggleSnowfall(!snowfallEnabled)}
+              title={`${t.adminPro.snowLabel}: ${snowfallEnabled ? t.adminPro.snowOn : t.adminPro.snowOff}`}
+              aria-label={t.adminPro.snowToggleTitle}
+              className={`inline-flex items-center justify-center w-[42px] h-[42px] cursor-pointer shrink-0 ${
+                snowfallEnabled ? 'lg-chip-active' : 'lg-pill-btn'
+              } ${snowfallBusy ? 'opacity-60' : ''}`}
+            >
+              <SnowflakeIcon className="w-4 h-4" />
+            </button>
+
+            <button
+              type="button"
               onClick={() => setNavLayout('top')}
               title={t.adminPro.layoutSwitchToTop}
               aria-label={t.adminPro.layoutSwitchToTop}
@@ -454,6 +503,9 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ adminUser, onSignedOut
             onSwitchToTop={() => setNavLayout('top')}
             onOpenPalette={() => setPaletteOpen(true)}
             onCloseMobile={() => setMobileDrawerOpen(false)}
+            snowfallEnabled={snowfallEnabled}
+            snowfallBusy={snowfallBusy}
+            onToggleSnowfall={onToggleSnowfall}
             labels={{
               searchLabel: t.adminPro.cmdTriggerLabel,
               switchToTop: t.adminPro.layoutSwitchToTop,
@@ -463,6 +515,10 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ adminUser, onSignedOut
               groupCore: t.adminPro.sidebarGroupCore,
               groupTeaching: t.adminPro.sidebarGroupTeaching,
               groupSystem: t.adminPro.sidebarGroupSystem,
+              snowLabel: t.adminPro.snowLabel,
+              snowOn: t.adminPro.snowOn,
+              snowOff: t.adminPro.snowOff,
+              snowToggleTitle: t.adminPro.snowToggleTitle,
             }}
           />
 

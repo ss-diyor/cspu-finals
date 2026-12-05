@@ -22,6 +22,7 @@ interface PracticePageProps {
   initialQuizId?: string | null;
   onClearInitialQuiz?: () => void;
   onActiveDockChange?: (active: boolean) => void;
+  onTestActiveChange?: (active: boolean) => void;
 }
 
 interface PracticeRecord {
@@ -39,6 +40,7 @@ export const PracticePage: React.FC<PracticePageProps> = ({
   initialQuizId = null,
   onClearInitialQuiz,
   onActiveDockChange,
+  onTestActiveChange,
 }) => {
   const { t, errorText } = useI18n();
 
@@ -82,6 +84,12 @@ export const PracticePage: React.FC<PracticePageProps> = ({
     onActiveDockChange?.(activeDockVisible);
     return () => onActiveDockChange?.(false);
   }, [activeDockVisible, onActiveDockChange]);
+
+  const testRunning = phase === 'active';
+  useEffect(() => {
+    onTestActiveChange?.(testRunning);
+    return () => onTestActiveChange?.(false);
+  }, [testRunning, onTestActiveChange]);
 
   const loadCatalog = useCallback(async () => {
     setCatalogLoading(true);
