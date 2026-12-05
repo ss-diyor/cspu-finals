@@ -31,7 +31,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   const [logoReplayKey, setLogoReplayKey] = useState(0);
 
   return (
-    <header className="w-full">
+    <header className="no-print w-full">
       {quizService.isDemo && (
         <div className="bg-[#F7EFE1] text-[#9A6316] px-4 py-2 text-center text-xs sm:text-sm font-medium">
           {t.app.demoBanner}

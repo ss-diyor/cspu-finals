@@ -7,6 +7,14 @@ import { filterQuestionsByQuery } from '../../lib/questionSearch';
 import { ToggleSwitch } from '../../components/ToggleSwitch';
 import { BulkImportModal } from '../../components/BulkImportModal';
 import { BrandLoader } from '../../components/BrandLoader';
+import { QuizPaperPrintView } from '../../components/QuizPaperPrintView';
+import {
+  auditQuizQuestions,
+  exportQuizAsCsv,
+  exportQuizAsJson,
+  exportQuizAsMarkdown,
+  type QuizAuditIssue,
+} from '../../lib/quizAuditExport';
 
 const PAGE_SIZE = 25;
 
@@ -45,6 +53,9 @@ export const QuizEditorView: React.FC<QuizEditorViewProps> = ({ quizId, onBack }
   const [savedNotice, setSavedNotice] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [bulkOpen, setBulkOpen] = useState(false);
+  const [auditOpen, setAuditOpen] = useState(false);
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const [paperMode, setPaperMode] = useState(false);
 
   // Search, Jump, Variant Filter & Pagination state for large question banks (200-1000+ items)
   const [searchQuery, setSearchQuery] = useState('');
@@ -70,6 +81,29 @@ export const QuizEditorView: React.FC<QuizEditorViewProps> = ({ quizId, onBack }
       unassigned,
     };
   }, [questions]);
+
+  const auditReport = useMemo(() => auditQuizQuestions(questions), [questions]);
+  const auditIssueCount = auditReport.errors.length + auditReport.warnings.length;
+
+  const formatAuditIssue = (issue: QuizAuditIssue): string => {
+    switch (issue.kind) {
+      case 'empty_prompt':
+        return t.adminPro.auditEmptyPrompt;
+      case 'few_options':
+        return t.adminPro.auditFewOptions;
+      case 'empty_option':
+        return t.adminPro.auditEmptyOption;
+      case 'no_correct':
+        return t.adminPro.auditNoCorrect;
+      case 'duplicate_prompt':
+        return t.adminPro.auditDuplicatePrompt.replace(
+          '{other}',
+          String(issue.otherQuestionNumber ?? '?')
+        );
+      case 'duplicate_option':
+        return t.adminPro.auditDuplicateOption;
+    }
+  };
 
   const isSearching = searchQuery.trim().length > 0;
 
@@ -290,6 +324,17 @@ export const QuizEditorView: React.FC<QuizEditorViewProps> = ({ quizId, onBack }
     );
   }
 
+  if (paperMode) {
+    return (
+      <QuizPaperPrintView
+        quiz={quiz}
+        questions={questions}
+        variantNames={variantStats.names}
+        onClose={() => setPaperMode(false)}
+      />
+    );
+  }
+
   return (
     <div className="space-y-6 pb-12">
       {/* Top Action Bar */}
@@ -303,20 +348,182 @@ export const QuizEditorView: React.FC<QuizEditorViewProps> = ({ quizId, onBack }
           </h1>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           {savedNotice && (
             <span className="text-xs font-medium px-3 py-1.5 rounded bg-[#E5F2EC] text-[#1F6B48]">
               {t.admin.savedSuccess}
             </span>
           )}
-          <button type="button" onClick={() => setBulkOpen(true)} className="btn-secondary">
+
+          <button
+            type="button"
+            onClick={() => setAuditOpen((v) => !v)}
+            className={`btn-secondary text-xs sm:text-sm py-2 px-3 ${
+              auditOpen ? 'bg-[#E7EEF6] text-[#1D3557]' : ''
+            }`}
+          >
+            <span>{t.adminPro.auditBtn}</span>
+            <span
+              className={`font-mono-tabular text-[11px] font-bold px-1.5 py-0.5 rounded-full leading-none ${
+                auditReport.errors.length > 0
+                  ? 'bg-[#F8E8E8] text-[#9E2A2B]'
+                  : auditReport.warnings.length > 0
+                    ? 'bg-[#F7EFE1] text-[#9A6316]'
+                    : 'bg-[#E5F2EC] text-[#1F6B48]'
+              }`}
+            >
+              {auditIssueCount === 0 ? `${auditReport.score}%` : auditIssueCount}
+            </span>
+          </button>
+
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setExportMenuOpen((v) => !v)}
+              className="btn-secondary text-xs sm:text-sm py-2 px-3"
+            >
+              {t.adminPro.exportBtn}
+            </button>
+            {exportMenuOpen && (
+              <div className="sheet-elevated absolute right-0 mt-2 w-60 rounded-xl p-1.5 z-30 space-y-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    exportQuizAsJson(quiz, questions);
+                    setExportMenuOpen(false);
+                  }}
+                  className="w-full text-left px-3 py-2 rounded-lg text-xs font-medium text-[#181A1F] hover:bg-[#EFEDE6] cursor-pointer"
+                >
+                  {t.adminPro.exportJson}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    exportQuizAsCsv(quiz, questions);
+                    setExportMenuOpen(false);
+                  }}
+                  className="w-full text-left px-3 py-2 rounded-lg text-xs font-medium text-[#181A1F] hover:bg-[#EFEDE6] cursor-pointer"
+                >
+                  {t.adminPro.exportCsv}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    exportQuizAsMarkdown(quiz, questions);
+                    setExportMenuOpen(false);
+                  }}
+                  className="w-full text-left px-3 py-2 rounded-lg text-xs font-medium text-[#181A1F] hover:bg-[#EFEDE6] cursor-pointer"
+                >
+                  {t.adminPro.exportMd}
+                </button>
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setPaperMode(true)}
+            className="btn-secondary text-xs sm:text-sm py-2 px-3"
+          >
+            {t.adminPro.paperBtn}
+          </button>
+
+          <button type="button" onClick={() => setBulkOpen(true)} className="btn-secondary text-xs sm:text-sm py-2 px-3">
             {t.admin.bulkImport}
           </button>
-          <button type="button" disabled={saving} onClick={handleSaveAll} className="btn-primary">
+          <button type="button" disabled={saving} onClick={handleSaveAll} className="btn-primary text-xs sm:text-sm py-2 px-4">
             {saving ? t.app.saving : t.admin.saveQuiz}
           </button>
         </div>
       </div>
+
+      {/* Collapsible Question Bank Quality Audit Panel */}
+      {auditOpen && (
+        <section className="sheet rounded-2xl p-5 sm:p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-academic text-lg sm:text-xl font-semibold text-[#181A1F]">
+                {t.adminPro.auditTitle}
+              </h2>
+              <p className="text-xs text-[#4E5563] mt-0.5">
+                {t.adminPro.auditSummaryErrors
+                  .replace('{errors}', String(auditReport.errors.length))
+                  .replace('{warnings}', String(auditReport.warnings.length))}
+              </p>
+            </div>
+            <div className="flex items-center gap-3">
+              <div className="text-right">
+                <div className="text-[11px] uppercase tracking-wider text-[#767D8A] font-semibold">
+                  {t.adminPro.auditScoreLabel}
+                </div>
+                <div
+                  className={`font-mono-tabular text-2xl font-bold ${
+                    auditReport.score >= 85
+                      ? 'text-[#1F6B48]'
+                      : auditReport.score >= 60
+                        ? 'text-[#9A6316]'
+                        : 'text-[#9E2A2B]'
+                  }`}
+                >
+                  {auditReport.score}%
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAuditOpen(false)}
+                className="btn-ghost text-xs py-1.5 px-2.5"
+              >
+                {t.app.close}
+              </button>
+            </div>
+          </div>
+
+          {auditIssueCount === 0 ? (
+            <div className="rounded-xl bg-[#E5F2EC] text-[#1F6B48] px-4 py-3 text-sm font-medium">
+              {t.adminPro.auditClean}
+            </div>
+          ) : (
+            <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+              {[...auditReport.errors, ...auditReport.warnings].map((issue, i) => (
+                <div
+                  key={`${issue.questionNumber}-${issue.kind}-${i}`}
+                  className={`rounded-xl px-4 py-2.5 flex items-center justify-between gap-3 text-xs sm:text-sm ${
+                    issue.severity === 'error'
+                      ? 'bg-[#F8E8E8] text-[#9E2A2B]'
+                      : 'bg-[#F7EFE1] text-[#9A6316]'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <span className="font-mono-tabular font-bold mr-2">
+                      #{issue.questionNumber}
+                    </span>
+                    <span>{formatAuditIssue(issue)}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      jumpToQuestionNumber(issue.questionNumber);
+                      setAuditOpen(false);
+                    }}
+                    className="px-2.5 py-1 rounded-md bg-[#FFFFFF] text-[#181A1F] text-xs font-semibold shrink-0 cursor-pointer"
+                  >
+                    {t.adminPro.auditJumpBtn}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {auditReport.missingExplanationCount > 0 && (
+            <div className="text-xs text-[#767D8A]">
+              {t.adminPro.auditNoExplainNote.replace(
+                '{count}',
+                String(auditReport.missingExplanationCount)
+              )}
+            </div>
+          )}
+        </section>
+      )}
 
       {error && (
         <div role="alert" className="rounded-md bg-[#F8E8E8] text-[#9E2A2B] px-4 py-3 text-sm">
