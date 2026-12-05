@@ -35,9 +35,7 @@ export const JoinPage: React.FC<JoinPageProps> = ({
   onOpenLiveArena,
   onOpenContact,
 }) => {
-  const { t, locale, errorText } = useI18n();
-  const asciiCaption =
-    locale === 'en' ? 'CSPU · 2017' : locale === 'ru' ? 'ЧГПУ · 2017' : 'CHDPU · 2017';
+  const { t, errorText } = useI18n();
 
   // OTP Join Modal State
   const [otpModalOpen, setOtpModalOpen] = useState(false);
@@ -228,7 +226,7 @@ export const JoinPage: React.FC<JoinPageProps> = ({
 
           {/* Desktop-only Animated Official CSPU ASCII Emblem */}
           <div className="hidden lg:flex lg:col-span-5 items-center justify-center">
-            <CspuAsciiLogo caption={asciiCaption} />
+            <CspuAsciiLogo ariaLabel={t.app.title} />
           </div>
         </div>
       </section>

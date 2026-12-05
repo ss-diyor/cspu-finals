@@ -1,78 +1,111 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { useTheme } from '../lib/theme';
 
-const COLS = 66;
-const ROWS = 30;
+const COLS = 72;
+const ROWS = 46;
 
-// Official Chirchik State Pedagogical University (CSPU) emblem sampled into a
-// semantic ASCII grid: sun & rays ('s'), three book-mountains ('b'), Chirchik river ('r').
+// Full 1:1 official Chirchik State Pedagogical University (CSPU) circular emblem
+// sampled into a high-density semantic ASCII grid:
+// sun & rays ('s'), three book-mountains & seal ('b'), Chirchik river ('r').
 const CHAR_ROWS: readonly string[] = [
-  "                        ,:;+;++;;;;++;+;:,                        ",
-  "                   ,;++++;:,          ,:;++++;,                   ",
-  "                ;+++:      ,      :   ,      :+++:                ",
-  "             :++;      ,:  ;   :  ;  ,;  :   ,   ;++:             ",
-  "           ;++  ,   ;   *: ;;  + ,#  *: ;;  :,  :   +*;           ",
-  "         ;*;     ::  *, :#,,#  # ;# ,% ,#  ;; ,;      ;*:         ",
-  "       ,*+    ::  ;+ ,#: ## #+ #;+% *# #+ +* :+   ;,    +*,       ",
-  "      ;*,  ,:  ;*: ;#::%;:@++%,#**%,%**%,+%,;*  ;+  :,   ,*;      ",
-  "     ++      ;+,,#*,;%++@+#@+@###%%*@*@**@;*# ;#;,+;   ,,  ++     ",
-  "    *+   ,:;: ,**;+%*+%##@%@%@@%@@@@@@@#@###;##;+*: :+;     +*    ",
-  "   *+  ,:   +**::##*%%#@@@@%*+;+++++;+*%@%%#%#*#;:+*;   ,:,  ++   ",
-  "  ;*    ,;+*;:;#%**%@@@@#+;+*##%#####*+;;+%@%%#*##;,:+*+;, ,  *:  ",
-  "  #  ,,;:, ,+##**#%@@@%;;#@@%%%%#########*;;%%%%#*#%*;:;;::,  ,#  ",
-  " ++     :+***++*#@@@@*:#@@@@%%%%########%%%*:*@@%%#***+:   ,,, *; ",
-  " #, ,::+++;;+*#%@@@@*;%@@@@@%%##########%%%%#:*@%%#*++**++;:,  :# ",
-  ",# ,,,  ,:+*#%%%@@@#,%@@@@@%%%##########%%%%%#,#%%%##+;::::::,  # ",
-  ":* ,:;++*#%%%#%%*;*#*@@@@@%*#+,,;#######%%%%%%+;%%%%#**+;:,     #:",
-  ";*   ,;;;;+%###:   :*%%%%%#%#+,   ;*####%%%%%%*,%%%%#**++;;::,  *;",
-  ":* ,  ,,:*#%%#*#+,   :*#++#####+,   :*####%%++#*%%%#**;::,      #,",
-  " #    ,+#%%%#%%#*#+,   ,*#++#%#*#+:   ,+#**+:,,+#%%%#*+;;;;:,,  # ",
-  " #:  +#%@%#%@@@@%###+,   ,+#*+#%###*:   ,+#**+:;:+#%###*+;:    :* ",
-  " ;*;#%@@@@@@@@@@@@%###+,    +#*+#%%##*;    +%#**;+:+#*;:;::::  *; ",
-  "  #+%@@@@%###@@@@@@@%###;,    ;##+%%#%#*  ;#@##@%+;+;+#*:,    :#  ",
-  "  :#*%####%%#**%@@@@@@%##*+   ;#%*%%##*+*%@@%@@@@%+;#+:@@*:   #,  ",
-  "   ;*#@@%%%%#@%**#*#@@@##*;;*%%%%@%#****########*+*###%##%%* *;   ",
-  "    +**@@@@%#*#%@@%***%%%#%@%*+*****#############%@@###%%%@**;    ",
-  "     ;****###%%#*#*#%%##%%@+ *@@@%#@@@%::#%@@%%%#####%#+*%+*;     ",
-  "      :*;*%%*********###%@@#;;*#%@@@%##*++#***##%@@%%#%@#+*,      ",
-  "        +;:,  :;*%%#***++##%%#*;,++#%#%@%#####%#+:;;+%#+*+        ",
-  "                  :+*#%###**+++*#%+ *%*%%%%##++:                  "
+  "                            :;+*###%%###*+;:                            ",
+  "                       ;*#####*++;;;;;;++*#####*:                       ",
+  "                    +#%#*;           :        ;*#%#+                    ",
+  "                 +#%#;       ;    :  +   ;:       ;#%#;                 ",
+  "               *%#;      :*  ++   +  *   *   +       +#%*               ",
+  "             *%#:    :+   #;  #   #  %   %  *+   +   : :#%*             ",
+  "           +%#:   +   *+  +%  %;  % :@  *%  %   #:  +    :#%;           ",
+  "          #%;      #;  %+  @# #%  @ +@  %# ##  #*  #:   :  ;%#          ",
+  "        ;%*    +;   %+ ;@+ *@;+@; @+*@ ;@++@; #@  %;  :*:    *%;        ",
+  "       +%;  ;   *#  ;@* *@+:@% @% @*#@;#@:@@ *@+ %*  *#  ;;   +@+       ",
+  "      *@;    **  +@* ;@# %@;%@+%@;@%%@;@@#@#+@%;@# :%# :*+     ;@+      ",
+  "     +@: ::   ;#* ;@%;+@%+@@*@@%@%@@@@#@%@@*@@+@% *@# *%;   +;  ;@+     ",
+  "    ;@;   +**   #@*;%@#*@@#@@@@@@@@@@@@@@@@@@#@@+%@*+%%  ;#*:    ;@;    ",
+  "    @+ :    +%%+ ;@@*#@@%@@@@@@@@%%%%%%%@@@@@@@%@@*%@* +%%;     ; +@    ",
+  "   ##   +**;  +@@#;#@@%@@@@@@#*;+*####**+;+#@@@@@%@@+#@@+   +#*+   ##   ",
+  "  ;@      +#%#*:*@@%#@@@@@@*;#%@@@@@@@@@@@%*;*@@@@@%@@* +#%@#;  :;  @;  ",
+  "  %*  ;++   :#@@%##@@@@@@#:#@@@@@@@@@@@@@@@@@#;*@@@@%#%@@%* ;***+   *%  ",
+  " ;@     *#%%#*;+%@@@@@@@++@@@@@@@@@@@@@@@@@@@@@*;@@@@@@%##%%#+       @; ",
+  " ## :;     +#@@@%%@@@@@;*@@@@@@@@@@@@@@@@@@@@@@@#;@@@@@@@#+  ;+***;: ## ",
+  " %+  ;*##%%##**%@@@@@@+*@@@@@@@@@@@@@@@@@@@@@@@@@#+@@@@%##%@@%#+:    +% ",
+  " @       :+#%@@@@@@@@%;@@@@@@@@@@@@@@@@@@@@@@@@@@@;%@@@@@%*+ ;;;++;;: @ ",
+  ";@ ;;+*#%%%%%%%@@@%@@*#@@@@@@@@@%++%@@@@@@@@@@@@@@#+@@@@%@@@%%#*+;    @:",
+  ";%      :+*#@@@@@+  *@@@@@@@@%#%    *@@@@@@@@@@@@@@ @@@@%#*+;         %;",
+  "+% ;;;;+*##%@%%%#    :#@@@%@@@@@#;    *@@%@@@@@@@@@ %@@@@@@@@%##**;;; %;",
+  ";@  ; ;;++#@%@@%%%+    ;%@#*@@@@@%#:   :#@@@@@@@#*@%%@@@%#*+;         @;",
+  " @ :    ;%@@@%@@%%%#:    +@@*#@@@@@%*    :#@#*@*;;;*@@@@@@@@@@%##*+;: @ ",
+  " @;  ;;%@@@@@@@@@%@%%*     *@@*%@@%@@%+    ;%@###;;;+%@@@@#*;        +@ ",
+  " ##  *@@@@@@@@@@@@@%@%%+    :#@%*@@@%@@#;    +@@##*++;*@@%%%@%%#+    ## ",
+  " +@;%@@@@@@@@@@@@@@@@%@%#:    ;%@##@@@@@@#:   :*@%#%+**+#@%**:;;++;: @; ",
+  "  @*@@@@@@@@@@@@@@@@@@@@@%*     +@@#%@@@@@%+   #@@#@@#*#**%@*+;;    +%  ",
+  "  +%#@@@@%%%%##@@@@@@@@@%@%#+     @@#%@@%@%+;#@@@%@@@@@+##+*@%+;    %+  ",
+  "   %*@@%%@@@@@@##@@@@@@@@@%@%+  +%@@%@@@@%#%@@@@@@@@@@%*%%**@@@#;  *%   ",
+  "   :@*@@@@@@%@@@@*##%@@@@@@%#;*@@@@@@@@%@%%%%%%%%%%%%##%%#@@%%@@@+;@:   ",
+  "    +%*@@@@@@**@@@@@%*%@@@@%%@@@@@##***#####%@@@%%%%%%@@@@@#@@@@@*%+    ",
+  "     *%#@@@@@@@%%#%@@@@#%%@@@@%++#@@@@@@@@@%###%@@@@@@@@%%%@@%%@#%*     ",
+  "      #%*#%%#%%@@@%%##@@@@@@@% +@@@@@%@@@@# #@@@@@@@%%%%@@@%*%@*%#      ",
+  "       *%*@@@@%%#**#%@%%%@@@@@#++%@@@@@@@%%%######%@@@@@@%@@@@*%*       ",
+  "        +%*#*;;+#@@@%#**##%@@@@@@%+;*%@@%@@@%%%%%@%###*#%@@@%*%+        ",
+  "          :       +#@@@@%%########*#@*;%@%%@@@@@%%@@%+    *++#:         ",
+  "               +*+   ;*%%%%%@@@@@@@@%# #@%%@@@%%#*+                     ",
+  "           #;  %+*%+;    :;+;::::+#*+++*:;;;;:     ;*+                  ",
+  "          %*##; +*%%#%+*:        +#####+         ***%+   +*%+           ",
+  "            ##*#+  *+##%%***++;          : ++*#*:#%*+: ***%;*           ",
+  "             +##%+# ; ++#%+*%#@###+# :%###@+%*+#*+ :+###%+;             ",
+  "               :+##%#*++  ;:*+*#*%#@;:%*#**+;  ;+*###;#:;               ",
+  "                  :*#%*%%**#*++       ::;+++**+%%*%#*:                  "
 ];
 
 const ROLE_ROWS: readonly string[] = [
-  "........................ssssssssssssssssss........................",
-  "...................sssssssss..........sssssssss...................",
-  "................sssss......s......s...s......sssss................",
-  ".............ssss......ss..s...s..s..ss..s...s...ssss.............",
-  "...........sss..s...s...ss.ss..s.ss..ss.ss..ss..s...sss...........",
-  ".........sss.....ss..ss.sssss..s.ss.ss.ss..ss.ss......sss.........",
-  ".......sss....ss..ss.sss.ss.ss.ssss.ss.ss.ss.ss...ss....sss.......",
-  "......sss..ss..sss.sssssssssssssssssssssssssss..ss..ss...sss......",
-  ".....ss......ssssssssssssssssssssssssssssssss.ssssss...ss..ss.....",
-  "....ss...ssss.sssssssssssssssssssssssssssssssssssss.sss.....ss....",
-  "...ss..ss...sssssssssssssssssssssssssssssssssssssssss...sss..ss...",
-  "..ss....ssssssssssssssssssssssssssssssssssssssssssssssssss.s..ss..",
-  "..s..sssss.sssssssssssssssssssssssssssssssssssssssssssssssss..ss..",
-  ".ss.....ssssssssssssssssssssssssssssssssssssssssssssssss...sss.ss.",
-  ".ss.sssssssssssssssssssssssssssssssssssssssssssssssssssssssss..ss.",
-  "ss.sss..sssssssssssssssssssssbbbbsssssssssssssssssssssssssssss..s.",
-  "ss.sssssssssssbbbbbbsssssssbbbbbbbbssssssssssssssssssssssss.....ss",
-  "ss...sssssssbbbb...bbbsssbbbbbb...bbbsssssssssssssssssssssssss..ss",
-  "ss.s..sssbbbbbbbbb...bbbbbbbbbbbb...bbbbssbbbbbbssssssssss......ss",
-  ".s....sbbbbbbbbbbbbb...bbbbbbbbbbbb...bbbbbbrrrbbbssssssssssss..s.",
-  ".ss..bbbbbbbbbbbbbbbbb...bbbbbbbbbbbb...bbbbbbrrrbbbsssssss....ss.",
-  ".ssbbbbbbbbbbbbbbbbbbbbb....bbbbbbbbbbb....bbbbbrrrbbbsssssss..ss.",
-  "..sbbbbbbbbbbbbbbbbbbbbbbb....bbbbbbbbbb..bbbbbbbbrrrbbbbs....ss..",
-  "..ssbbbbbbbbbbbbbbbbbbbbbbb...bbbbbbbbbbbbbbbbbbbbbrrrbbbbb...ss..",
-  "...ssbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbrrrrrrrrrbbbbbbbb.ss...",
-  "....ssbbbbbbbbbbbbbbbbbbbbbbbbbrrrrrrrrrrrrrrrbbbbbbbbbbbbbbss....",
-  ".....ssbbbbbbbbbbbbbbbbbbbbb.rrrrrrrrrrrbbbbbbbbbbbbbbbbbbbss.....",
-  "......sssrrrrrrrrbbbbbbbbbbbbrrrrrrrrrrrrrrrbbbbbbbbbbbbbsss......",
-  "........ssrr..rrrrrrrrrbbbbbbbbbrrrrrrrrrrrrrrrrrbbbbbbbss........",
-  "..................rrrrrrrrrrrrrrrrr.rrrrrrrrrrrr.................."
+  "............................ssssssssssssssss............................",
+  ".......................ssssssssssssssssssssssssss.......................",
+  "....................ssssss...........s........ssssss....................",
+  ".................sssss.......s....s..s...ss.......sssss.................",
+  "...............ssss......ss..ss...s..s...s...s.......ssss...............",
+  ".............ssss....ss...ss..s...s..s...s..ss...s...s.ssss.............",
+  "...........ssss...s...ss..ss..ss..s.ss..ss..s...ss..s....ssss...........",
+  "..........sss......ss..ss..ss.ss..s.ss..ss.ss..ss..ss...s..sss..........",
+  "........sss....ss...ss.sss.ssssss.ssss.ssssss.ss..ss..sss....sss........",
+  ".......sss..s...ss..sss.ssssss.ss.ssssssssss.sss.ss..ss..ss...sss.......",
+  "......sss....ss..sss.sss.sssssssssssssssssssssssss.sss.sss.....sss......",
+  ".....sss.ss...sss.sssssssssssssssssssssssssssssss.sss.sss...ss..sss.....",
+  "....sss...sss...sssssssssssssssssssssssssssssssssssssss..ssss....sss....",
+  "....ss.s....ssss.sssssssssssssssssssssssssssssssssssss.ssss.....s.ss....",
+  "...ss...ssss..sssssssssssssssssssssssssssssssssssssssssss...ssss...ss...",
+  "..ss......sssssssssssssssssssssssssssssssssssssssssssss.ssssss..ss..ss..",
+  "..ss..sss...sssssssssssssssssssssssssssssssssssssssssssssss.sssss...ss..",
+  ".ss.....ssssssssssssssssssssssssssssssssssssssssssssssssssssss.......ss.",
+  ".ss.ss.....ssssssssssssssssssssssssssssssssssssssssssssssss..sssssss.ss.",
+  ".ss..ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss....ss.",
+  ".s.......sssssssssssssssssssssssbbbbssssssssssssssssssssssss.ssssssss.s.",
+  "ss.sssssssssssssbbbbbbssssssssbbbbbbbbssssssssssssssssssssssssssss....ss",
+  "ss......ssssssbbbb..bbbsssssbbbb....bbbssssssssssss.sssssssss.........ss",
+  "ss.ssssssssssbbbb....bbbbssbbbbbbb....bbbsssssssbbs.sssssssssssssssss.ss",
+  "ss..s.ssssbbbbbbbbb....bbbbbbbbbbbbb...bbbbsssbbbbbbsssssssss.........ss",
+  ".s.s....bbbbbbbbbbbbb....bbbbbbbbbbbb....bbbbbbbrrrbbbsssssssssssssss.s.",
+  ".ss..ssbbbbbbbbbbbbbbb.....bbbbbbbbbbbb....bbbbbbrrrrbbssssss........ss.",
+  ".ss..bbbbbbbbbbbbbbbbbbb....bbbbbbbbbbbbb....bbbbbbrrrbbbssssssss....ss.",
+  ".ssbbbbbbbbbbbbbbbbbbbbbbb....bbbbbbbbbbbbb...bbbbbbrrrrbbbsssssssss.ss.",
+  "..ssbbbbbbbbbbbbbbbbbbbbbbb.....bbbbbbbbbbbb...bbbbbbbrrrrbbbsss....ss..",
+  "..ssbbbbbbbbbbbbbbbbbbbbbbbbb.....bbbbbbbbbbbbbbbbbbbbbrrrrbbbss....ss..",
+  "...ssbbbbbbbbbbbbbbbbbbbbbbbbb..bbbbbbbbbbbbbbbbbbbbbbbrrrrbbbbbs..ss...",
+  "...ssbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbrrrrrrrrbbbbbbbbbsss...",
+  "....ssbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbrrrrrrrrrrrrrrrbbbbbbbbbbbbbbss....",
+  ".....ssbbbbbbbbbbbbbbbbbbbbbbbbbrrrrrrrrrrrrrrbbbbbbbbbbbbbbbbbbbss.....",
+  "......ssbbbbbbbbbbbbbbbbbbbbbb.rrrrrrrrrrrr.bbbbbbbbbbbbbbbbbbbbss......",
+  ".......ssrrrrrrrrrbbbbbbbbbbbbbbrrrrrrrrrrrrrrrrbbbbbbbbbbbbbbbss.......",
+  "........sssrrrrrrrrrrrrbbbbbbbbbbbbrrrrrrrrrrrrrrrrrrrbbbbbbbsss........",
+  "..........s.......rrrrrrrrrrrrbbbbrrrrrrrrrrrrrrrrrrrr....bbsss.........",
+  "...............bbb...rrrrrrrrrrrrrrrrr.rrrrrrrrrrrr.....................",
+  "...........bb..bbbbbb....rrrrrrrrbbbbbbbrrrrrr.....bbb..................",
+  "..........bbbbb.bbbbbbbbb........bbbbbbb.........bbbbb...bbbb...........",
+  "............bbbbb..bbbbbbbbbbbb..........b.bbbbbbbbbbb.bbbbbb...........",
+  ".............bbbbbb.b.bbbbbbbbbbbbbb.bbbbbbbbbbbbb.bbbbbbbb.............",
+  "...............bbbbbbbbb..bbbbbbbbbbbbbbbbbbb..bbbbbbbbbb...............",
+  "..................bbbbbbbbbbbbb.......bbbbbbbbbbbbbbbb.................."
 ];
 
-const RAMP = ' .,:;+*#%@';
+const RAMP = ' .:;+*#%@@';
 const DECODE_GLYPHS = '.:;+*#%@';
 
 interface Cell {
@@ -82,13 +115,12 @@ interface Cell {
   rampIdx: number;
   role: 's' | 'b' | 'r';
   distFromSun: number;
-  phase: number;
 }
 
 const CELLS: Cell[] = (() => {
   const list: Cell[] = [];
   const sunCx = COLS * 0.5;
-  const sunCy = ROWS * 0.48;
+  const sunCy = ROWS * 0.44;
   for (let row = 0; row < ROWS; row++) {
     const cLine = CHAR_ROWS[row];
     const rLine = ROLE_ROWS[row];
@@ -107,7 +139,6 @@ const CELLS: Cell[] = (() => {
         rampIdx,
         role,
         distFromSun,
-        phase: (col * 0.37 + row * 0.61) % (Math.PI * 2),
       });
     }
   }
@@ -125,7 +156,7 @@ interface PaletteColors {
 
 const LIGHT_PALETTE: PaletteColors = {
   sunBase: '#C88E0B',
-  sunGlow: '#E7AB1E',
+  sunGlow: '#E9AE1F',
   bookBase: '#132A5C',
   bookSheen: '#2B5199',
   riverBase: '#1982C4',
@@ -142,10 +173,10 @@ const DARK_PALETTE: PaletteColors = {
 };
 
 interface CspuAsciiLogoProps {
-  caption: string;
+  ariaLabel: string;
 }
 
-export function CspuAsciiLogo({ caption }: CspuAsciiLogoProps) {
+export function CspuAsciiLogo({ ariaLabel }: CspuAsciiLogoProps) {
   const { theme } = useTheme();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const pointerRef = useRef<{ col: number; row: number; active: boolean }>({
@@ -180,10 +211,11 @@ export function CspuAsciiLogo({ caption }: CspuAsciiLogoProps) {
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
     const palette = theme === 'dark' ? DARK_PALETTE : LIGHT_PALETTE;
 
-    const cellW = 6.6;
+    // 72 * 5.4 + 16 = 405, 46 * 8.4 + 16 = 403 for true 1:1 circular emblem aspect
+    const cellW = 5.4;
     const cellH = 8.4;
     const padX = 8;
-    const padY = 6;
+    const padY = 8;
     const logicalW = Math.ceil(COLS * cellW + padX * 2);
     const logicalH = Math.ceil(ROWS * cellH + padY * 2);
 
@@ -193,7 +225,7 @@ export function CspuAsciiLogo({ caption }: CspuAsciiLogoProps) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const fontSpec = '700 8.5px "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
+    const fontSpec = '700 8.6px "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
 
     const drawFrame = (elapsedSec: number) => {
       ctx.clearRect(0, 0, logicalW, logicalH);
@@ -205,41 +237,40 @@ export function CspuAsciiLogo({ caption }: CspuAsciiLogoProps) {
 
       for (let i = 0; i < CELLS.length; i++) {
         const cell = CELLS[i];
-        const revealDelta = revealWindow - cell.distFromSun * 0.85;
+        const revealDelta = revealWindow - cell.distFromSun * 0.82;
         if (revealDelta <= 0) continue;
 
         let glyph = cell.ch;
         let color = palette.bookBase;
-        let alpha = 0.94;
+        let alpha = 0.96;
 
-        // Crisp initial decode lock-in
+        // Crisp initial radial decode lock-in
         if (!reducedMotion && revealDelta < 0.24) {
           const step = Math.floor((elapsedSec * 28 + i) % DECODE_GLYPHS.length);
           glyph = DECODE_GLYPHS[step];
-          alpha = Math.min(0.9, revealDelta / 0.24);
+          alpha = Math.min(0.92, revealDelta / 0.24);
         }
 
         if (cell.role === 's') {
-          // Radial sunbeam breathing wave expanding outward from the rising sun
+          // Radiant sunbeam breathing pulse expanding outward from sun disc
           const wave = Math.sin(cell.distFromSun * 5.2 - elapsedSec * 2.1);
-          const bright = wave > 0.35;
+          const bright = wave > 0.32;
           color = bright ? palette.sunGlow : palette.sunBase;
-          alpha *= 0.78 + Math.max(0, wave) * 0.22;
-          if (!reducedMotion && wave > 0.78 && cell.rampIdx < RAMP.length - 1) {
+          alpha *= 0.82 + Math.max(0, wave) * 0.18;
+          if (!reducedMotion && wave > 0.76 && cell.rampIdx < RAMP.length - 1) {
             glyph = RAMP[cell.rampIdx + 1];
           }
         } else if (cell.role === 'r') {
           // Downward flowing Chirchik river current shimmer
-          const flow = Math.sin(cell.row * 0.65 - cell.col * 0.14 - elapsedSec * 3.4);
-          const crest = flow > 0.3;
+          const flow = Math.sin(cell.row * 0.58 - cell.col * 0.12 - elapsedSec * 3.5);
+          const crest = flow > 0.28;
           color = crest ? palette.riverCrest : palette.riverBase;
-          alpha *= 0.8 + Math.max(0, flow) * 0.2;
-          if (!reducedMotion && flow > 0.72) {
-            const shifted = Math.min(RAMP.length - 1, cell.rampIdx + 1);
-            glyph = RAMP[shifted];
+          alpha *= 0.84 + Math.max(0, flow) * 0.16;
+          if (!reducedMotion && flow > 0.7) {
+            glyph = RAMP[Math.min(RAMP.length - 1, cell.rampIdx + 1)];
           }
         } else {
-          // Dignified deep navy book-mountains with slow diagonal sheen
+          // Deep academic navy book-mountains & bottom seal with slow diagonal sheen
           const diag = cell.col / COLS + cell.row / ROWS - 0.55;
           const sheenDist = Math.abs(diag - sheenBand);
           if (!reducedMotion && sheenDist < 0.14) {
@@ -247,18 +278,18 @@ export function CspuAsciiLogo({ caption }: CspuAsciiLogoProps) {
             alpha = 1;
           } else {
             color = palette.bookBase;
-            alpha *= 0.95;
+            alpha *= 0.96;
           }
         }
 
         // Interactive cursor wave ripple across the ASCII emblem
         if (!reducedMotion && ptr.active) {
           const pdx = cell.col - ptr.col;
-          const pdy = (cell.row - ptr.row) * 1.4;
+          const pdy = (cell.row - ptr.row) * 1.55;
           const pDist = Math.hypot(pdx, pdy);
-          if (pDist < 7.5) {
-            const ripple = Math.sin(pDist * 0.9 - elapsedSec * 8.5);
-            if (ripple > 0.2) {
+          if (pDist < 8.5) {
+            const ripple = Math.sin(pDist * 0.85 - elapsedSec * 8.5);
+            if (ripple > 0.18) {
               color =
                 cell.role === 's'
                   ? palette.sunGlow
@@ -266,8 +297,11 @@ export function CspuAsciiLogo({ caption }: CspuAsciiLogoProps) {
                     ? palette.riverCrest
                     : palette.bookSheen;
               alpha = 1;
-              if (pDist < 4.2) {
-                const idx = Math.max(1, Math.min(RAMP.length - 1, cell.rampIdx + (ripple > 0.55 ? 1 : -1)));
+              if (pDist < 4.5) {
+                const idx = Math.max(
+                  1,
+                  Math.min(RAMP.length - 1, cell.rampIdx + (ripple > 0.55 ? 1 : -1))
+                );
                 glyph = RAMP[idx];
               }
             }
@@ -276,7 +310,7 @@ export function CspuAsciiLogo({ caption }: CspuAsciiLogoProps) {
 
         const x = padX + (cell.col + 0.5) * cellW;
         const y = padY + (cell.row + 0.5) * cellH;
-        ctx.globalAlpha = Math.max(0.12, Math.min(1, alpha));
+        ctx.globalAlpha = Math.max(0.14, Math.min(1, alpha));
         ctx.fillStyle = color;
         ctx.fillText(glyph, x, y);
       }
@@ -298,7 +332,6 @@ export function CspuAsciiLogo({ caption }: CspuAsciiLogoProps) {
         rafId = window.requestAnimationFrame(tick);
         return;
       }
-      // Smooth ~30fps cadence for crisp typographic shimmer with minimal CPU usage
       if (nowMs - lastDrawMs >= 32) {
         lastDrawMs = nowMs;
         drawFrame((nowMs - startMs) / 1000);
@@ -323,20 +356,14 @@ export function CspuAsciiLogo({ caption }: CspuAsciiLogoProps) {
   };
 
   return (
-    <figure className="flex flex-col items-center justify-center select-none">
-      <canvas
-        ref={canvasRef}
-        onPointerMove={handlePointerMove}
-        onPointerLeave={handlePointerLeave}
-        onClick={() => setReplaySeed((n) => n + 1)}
-        role="img"
-        aria-label={caption}
-        title={caption}
-        className="w-full max-w-[448px] h-auto aspect-[452/264] cursor-pointer"
-      />
-      <figcaption className="mt-1.5 font-mono-tabular text-[11px] font-bold tracking-[0.22em] uppercase text-[#767D8A]">
-        {caption}
-      </figcaption>
-    </figure>
+    <canvas
+      ref={canvasRef}
+      onPointerMove={handlePointerMove}
+      onPointerLeave={handlePointerLeave}
+      onClick={() => setReplaySeed((n) => n + 1)}
+      role="img"
+      aria-label={ariaLabel}
+      className="select-none w-full max-w-[348px] xl:max-w-[388px] h-auto aspect-[405/403] cursor-pointer"
+    />
   );
 }
