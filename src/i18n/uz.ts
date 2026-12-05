@@ -620,7 +620,7 @@ export const uz = {
     inboxRefresh: 'Yangilash',
   },
   home: {
-    eyebrow: 'CHIRCHIQ DAVLAT PEDAGOGIKA UNIVERSITETI · 2026',
+    eyebrow: 'CHDPU · 2026',
     heroTitleBefore: 'Akademik testlar va ',
     heroTitleEm: 'jonli auditoriya',
     heroTitleAfter: ' — bitta tizimda.',

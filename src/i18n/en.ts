@@ -622,7 +622,7 @@ export const en: TranslationDict = {
     inboxRefresh: 'Refresh',
   },
   home: {
-    eyebrow: 'CHIRCHIK STATE PEDAGOGICAL UNIVERSITY · 2026',
+    eyebrow: 'CHDPU · 2026',
     heroTitleBefore: 'Academic exams and ',
     heroTitleEm: 'live classrooms',
     heroTitleAfter: ' — unified.',
