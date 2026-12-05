@@ -11,6 +11,7 @@ import {
 } from '../lib/rateLimit';
 import { quizService } from '../services/quizService';
 import { BrandLogo } from '../components/BrandLogo';
+import { CspuAsciiLogo } from '../components/CspuAsciiLogo';
 import { DeviceDiagnosticsModal } from '../components/DeviceDiagnosticsModal';
 
 interface JoinPageProps {
@@ -34,7 +35,9 @@ export const JoinPage: React.FC<JoinPageProps> = ({
   onOpenLiveArena,
   onOpenContact,
 }) => {
-  const { t, errorText } = useI18n();
+  const { t, locale, errorText } = useI18n();
+  const asciiCaption =
+    locale === 'en' ? 'CSPU · 2017' : locale === 'ru' ? 'ЧГПУ · 2017' : 'CHDPU · 2017';
 
   // OTP Join Modal State
   const [otpModalOpen, setOtpModalOpen] = useState(false);
@@ -167,7 +170,7 @@ export const JoinPage: React.FC<JoinPageProps> = ({
       )}
 
       {/* MINIMAL EDITORIAL HERO */}
-      <section className="sheet rounded-2xl sm:rounded-3xl p-6 sm:p-10 lg:p-12 space-y-6">
+      <section className="sheet rounded-2xl sm:rounded-3xl p-6 sm:p-10 lg:p-12 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#E7EEF6] text-[#1D3557] font-mono-tabular text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-wider">
             <span className="w-2 h-2 rounded-full bg-[#17A673] contact-status-dot shrink-0" />
@@ -184,40 +187,49 @@ export const JoinPage: React.FC<JoinPageProps> = ({
           </button>
         </div>
 
-        <div className="max-w-3xl space-y-4">
-          <h1 className="font-academic text-3xl sm:text-5xl lg:text-[54px] font-bold text-[#181A1F] leading-[1.08]">
-            {t.home.heroTitleBefore}
-            <em className="italic font-semibold text-[#1D3557]">{t.home.heroTitleEm}</em>
-            {t.home.heroTitleAfter}
-          </h1>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 xl:gap-10 items-center">
+          <div className="lg:col-span-7 space-y-6">
+            <div className="space-y-4">
+              <h1 className="font-academic text-3xl sm:text-5xl lg:text-[54px] font-bold text-[#181A1F] leading-[1.08]">
+                {t.home.heroTitleBefore}
+                <em className="italic font-semibold text-[#1D3557]">{t.home.heroTitleEm}</em>
+                {t.home.heroTitleAfter}
+              </h1>
 
-          <p className="text-sm sm:text-base lg:text-lg text-[#4E5563] leading-relaxed max-w-2xl">
-            {t.home.heroLead}
-          </p>
-        </div>
+              <p className="text-sm sm:text-base lg:text-lg text-[#4E5563] leading-relaxed max-w-2xl">
+                {t.home.heroLead}
+              </p>
+            </div>
 
-        <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 pt-1">
-          <button
-            type="button"
-            onClick={openOtpModal}
-            className="btn-primary min-h-[48px] px-6 text-sm font-semibold"
-          >
-            {t.home.ctaOtp}
-          </button>
-          <button
-            type="button"
-            onClick={onOpenAllPractice}
-            className="btn-secondary min-h-[48px] px-6 text-sm font-semibold"
-          >
-            {t.home.ctaPractice}
-          </button>
-          <button
-            type="button"
-            onClick={() => onOpenLiveArena()}
-            className="btn-secondary min-h-[48px] px-6 text-sm font-semibold"
-          >
-            {t.home.ctaArena}
-          </button>
+            <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={openOtpModal}
+                className="btn-primary min-h-[48px] px-6 text-sm font-semibold"
+              >
+                {t.home.ctaOtp}
+              </button>
+              <button
+                type="button"
+                onClick={onOpenAllPractice}
+                className="btn-secondary min-h-[48px] px-6 text-sm font-semibold"
+              >
+                {t.home.ctaPractice}
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenLiveArena()}
+                className="btn-secondary min-h-[48px] px-6 text-sm font-semibold"
+              >
+                {t.home.ctaArena}
+              </button>
+            </div>
+          </div>
+
+          {/* Desktop-only Animated Official CSPU ASCII Emblem */}
+          <div className="hidden lg:flex lg:col-span-5 items-center justify-center">
+            <CspuAsciiLogo caption={asciiCaption} />
+          </div>
         </div>
       </section>
 
