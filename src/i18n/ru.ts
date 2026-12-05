@@ -622,7 +622,7 @@ export const ru: TranslationDict = {
     inboxRefresh: 'Обновить',
   },
   home: {
-    eyebrow: 'ЧДПУ · 2026',
+    eyebrow: 'ЧГПУ · 2026',
     heroTitleBefore: 'Академические тесты и ',
     heroTitleEm: 'живая аудитория',
     heroTitleAfter: ' — в одной системе.',
