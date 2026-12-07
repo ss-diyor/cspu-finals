@@ -12,6 +12,7 @@ import { Modal } from '../../components/Modal';
 import { QuestionRangePicker } from '../../components/QuestionRangePicker';
 import { BrandLoader } from '../../components/BrandLoader';
 import { ToggleSwitch } from '../../components/ToggleSwitch';
+import { LiquidSegmentedControl } from '../../components/LiquidSegmentedControl';
 import {
   LiveBoard,
   LiveCelebrateControls,
@@ -21,17 +22,21 @@ import {
 import { LiveReactionOverlay } from '../../components/live/LiveReactions';
 import { playCongratulateFanfare, unlockAudio } from '../../lib/avatarSounds';
 import { exportLiveLeaderboardCsv, exportLiveQuestionsCsv } from '../../lib/csvExport';
-import { formatDurationMs } from '../../lib/format';
+import { formatDateTime, formatDurationMs } from '../../lib/format';
 import { useLiveReactionFeed } from '../../lib/liveReactions';
 import { useLiveArenaMusic } from '../../lib/lobbyMusic';
 
 export const LiveArenaTab: React.FC = () => {
-  const { t, errorText } = useI18n();
+  const { t, locale, errorText } = useI18n();
 
   const [games, setGames] = useState<LiveGameSummary[]>([]);
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [listFilter, setListFilter] = useState<'all' | 'active' | 'finished'>('all');
+  const [listQuery, setListQuery] = useState('');
+  const [expandedGameIds, setExpandedGameIds] = useState<Set<string>>(() => new Set());
+  const [copiedCardPin, setCopiedCardPin] = useState<string | null>(null);
 
   // Active Host Console state
   const [activePin, setActivePin] = useState<string | null>(null);
@@ -445,6 +450,38 @@ export const LiveArenaTab: React.FC = () => {
     setCopiedLink(true);
     window.setTimeout(() => setCopiedLink(false), 1800);
   };
+
+  const handleCopyCardJoinLink = (pin: string) => {
+    const url = `${window.location.origin}/live?pin=${pin}`;
+    void navigator.clipboard?.writeText(url);
+    setCopiedCardPin(pin);
+    window.setTimeout(() => setCopiedCardPin((curr) => (curr === pin ? null : curr)), 1800);
+  };
+
+  const toggleExpandedCard = (id: string) => {
+    setExpandedGameIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const activeGamesCount = useMemo(
+    () => games.filter((g) => g.phase !== 'final').length,
+    [games]
+  );
+  const finishedGamesCount = games.length - activeGamesCount;
+
+  const filteredGames = useMemo(() => {
+    const q = listQuery.trim().toLowerCase();
+    return games.filter((g) => {
+      if (listFilter === 'active' && g.phase === 'final') return false;
+      if (listFilter === 'finished' && g.phase !== 'final') return false;
+      if (!q) return true;
+      return g.title.toLowerCase().includes(q) || g.pin.toLowerCase().includes(q);
+    });
+  }, [games, listFilter, listQuery]);
 
   const phaseLabel = (phase: LiveGameSummary['phase']): string => {
     if (phase === 'lobby') return t.live.phaseLobby;
@@ -920,75 +957,262 @@ export const LiveArenaTab: React.FC = () => {
           </button>
         </div>
       ) : (
-        <div className="space-y-3">
-          <h2 className="text-xs uppercase tracking-wider font-medium text-[#767D8A]">
-            {t.live.recentGamesHeading}
-          </h2>
-          <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-            {games.map((g) => (
-              <div
-                key={g.id}
-                className="sheet rounded-xl p-5 sm:p-6 flex flex-col justify-between gap-4"
-              >
-                <div className="space-y-2">
-                  <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <span className="font-mono-tabular font-bold text-sm px-2.5 py-0.5 rounded bg-[#E7EEF6] text-[#1D3557]">
-                      PIN {g.pin}
-                    </span>
-                    <span
-                      className={`px-2.5 py-0.5 rounded font-medium ${
-                        g.phase === 'final'
-                          ? 'bg-[#EFEDE6] text-[#4E5563]'
-                          : 'bg-[#E5F2EC] text-[#1F6B48]'
+        <div className="space-y-4">
+          {/* Compact Filter + Search Toolbar */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <h2 className="text-xs uppercase tracking-wider font-medium text-[#767D8A]">
+                {t.live.recentGamesHeading}
+              </h2>
+              <LiquidSegmentedControl
+                value={listFilter}
+                onChange={setListFilter}
+                options={[
+                  { value: 'all', label: `${t.live.filterAll} (${games.length})` },
+                  { value: 'active', label: `${t.live.filterActive} (${activeGamesCount})` },
+                  { value: 'finished', label: `${t.live.filterFinished} (${finishedGamesCount})` },
+                ]}
+                className="inline-flex gap-1"
+                itemClassName="px-3 py-1.5 text-xs font-semibold"
+              />
+            </div>
+
+            <div className="w-full sm:w-64">
+              <input
+                type="search"
+                value={listQuery}
+                onChange={(e) => setListQuery(e.target.value)}
+                placeholder={t.live.searchPlaceholder}
+                className="field-input text-xs sm:text-sm py-2"
+              />
+            </div>
+          </div>
+
+          {filteredGames.length === 0 ? (
+            <div className="sheet rounded-xl p-8 text-center text-sm text-[#767D8A]">
+              {t.live.emptyFilterResult}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 items-start gap-3.5">
+              {filteredGames.map((g) => {
+                const isExpanded = expandedGameIds.has(g.id);
+                const isActiveGame = g.phase !== 'final';
+                const doubleLabel =
+                  g.double_points_every === 5
+                    ? t.live.doubleEvery5
+                    : g.double_points_every === 3
+                      ? t.live.doubleEvery3
+                      : t.live.doubleOff;
+
+                return (
+                  <div
+                    key={g.id}
+                    className="sheet rounded-xl p-4 flex flex-col transition-shadow"
+                  >
+                    {/* Compact Header Row: PIN + Status + Chevron */}
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                        <span className="font-mono-tabular font-bold text-xs px-2 py-0.5 rounded bg-[#E7EEF6] text-[#1D3557]">
+                          PIN {g.pin}
+                        </span>
+                        <span
+                          className={`inline-flex items-center gap-1.5 text-[11px] px-2 py-0.5 rounded font-medium ${
+                            isActiveGame
+                              ? 'bg-[#E5F2EC] text-[#1F6B48]'
+                              : 'bg-[#EFEDE6] text-[#4E5563]'
+                          }`}
+                        >
+                          {isActiveGame && (
+                            <span
+                              aria-hidden="true"
+                              className="w-1.5 h-1.5 rounded-full bg-[#1F6B48]"
+                            />
+                          )}
+                          <span>{phaseLabel(g.phase)}</span>
+                        </span>
+                      </div>
+
+                      <button
+                        type="button"
+                        aria-expanded={isExpanded}
+                        aria-label={t.live.detailsToggle}
+                        title={t.live.detailsToggle}
+                        onClick={() => toggleExpandedCard(g.id)}
+                        className={`w-7 h-7 rounded-lg inline-flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+                          isExpanded
+                            ? 'bg-[#E7EEF6] text-[#1D3557]'
+                            : 'bg-[#F2F0EA] text-[#4E5563] hover:bg-[#E5E2D9] hover:text-[#181A1F]'
+                        }`}
+                      >
+                        <svg
+                          aria-hidden="true"
+                          viewBox="0 0 24 24"
+                          className={`w-4 h-4 transition-transform duration-200 ${
+                            isExpanded ? 'rotate-180' : ''
+                          }`}
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2.2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <polyline points="6 9 12 15 18 9" />
+                        </svg>
+                      </button>
+                    </div>
+
+                    {/* Compact Game Title */}
+                    <h3
+                      title={g.title}
+                      className="font-academic text-base sm:text-[17px] font-semibold text-[#181A1F] leading-snug truncate mt-2.5"
+                    >
+                      {g.title}
+                    </h3>
+
+                    {/* Compact Primary Actions */}
+                    <div className="flex items-center justify-between gap-2 mt-3">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <button
+                          type="button"
+                          onClick={() => setActivePin(g.pin)}
+                          className="btn-primary text-xs py-1.5 px-3.5"
+                        >
+                          {t.live.openHostConsole}
+                        </button>
+                        <a
+                          href={`/live/display/${g.pin}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          title={t.live.openMainScreen}
+                          className="btn-secondary text-xs py-1.5 px-2.5 no-underline inline-flex items-center gap-1.5"
+                        >
+                          <svg
+                            aria-hidden="true"
+                            viewBox="0 0 24 24"
+                            className="w-3.5 h-3.5 shrink-0"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          >
+                            <rect x="2" y="4" width="20" height="13" rx="2" />
+                            <path d="M8 21h8" />
+                            <path d="M12 17v4" />
+                          </svg>
+                          <span>{t.live.projectorShort}</span>
+                        </a>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteGame(g.pin)}
+                        title={t.app.delete}
+                        aria-label={t.app.delete}
+                        className="w-8 h-8 rounded-lg inline-flex items-center justify-center shrink-0 text-[#767D8A] hover:text-[#9E2A2B] hover:bg-[#F8E8E8] cursor-pointer transition-colors"
+                      >
+                        <svg
+                          aria-hidden="true"
+                          viewBox="0 0 24 24"
+                          className="w-4 h-4"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.9"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <path d="M3 6h18" />
+                          <path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2" />
+                          <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                        </svg>
+                      </button>
+                    </div>
+
+                    {/* Smooth Expandable Details Accordion Drawer */}
+                    <div
+                      className={`grid transition-[grid-template-rows,opacity,margin] duration-200 ease-out ${
+                        isExpanded
+                          ? 'grid-rows-[1fr] opacity-100 mt-3.5'
+                          : 'grid-rows-[0fr] opacity-0 mt-0 pointer-events-none'
                       }`}
                     >
-                      {phaseLabel(g.phase)}
-                    </span>
-                    <span className="font-mono-tabular px-2 py-0.5 rounded bg-[#EFEDE6] text-[#181A1F]">
-                      {g.player_count}{' '}
-                      {g.player_count === 1 ? t.live.playerInSingular : t.live.playersIn}
-                    </span>
-                    <span className="font-mono-tabular px-2 py-0.5 rounded bg-[#F6F5F0] text-[#4E5563]">
-                      {g.total_questions} {t.admin.questionsHeading.toLowerCase()}
-                    </span>
-                  </div>
+                      <div className="overflow-hidden">
+                        <div className="surface-inset rounded-lg p-3 space-y-2.5 text-xs">
+                          <div className="grid grid-cols-3 gap-2">
+                            <div className="bg-[#FFFFFF] rounded-md px-2.5 py-1.5">
+                              <div className="text-[10px] text-[#767D8A] uppercase tracking-wider">
+                                {t.live.detailPlayers}
+                              </div>
+                              <div className="font-mono-tabular font-semibold text-[#181A1F] mt-0.5">
+                                {g.player_count}
+                              </div>
+                            </div>
+                            <div className="bg-[#FFFFFF] rounded-md px-2.5 py-1.5">
+                              <div className="text-[10px] text-[#767D8A] uppercase tracking-wider">
+                                {t.live.detailQuestions}
+                              </div>
+                              <div className="font-mono-tabular font-semibold text-[#181A1F] mt-0.5">
+                                {g.total_questions}
+                              </div>
+                            </div>
+                            <div className="bg-[#FFFFFF] rounded-md px-2.5 py-1.5">
+                              <div className="text-[10px] text-[#767D8A] uppercase tracking-wider">
+                                {t.live.detailTime}
+                              </div>
+                              <div className="font-mono-tabular font-semibold text-[#181A1F] mt-0.5">
+                                {g.question_time_sec} {t.app.secondsShort}
+                              </div>
+                            </div>
+                          </div>
 
-                  <h3 className="font-academic text-xl font-semibold text-[#181A1F]">{g.title}</h3>
-                  <div className="text-xs text-[#767D8A]">
-                    {g.show_question_on_player ? t.live.modeHybridTitle : t.live.modeProjectorTitle} ·{' '}
-                    {g.question_time_sec} {t.app.secondsShort}
-                  </div>
-                </div>
+                          <div className="space-y-1 text-[11.5px] text-[#4E5563] pt-0.5">
+                            <div className="flex items-start justify-between gap-2">
+                              <span className="text-[#767D8A] shrink-0">{t.live.detailMode}:</span>
+                              <span className="font-medium text-[#181A1F] text-right">
+                                {g.show_question_on_player
+                                  ? t.live.modeHybridTitle
+                                  : t.live.modeProjectorTitle}
+                              </span>
+                            </div>
+                            <div className="flex items-start justify-between gap-2">
+                              <span className="text-[#767D8A] shrink-0">{t.live.detailDouble}:</span>
+                              <span className="font-medium text-[#181A1F] text-right">
+                                {doubleLabel}
+                              </span>
+                            </div>
+                            <div className="flex items-start justify-between gap-2">
+                              <span className="text-[#767D8A] shrink-0">{t.live.detailCreated}:</span>
+                              <span className="font-mono-tabular text-[#4E5563] text-right">
+                                {formatDateTime(g.created_at, locale)}
+                              </span>
+                            </div>
+                          </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setActivePin(g.pin)}
-                      className="btn-primary text-sm py-2 px-4"
-                    >
-                      {t.live.openHostConsole}
-                    </button>
-                    <a
-                      href={`/live/display/${g.pin}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="btn-secondary text-xs py-2 px-3 no-underline"
-                    >
-                      {t.live.openMainScreen}
-                    </a>
+                          <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#E5E2D9]">
+                            <button
+                              type="button"
+                              onClick={() => handleCopyCardJoinLink(g.pin)}
+                              className="btn-ghost text-xs py-1 px-2 text-[#1D3557]"
+                            >
+                              {copiedCardPin === g.pin ? t.app.copied : t.live.copyJoinLink}
+                            </button>
+                            <a
+                              href={`/live/display/${g.pin}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="btn-ghost text-xs py-1 px-2 text-[#4E5563] no-underline"
+                            >
+                              {t.live.openMainScreen}
+                            </a>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => void handleDeleteGame(g.pin)}
-                    className="btn-ghost text-xs text-[#9E2A2B] hover:bg-[#F8E8E8]"
-                  >
-                    {t.app.delete}
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
