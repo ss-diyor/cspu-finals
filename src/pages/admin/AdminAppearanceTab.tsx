@@ -19,6 +19,10 @@ import {
 import { QuestionImage } from '../../components/QuestionImage';
 import { AnnouncementBanner } from '../../components/AnnouncementBanner';
 import { ExamCountdownBar } from '../../components/ExamCountdownBar';
+import {
+  ImportantNoticeCard,
+  ImportantNoticeModal,
+} from '../../components/ImportantNoticeModal';
 import { LiquidSegmentedControl } from '../../components/LiquidSegmentedControl';
 import { SeasonalEffectIcon } from '../../components/SeasonalOverlay';
 import { SnowCapIcon, SnowCapWrap } from '../../components/SnowCap';
@@ -112,6 +116,30 @@ export const AdminAppearanceTab: React.FC<AdminAppearanceTabProps> = ({
   );
   const [brandingSaved, setBrandingSaved] = useState(false);
 
+  // Important Notice Modal (A2) draft state
+  const [noticeModalEnabled, setNoticeModalEnabled] = useState<boolean>(
+    appearance.notice_modal_enabled
+  );
+  const [noticeModalTone, setNoticeModalTone] = useState<AnnouncementTone>(
+    appearance.notice_modal_tone
+  );
+  const [noticeModalTitle, setNoticeModalTitle] = useState<string>(appearance.notice_modal_title);
+  const [noticeModalBody, setNoticeModalBody] = useState<string>(appearance.notice_modal_body);
+  const [noticeModalAckLabel, setNoticeModalAckLabel] = useState<string>(
+    appearance.notice_modal_ack_label
+  );
+  const [noticeModalLinkLabel, setNoticeModalLinkLabel] = useState<string>(
+    appearance.notice_modal_link_label
+  );
+  const [noticeModalLinkUrl, setNoticeModalLinkUrl] = useState<string>(
+    appearance.notice_modal_link_url
+  );
+  const [noticeModalExpiresLocal, setNoticeModalExpiresLocal] = useState<string>(() =>
+    isoToDatetimeLocal(appearance.notice_modal_expires_at)
+  );
+  const [noticeModalPreviewOpen, setNoticeModalPreviewOpen] = useState<boolean>(false);
+  const [noticeModalStatus, setNoticeModalStatus] = useState<'' | 'saved' | 'rebroadcast'>('');
+
   // Maintenance draft state
   const [maintEnabled, setMaintEnabled] = useState<boolean>(appearance.maintenance_enabled);
   const [maintTitle, setMaintTitle] = useState<string>(appearance.maintenance_title);
@@ -141,6 +169,14 @@ export const AdminAppearanceTab: React.FC<AdminAppearanceTabProps> = ({
     setDeptSubtitle(appearance.department_subtitle);
     setFooterNote(appearance.footer_note_override);
     setFooterLinkRows(padFooterLinks(appearance.footer_links));
+    setNoticeModalEnabled(appearance.notice_modal_enabled);
+    setNoticeModalTone(appearance.notice_modal_tone);
+    setNoticeModalTitle(appearance.notice_modal_title);
+    setNoticeModalBody(appearance.notice_modal_body);
+    setNoticeModalAckLabel(appearance.notice_modal_ack_label);
+    setNoticeModalLinkLabel(appearance.notice_modal_link_label);
+    setNoticeModalLinkUrl(appearance.notice_modal_link_url);
+    setNoticeModalExpiresLocal(isoToDatetimeLocal(appearance.notice_modal_expires_at));
     setMaintEnabled(appearance.maintenance_enabled);
     setMaintTitle(appearance.maintenance_title);
     setMaintMessage(appearance.maintenance_message);
@@ -164,6 +200,15 @@ export const AdminAppearanceTab: React.FC<AdminAppearanceTabProps> = ({
     hide_open_tests: appearance.hide_open_tests,
     hide_live_arena: appearance.hide_live_arena,
     footer_links: appearance.footer_links,
+    notice_modal_enabled: appearance.notice_modal_enabled,
+    notice_modal_tone: appearance.notice_modal_tone,
+    notice_modal_title: appearance.notice_modal_title,
+    notice_modal_body: appearance.notice_modal_body,
+    notice_modal_ack_label: appearance.notice_modal_ack_label,
+    notice_modal_link_label: appearance.notice_modal_link_label,
+    notice_modal_link_url: appearance.notice_modal_link_url,
+    notice_modal_expires_at: appearance.notice_modal_expires_at,
+    notice_modal_version: appearance.notice_modal_version,
     maintenance_enabled: appearance.maintenance_enabled,
     maintenance_title: appearance.maintenance_title,
     maintenance_message: appearance.maintenance_message,
@@ -336,6 +381,72 @@ export const AdminAppearanceTab: React.FC<AdminAppearanceTabProps> = ({
     window.setTimeout(() => setMaintSaved(false), 2600);
   };
 
+  const handleSubmitNoticeModal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const expiresIso = noticeModalExpiresLocal
+      ? new Date(noticeModalExpiresLocal).toISOString()
+      : null;
+    const validExpires = expiresIso && !Number.isNaN(Date.parse(expiresIso)) ? expiresIso : null;
+    const cleanTitle = noticeModalTitle.trim();
+    const cleanBody = noticeModalBody.trim();
+    const cleanAck = noticeModalAckLabel.trim();
+    const cleanLinkLabel = noticeModalLinkLabel.trim();
+    const cleanLinkUrl = noticeModalLinkUrl.trim();
+
+    const contentChanged =
+      cleanTitle !== appearance.notice_modal_title.trim() ||
+      cleanBody !== appearance.notice_modal_body.trim() ||
+      noticeModalTone !== appearance.notice_modal_tone ||
+      cleanAck !== appearance.notice_modal_ack_label.trim() ||
+      cleanLinkLabel !== appearance.notice_modal_link_label.trim() ||
+      cleanLinkUrl !== appearance.notice_modal_link_url.trim() ||
+      validExpires !== (appearance.notice_modal_expires_at ?? null) ||
+      (noticeModalEnabled && !appearance.notice_modal_enabled) ||
+      !appearance.notice_modal_version.trim();
+
+    const nextVersion = contentChanged
+      ? new Date().toISOString()
+      : appearance.notice_modal_version;
+
+    await onSaveAppearance({
+      ...toBasePayload(),
+      notice_modal_enabled: noticeModalEnabled,
+      notice_modal_tone: noticeModalTone,
+      notice_modal_title: cleanTitle,
+      notice_modal_body: cleanBody,
+      notice_modal_ack_label: cleanAck,
+      notice_modal_link_label: cleanLinkLabel,
+      notice_modal_link_url: cleanLinkUrl,
+      notice_modal_expires_at: validExpires,
+      notice_modal_version: nextVersion,
+    });
+    setNoticeModalStatus('saved');
+    window.setTimeout(() => setNoticeModalStatus(''), 2800);
+  };
+
+  const handleRebroadcastNoticeModal = async () => {
+    const expiresIso = noticeModalExpiresLocal
+      ? new Date(noticeModalExpiresLocal).toISOString()
+      : null;
+    const validExpires = expiresIso && !Number.isNaN(Date.parse(expiresIso)) ? expiresIso : null;
+
+    await onSaveAppearance({
+      ...toBasePayload(),
+      notice_modal_enabled: true,
+      notice_modal_tone: noticeModalTone,
+      notice_modal_title: noticeModalTitle.trim(),
+      notice_modal_body: noticeModalBody.trim(),
+      notice_modal_ack_label: noticeModalAckLabel.trim(),
+      notice_modal_link_label: noticeModalLinkLabel.trim(),
+      notice_modal_link_url: noticeModalLinkUrl.trim(),
+      notice_modal_expires_at: validExpires,
+      notice_modal_version: new Date().toISOString(),
+    });
+    setNoticeModalEnabled(true);
+    setNoticeModalStatus('rebroadcast');
+    window.setTimeout(() => setNoticeModalStatus(''), 3000);
+  };
+
   const updateFooterRow = (idx: number, field: 'label' | 'url', value: string) => {
     setFooterLinkRows((prev) =>
       prev.map((row, i) => (i === idx ? { ...row, [field]: value } : row))
@@ -408,6 +519,26 @@ export const AdminAppearanceTab: React.FC<AdminAppearanceTabProps> = ({
         return Number.isNaN(Date.parse(iso)) ? null : iso;
       })()
     : null;
+
+  const noticeModalPreviewExpiresIso = noticeModalExpiresLocal
+    ? (() => {
+        const iso = new Date(noticeModalExpiresLocal).toISOString();
+        return Number.isNaN(Date.parse(iso)) ? null : iso;
+      })()
+    : null;
+
+  const noticeModalPreviewConfig: SiteAppearanceConfig = {
+    ...appearance,
+    notice_modal_enabled: true,
+    notice_modal_tone: noticeModalTone,
+    notice_modal_title: noticeModalTitle,
+    notice_modal_body: noticeModalBody,
+    notice_modal_ack_label: noticeModalAckLabel,
+    notice_modal_link_label: noticeModalLinkLabel,
+    notice_modal_link_url: noticeModalLinkUrl,
+    notice_modal_expires_at: noticeModalPreviewExpiresIso,
+    notice_modal_version: 'preview',
+  };
 
   return (
     <div className="space-y-6">
@@ -974,6 +1105,216 @@ export const AdminAppearanceTab: React.FC<AdminAppearanceTabProps> = ({
           </button>
         </div>
       </form>
+
+      {/* 4b. Important Notice Official Modal Popup (A2) */}
+      <form onSubmit={handleSubmitNoticeModal} className="sheet rounded-xl p-6 sm:p-8 space-y-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="space-y-1">
+            <h2 className="font-academic text-xl font-semibold text-[#181A1F]">
+              {t.appearance.noticeModalCardTitle}
+            </h2>
+            <p className="text-xs sm:text-sm text-[#4E5563] max-w-3xl leading-relaxed">
+              {t.appearance.noticeModalCardLead}
+            </p>
+          </div>
+
+          {appearance.notice_modal_enabled && (
+            <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[#E5F2EC] text-[#1F6B48] shrink-0">
+              {t.announcement.statusActive}
+            </span>
+          )}
+        </div>
+
+        <ToggleSwitch
+          checked={noticeModalEnabled}
+          disabled={appearanceBusy}
+          onChange={setNoticeModalEnabled}
+          label={`${t.appearance.noticeModalToggleLabel}: ${
+            noticeModalEnabled ? t.adminPro.snowOn : t.adminPro.snowOff
+          }`}
+          description={t.appearance.noticeModalToggleDesc}
+        />
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="md:col-span-2">
+            <label className="block text-xs font-semibold uppercase tracking-wider text-[#4E5563] mb-1.5">
+              {t.appearance.noticeModalTitleField}
+            </label>
+            <input
+              type="text"
+              maxLength={120}
+              value={noticeModalTitle}
+              onChange={(e) => setNoticeModalTitle(e.target.value)}
+              placeholder={t.appearance.noticeModalTitlePlaceholder}
+              className="field-input text-sm"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-wider text-[#4E5563] mb-1.5">
+              {t.announcement.toneLabel}
+            </label>
+            <div className="grid grid-cols-2 gap-1.5">
+              {(['info', 'warning', 'urgent', 'success'] as AnnouncementTone[]).map((tone) => {
+                const active = noticeModalTone === tone;
+                const toneLabels: Record<AnnouncementTone, string> = {
+                  info: t.announcement.toneInfo,
+                  warning: t.announcement.toneWarning,
+                  urgent: t.announcement.toneUrgent,
+                  success: t.announcement.toneSuccess,
+                };
+                return (
+                  <button
+                    key={tone}
+                    type="button"
+                    onClick={() => setNoticeModalTone(tone)}
+                    className={`px-2.5 py-2 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
+                      active
+                        ? 'bg-[#1D3557] text-[#FFFFFF]'
+                        : 'bg-[#EFEDE6] text-[#4E5563] hover:text-[#181A1F]'
+                    }`}
+                  >
+                    {toneLabels[tone]}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <label className="block text-xs font-semibold uppercase tracking-wider text-[#4E5563] mb-1.5">
+            {t.appearance.noticeModalBodyField}
+          </label>
+          <textarea
+            rows={4}
+            maxLength={1200}
+            value={noticeModalBody}
+            onChange={(e) => setNoticeModalBody(e.target.value)}
+            placeholder={t.appearance.noticeModalBodyPlaceholder}
+            className="field-input text-sm leading-relaxed"
+          />
+          <p className="text-[11px] text-[#767D8A] mt-1.5 leading-relaxed">
+            {t.appearance.noticeModalBulletHint}
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-wider text-[#4E5563] mb-1.5">
+              {t.appearance.noticeModalAckField}
+            </label>
+            <input
+              type="text"
+              maxLength={48}
+              value={noticeModalAckLabel}
+              onChange={(e) => setNoticeModalAckLabel(e.target.value)}
+              placeholder={t.appearance.noticeModalDefaultAck}
+              className="field-input text-sm"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-wider text-[#4E5563] mb-1.5">
+              {t.announcement.expiresLabel}
+            </label>
+            <input
+              type="datetime-local"
+              value={noticeModalExpiresLocal}
+              onChange={(e) => setNoticeModalExpiresLocal(e.target.value)}
+              className="field-input font-mono-tabular text-sm"
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-wider text-[#4E5563] mb-1.5">
+              {t.announcement.linkLabelField}
+            </label>
+            <input
+              type="text"
+              maxLength={60}
+              value={noticeModalLinkLabel}
+              onChange={(e) => setNoticeModalLinkLabel(e.target.value)}
+              placeholder={t.announcement.linkLabelPlaceholder}
+              className="field-input text-sm"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-wider text-[#4E5563] mb-1.5">
+              {t.announcement.linkUrlField}
+            </label>
+            <input
+              type="text"
+              maxLength={300}
+              value={noticeModalLinkUrl}
+              onChange={(e) => setNoticeModalLinkUrl(e.target.value)}
+              placeholder="/practice"
+              className="field-input font-mono-tabular text-sm"
+            />
+          </div>
+        </div>
+
+        {(noticeModalTitle.trim() || noticeModalBody.trim()) && (
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#767D8A]">
+                {t.announcement.livePreviewLabel}
+              </div>
+              <button
+                type="button"
+                onClick={() => setNoticeModalPreviewOpen(true)}
+                className="btn-secondary text-xs py-1.5 px-3"
+              >
+                {t.appearance.noticeModalTestPopupBtn}
+              </button>
+            </div>
+            <div className="surface-subtle rounded-xl p-4 sm:p-6 flex justify-center">
+              <ImportantNoticeCard
+                config={noticeModalPreviewConfig}
+                preview
+                inlinePreview
+                onAcknowledge={() => undefined}
+              />
+            </div>
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <div className="text-xs text-[#1F6B48] font-medium">
+            {noticeModalStatus === 'rebroadcast'
+              ? t.appearance.noticeModalRebroadcastDone
+              : noticeModalStatus === 'saved'
+                ? t.appearance.savedNotice
+                : ''}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {(noticeModalTitle.trim() || noticeModalBody.trim()) && (
+              <button
+                type="button"
+                disabled={appearanceBusy}
+                onClick={() => void handleRebroadcastNoticeModal()}
+                className="btn-secondary text-xs sm:text-sm py-2 px-3.5"
+              >
+                {t.appearance.noticeModalRebroadcastBtn}
+              </button>
+            )}
+            <button type="submit" disabled={appearanceBusy} className="btn-primary text-sm">
+              {appearanceBusy ? t.app.saving : t.app.save}
+            </button>
+          </div>
+        </div>
+      </form>
+
+      {noticeModalPreviewOpen && (
+        <ImportantNoticeModal
+          config={noticeModalPreviewConfig}
+          preview
+          onPreviewClose={() => setNoticeModalPreviewOpen(false)}
+        />
+      )}
 
       {/* 5. Exam Week Countdown Ribbon */}
       <form onSubmit={handleSubmitCountdown} className="sheet rounded-xl p-6 sm:p-8 space-y-5">

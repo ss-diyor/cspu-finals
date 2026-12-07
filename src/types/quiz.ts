@@ -790,6 +790,15 @@ export interface SiteAppearanceConfig {
   hide_open_tests: boolean;
   hide_live_arena: boolean;
   footer_links: CampusQuickLink[];
+  notice_modal_enabled: boolean;
+  notice_modal_tone: AnnouncementTone;
+  notice_modal_title: string;
+  notice_modal_body: string;
+  notice_modal_ack_label: string;
+  notice_modal_link_label: string;
+  notice_modal_link_url: string;
+  notice_modal_expires_at: string | null;
+  notice_modal_version: string;
   maintenance_enabled: boolean;
   maintenance_title: string;
   maintenance_message: string;

@@ -25,6 +25,7 @@ import {
 import { AppHeader, type AppRoute } from './components/AppHeader';
 import { AnnouncementBanner } from './components/AnnouncementBanner';
 import { ExamCountdownBar } from './components/ExamCountdownBar';
+import { ImportantNoticeModal } from './components/ImportantNoticeModal';
 import { MaintenanceScreen } from './components/MaintenanceScreen';
 import { BrandLoader } from './components/BrandLoader';
 import { ScrollToTopButton } from './components/ScrollToTopButton';
@@ -475,6 +476,19 @@ const AppShell: React.FC = () => {
         {!hideChrome && !showMaintenance && (
           <AnnouncementBanner
             config={announcement}
+            suppressed={suppressSnowfall}
+            onInternalNavigate={(path) => {
+              if (path.startsWith('/practice')) navigate('practice');
+              else if (path.startsWith('/live')) navigate('live');
+              else if (path.startsWith('/contact')) navigate('contact');
+              else navigate('student');
+            }}
+          />
+        )}
+
+        {!hideChrome && !showMaintenance && route !== 'admin' && (
+          <ImportantNoticeModal
+            config={appearance}
             suppressed={suppressSnowfall}
             onInternalNavigate={(path) => {
               if (path.startsWith('/practice')) navigate('practice');

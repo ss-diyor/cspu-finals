@@ -1,4 +1,5 @@
 import type {
+  AnnouncementTone,
   BrandAccentPreset,
   ButtonCapStyle,
   CampusQuickLink,
@@ -24,6 +25,15 @@ export const DEFAULT_SITE_APPEARANCE: SiteAppearanceConfig = {
   hide_open_tests: false,
   hide_live_arena: false,
   footer_links: [],
+  notice_modal_enabled: false,
+  notice_modal_tone: 'info',
+  notice_modal_title: '',
+  notice_modal_body: '',
+  notice_modal_ack_label: '',
+  notice_modal_link_label: '',
+  notice_modal_link_url: '',
+  notice_modal_expires_at: null,
+  notice_modal_version: '',
   maintenance_enabled: false,
   maintenance_title: '',
   maintenance_message: '',
@@ -58,6 +68,13 @@ const VALID_ACCENTS: ReadonlySet<BrandAccentPreset> = new Set([
   'emerald',
   'burgundy',
   'slate',
+]);
+
+const VALID_NOTICE_TONES: ReadonlySet<AnnouncementTone> = new Set([
+  'info',
+  'warning',
+  'urgent',
+  'success',
 ]);
 
 export function isSafeCampusUrl(raw: string): boolean {
@@ -126,6 +143,17 @@ export function normalizeSiteAppearance(raw: unknown): SiteAppearanceConfig {
       ? obj.countdown_target_at.trim()
       : null;
 
+  const noticeTone =
+    typeof obj.notice_modal_tone === 'string' &&
+    VALID_NOTICE_TONES.has(obj.notice_modal_tone as AnnouncementTone)
+      ? (obj.notice_modal_tone as AnnouncementTone)
+      : DEFAULT_SITE_APPEARANCE.notice_modal_tone;
+
+  const noticeExpiresRaw =
+    typeof obj.notice_modal_expires_at === 'string' && obj.notice_modal_expires_at.trim()
+      ? obj.notice_modal_expires_at.trim()
+      : null;
+
   return {
     seasonal_effect: eff,
     seasonal_density: density,
@@ -153,6 +181,25 @@ export function normalizeSiteAppearance(raw: unknown): SiteAppearanceConfig {
     hide_open_tests: Boolean(obj.hide_open_tests),
     hide_live_arena: Boolean(obj.hide_live_arena),
     footer_links: normalizeCampusLinks(obj.footer_links),
+    notice_modal_enabled: Boolean(obj.notice_modal_enabled),
+    notice_modal_tone: noticeTone,
+    notice_modal_title:
+      typeof obj.notice_modal_title === 'string' ? obj.notice_modal_title.slice(0, 120) : '',
+    notice_modal_body:
+      typeof obj.notice_modal_body === 'string' ? obj.notice_modal_body.slice(0, 1200) : '',
+    notice_modal_ack_label:
+      typeof obj.notice_modal_ack_label === 'string' ? obj.notice_modal_ack_label.slice(0, 48) : '',
+    notice_modal_link_label:
+      typeof obj.notice_modal_link_label === 'string'
+        ? obj.notice_modal_link_label.slice(0, 60)
+        : '',
+    notice_modal_link_url:
+      typeof obj.notice_modal_link_url === 'string'
+        ? obj.notice_modal_link_url.trim().slice(0, 300)
+        : '',
+    notice_modal_expires_at: noticeExpiresRaw,
+    notice_modal_version:
+      typeof obj.notice_modal_version === 'string' ? obj.notice_modal_version.slice(0, 80) : '',
     maintenance_enabled: Boolean(obj.maintenance_enabled),
     maintenance_title:
       typeof obj.maintenance_title === 'string' ? obj.maintenance_title.slice(0, 120) : '',
@@ -202,6 +249,28 @@ export function getCountdownRemaining(
 export function isCountdownActive(config: SiteAppearanceConfig, nowMs = Date.now()): boolean {
   if (!config.countdown_enabled) return false;
   return getCountdownRemaining(config.countdown_target_at, nowMs) !== null;
+}
+
+export function isNoticeModalActive(config: SiteAppearanceConfig, nowMs = Date.now()): boolean {
+  if (!config.notice_modal_enabled) return false;
+  if (!config.notice_modal_title.trim() && !config.notice_modal_body.trim()) return false;
+  if (config.notice_modal_expires_at) {
+    const expMs = Date.parse(config.notice_modal_expires_at);
+    if (Number.isFinite(expMs) && expMs <= nowMs) return false;
+  }
+  return true;
+}
+
+export function getNoticeModalVersionKey(config: SiteAppearanceConfig): string {
+  const explicit = config.notice_modal_version.trim();
+  if (explicit) return explicit;
+  return [
+    config.notice_modal_tone,
+    config.notice_modal_title.trim(),
+    config.notice_modal_body.trim(),
+    config.notice_modal_link_url.trim(),
+    config.notice_modal_expires_at ?? '',
+  ].join('|');
 }
 
 export const BRAND_ACCENT_META: Record<
