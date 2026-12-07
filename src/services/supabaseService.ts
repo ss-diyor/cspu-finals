@@ -5,6 +5,10 @@ import {
   detectDeviceSummary,
   loadLocalAuditLogs,
 } from '../lib/adminAudit';
+import {
+  DEFAULT_ANNOUNCEMENT_BANNER,
+  normalizeAnnouncementBanner,
+} from '../lib/backupAndRoster';
 import type {
   AdminAuditCategory,
   AdminAuditListResult,
@@ -15,19 +19,25 @@ import type {
   AdminSecurityStatus,
   AdminSessionMonitorData,
   AdminUser,
+  AnnouncementBannerConfig,
+  BackupRestoreReport,
   CalendarReminder,
   ContactMessage,
   ContactMessageStatus,
   CreateCalendarReminderInput,
   CreateLiveGameInput,
+  CreateRosterStudentInput,
+  FullBackupBundle,
   GenerateOtpInput,
   Group,
+  GroupRosterStudent,
   JoinSessionResult,
   LiveGameAnalytics,
   LiveGameSettingsCheck,
   LiveGameSummary,
   LiveGameView,
   LiveJoinResult,
+  OpenPracticeRun,
   OptionVoteSummary,
   OtpCode,
   PublicQuizPracticeBundle,
@@ -37,6 +47,7 @@ import type {
   QuestionSelectionMode,
   Quiz,
   QuizSession,
+  RecordPracticeRunInput,
   SessionMode,
   SessionStatistics,
   StudentSessionState,
@@ -1545,11 +1556,637 @@ export const supabaseService: QuizService = {
       }
     };
   },
+
+  // Global Site-Wide Announcement Banner
+  async getAnnouncementBanner(): Promise<{ config: AnnouncementBannerConfig; dbReady: boolean }> {
+    const client = requireClient();
+    const { data, error } = await client
+      .from('site_settings')
+      .select('value_bool, value_json, updated_at')
+      .eq('key', 'announcement_banner')
+      .maybeSingle();
+
+    if (error || !data) {
+      return { config: readLocalAnnouncement(), dbReady: false };
+    }
+    const row = data as { value_bool?: boolean; value_json?: unknown; updated_at?: string };
+    if (row.value_json && typeof row.value_json === 'object') {
+      const cfg = normalizeAnnouncementBanner({
+        ...(row.value_json as Record<string, unknown>),
+        enabled:
+          typeof (row.value_json as Record<string, unknown>).enabled === 'boolean'
+            ? (row.value_json as Record<string, unknown>).enabled
+            : Boolean(row.value_bool),
+        updated_at:
+          (row.value_json as Record<string, unknown>).updated_at ?? row.updated_at,
+      });
+      writeLocalAnnouncement(cfg);
+      return { config: cfg, dbReady: true };
+    }
+    return { config: readLocalAnnouncement(), dbReady: false };
+  },
+
+  async setAnnouncementBanner(
+    input: Omit<AnnouncementBannerConfig, 'updated_at'>
+  ): Promise<{ config: AnnouncementBannerConfig; dbReady: boolean }> {
+    const nowIso = new Date().toISOString();
+    const nextConfig = normalizeAnnouncementBanner({
+      ...input,
+      updated_at: nowIso,
+    });
+    writeLocalAnnouncement(nextConfig);
+    emitAnnouncementEvent(nextConfig);
+
+    const client = requireClient();
+    const { error } = await client.from('site_settings').upsert(
+      {
+        key: 'announcement_banner',
+        value_bool: nextConfig.enabled,
+        value_json: nextConfig,
+        updated_at: nowIso,
+      },
+      { onConflict: 'key' }
+    );
+
+    void this.logAdminAction({
+      category: 'system',
+      action: nextConfig.enabled ? 'announcement_published' : 'announcement_disabled',
+      targetType: 'site_setting',
+      targetId: 'announcement_banner',
+      targetLabel: nextConfig.title || nextConfig.message.slice(0, 60) || 'Banner',
+    });
+
+    if (error) {
+      return { config: nextConfig, dbReady: false };
+    }
+    return { config: nextConfig, dbReady: true };
+  },
+
+  subscribeAnnouncementBanner(onChange: (config: AnnouncementBannerConfig) => void): () => void {
+    const onCustom = (e: Event) => {
+      const detail = (e as CustomEvent<AnnouncementBannerConfig>).detail;
+      if (detail && typeof detail === 'object') onChange(normalizeAnnouncementBanner(detail));
+    };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === LOCAL_ANNOUNCEMENT_KEY && e.newValue) {
+        try {
+          onChange(normalizeAnnouncementBanner(JSON.parse(e.newValue)));
+        } catch {
+          // ignore
+        }
+      }
+    };
+    window.addEventListener(ANNOUNCEMENT_EVENT_NAME, onCustom);
+    window.addEventListener('storage', onStorage);
+
+    let channel: ReturnType<ReturnType<typeof requireClient>['channel']> | null = null;
+    try {
+      const client = requireClient();
+      channel = client
+        .channel('site-settings-announcement')
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'site_settings',
+            filter: 'key=eq.announcement_banner',
+          },
+          (payload) => {
+            const nextRow = payload.new as { value_json?: unknown; value_bool?: boolean; updated_at?: string } | null;
+            if (nextRow && nextRow.value_json && typeof nextRow.value_json === 'object') {
+              const cfg = normalizeAnnouncementBanner({
+                ...(nextRow.value_json as Record<string, unknown>),
+                updated_at:
+                  (nextRow.value_json as Record<string, unknown>).updated_at ?? nextRow.updated_at,
+              });
+              writeLocalAnnouncement(cfg);
+              onChange(cfg);
+            }
+          }
+        )
+        .subscribe();
+    } catch {
+      // Realtime optional if migration_023 is not yet applied
+    }
+
+    return () => {
+      window.removeEventListener(ANNOUNCEMENT_EVENT_NAME, onCustom);
+      window.removeEventListener('storage', onStorage);
+      if (channel) {
+        try {
+          void requireClient().removeChannel(channel);
+        } catch {
+          // ignore
+        }
+      }
+    };
+  },
+
+  // Open Practice Analytics
+  async recordOpenPracticeRun(input: RecordPracticeRunInput): Promise<void> {
+    if (input.answered_count <= 0) return;
+    const total = Math.max(1, input.total_questions);
+    const correct = Math.max(0, Math.min(input.correct_count, total));
+    const localEntry: OpenPracticeRun = {
+      id: crypto.randomUUID ? crypto.randomUUID() : `pr-${Date.now()}`,
+      quiz_id: input.quiz_id,
+      quiz_title: input.quiz_title,
+      quiz_subject: input.quiz_subject,
+      total_questions: total,
+      answered_count: Math.max(0, Math.min(input.answered_count, total)),
+      correct_count: correct,
+      accuracy_pct: Math.round((correct / total) * 100),
+      elapsed_sec: Math.max(0, Math.round(input.elapsed_sec)),
+      timed: Boolean(input.timed),
+      is_retry_wrong: Boolean(input.is_retry_wrong),
+      selected_variants: input.selected_variants && input.selected_variants.length > 0 ? input.selected_variants : null,
+      created_at: new Date().toISOString(),
+    };
+
+    try {
+      const client = requireClient();
+      const { error } = await client.rpc('record_open_practice_run', {
+        p_quiz_id: input.quiz_id,
+        p_quiz_title: input.quiz_title,
+        p_quiz_subject: input.quiz_subject,
+        p_total_questions: total,
+        p_answered_count: localEntry.answered_count,
+        p_correct_count: correct,
+        p_elapsed_sec: localEntry.elapsed_sec,
+        p_timed: localEntry.timed,
+        p_is_retry_wrong: localEntry.is_retry_wrong,
+        p_selected_variants: localEntry.selected_variants,
+      });
+      if (error) {
+        appendLocalPracticeRun(localEntry);
+      }
+    } catch {
+      appendLocalPracticeRun(localEntry);
+    }
+  },
+
+  async listOpenPracticeRuns(
+    limit = 500
+  ): Promise<{ runs: OpenPracticeRun[]; dbReady: boolean }> {
+    const client = requireClient();
+    const { data, error } = await client
+      .from('open_practice_runs')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(limit);
+
+    if (error) {
+      return { runs: loadLocalPracticeRuns().slice(0, limit), dbReady: false };
+    }
+    return { runs: (data ?? []) as OpenPracticeRun[], dbReady: true };
+  },
+
+  async clearOpenPracticeRuns(): Promise<void> {
+    saveLocalPracticeRuns([]);
+    const client = requireClient();
+    await client
+      .from('open_practice_runs')
+      .delete()
+      .neq('id', '00000000-0000-0000-0000-000000000000');
+
+    void this.logAdminAction({
+      category: 'system',
+      action: 'practice_stats_cleared',
+      targetType: 'open_practice_runs',
+    });
+  },
+
+  // Permanent Group Student Roster
+  async listGroupRoster(
+    groupId: string
+  ): Promise<{ students: GroupRosterStudent[]; dbReady: boolean }> {
+    const client = requireClient();
+    const { data, error } = await client
+      .from('group_roster_students')
+      .select('*')
+      .eq('group_id', groupId)
+      .order('full_name', { ascending: true });
+
+    if (error) {
+      const local = loadLocalRosterMap()[groupId] ?? [];
+      return { students: local, dbReady: false };
+    }
+    return { students: (data ?? []) as GroupRosterStudent[], dbReady: true };
+  },
+
+  async addGroupRosterStudents(
+    groupId: string,
+    entries: CreateRosterStudentInput[]
+  ): Promise<{ students: GroupRosterStudent[]; dbReady: boolean }> {
+    const clean = entries
+      .map((e) => ({
+        full_name: e.full_name.trim(),
+        student_identifier: e.student_identifier?.trim() || null,
+        note: e.note?.trim() || null,
+      }))
+      .filter((e) => e.full_name.length > 0);
+    if (clean.length === 0) {
+      return this.listGroupRoster(groupId);
+    }
+
+    const client = requireClient();
+    const rows = clean.map((e) => ({
+      group_id: groupId,
+      full_name: e.full_name,
+      student_identifier: e.student_identifier,
+      note: e.note,
+    }));
+    const { error } = await client.from('group_roster_students').insert(rows);
+
+    if (error) {
+      const map = loadLocalRosterMap();
+      const now = new Date().toISOString();
+      const existing = map[groupId] ?? [];
+      const added: GroupRosterStudent[] = clean.map((e, i) => ({
+        id: crypto.randomUUID ? crypto.randomUUID() : `rst-${Date.now()}-${i}`,
+        group_id: groupId,
+        full_name: e.full_name,
+        student_identifier: e.student_identifier,
+        note: e.note,
+        created_at: now,
+      }));
+      map[groupId] = [...existing, ...added].sort((a, b) =>
+        a.full_name.localeCompare(b.full_name)
+      );
+      saveLocalRosterMap(map);
+      return { students: map[groupId], dbReady: false };
+    }
+
+    void this.logAdminAction({
+      category: 'group',
+      action: 'roster_added',
+      targetType: 'group',
+      targetId: groupId,
+      targetLabel: `${clean.length} students`,
+    });
+
+    return this.listGroupRoster(groupId);
+  },
+
+  async updateGroupRosterStudent(
+    id: string,
+    groupId: string,
+    patch: Partial<CreateRosterStudentInput>
+  ): Promise<void> {
+    const payload: Record<string, string | null> = {};
+    if (patch.full_name !== undefined) payload.full_name = patch.full_name.trim();
+    if (patch.student_identifier !== undefined) {
+      payload.student_identifier = patch.student_identifier?.trim() || null;
+    }
+    if (patch.note !== undefined) payload.note = patch.note?.trim() || null;
+
+    const client = requireClient();
+    const { error } = await client
+      .from('group_roster_students')
+      .update(payload)
+      .eq('id', id);
+
+    if (error) {
+      const map = loadLocalRosterMap();
+      map[groupId] = (map[groupId] ?? []).map((st) =>
+        st.id === id
+          ? {
+              ...st,
+              full_name: payload.full_name ?? st.full_name,
+              student_identifier:
+                patch.student_identifier !== undefined
+                  ? payload.student_identifier
+                  : st.student_identifier,
+              note: patch.note !== undefined ? payload.note : st.note,
+            }
+          : st
+      );
+      saveLocalRosterMap(map);
+    }
+  },
+
+  async deleteGroupRosterStudent(id: string, groupId: string): Promise<void> {
+    const client = requireClient();
+    const { error } = await client
+      .from('group_roster_students')
+      .delete()
+      .eq('id', id);
+
+    if (error) {
+      const map = loadLocalRosterMap();
+      map[groupId] = (map[groupId] ?? []).filter((st) => st.id !== id);
+      saveLocalRosterMap(map);
+    }
+  },
+
+  async clearGroupRoster(groupId: string): Promise<void> {
+    const client = requireClient();
+    const { error } = await client
+      .from('group_roster_students')
+      .delete()
+      .eq('group_id', groupId);
+
+    const map = loadLocalRosterMap();
+    delete map[groupId];
+    saveLocalRosterMap(map);
+
+    if (!error) {
+      void this.logAdminAction({
+        category: 'group',
+        action: 'roster_cleared',
+        targetType: 'group',
+        targetId: groupId,
+      });
+    }
+  },
+
+  // Full JSON Backup & Restore
+  async exportFullBackup(): Promise<FullBackupBundle> {
+    const [groups, quizzes, sessions, liveGames, reminders, bannerRes] = await Promise.all([
+      this.listGroups(),
+      this.listQuizzes(),
+      this.listSessions(),
+      this.listLiveGames(),
+      this.listCalendarReminders().catch(() => [] as CalendarReminder[]),
+      this.getAnnouncementBanner().catch(() => ({ config: DEFAULT_ANNOUNCEMENT_BANNER, dbReady: false })),
+    ]);
+
+    const groupsWithRoster = await Promise.all(
+      groups.map(async (g) => {
+        const res = await this.listGroupRoster(g.id).catch(() => ({
+          students: [] as GroupRosterStudent[],
+          dbReady: false,
+        }));
+        return {
+          id: g.id,
+          name: g.name,
+          code: g.code,
+          subject: g.subject,
+          description: g.description,
+          is_archived: g.is_archived,
+          roster: res.students.map((st) => ({
+            full_name: st.full_name,
+            student_identifier: st.student_identifier,
+            note: st.note,
+          })),
+        };
+      })
+    );
+
+    const quizzesWithQuestions = await Promise.all(
+      quizzes.map(async (q) => {
+        const detail = await this.getQuizWithQuestions(q.id);
+        return {
+          id: q.id,
+          title: q.title,
+          description: q.description,
+          subject: q.subject,
+          is_public: Boolean(q.is_public),
+          show_who_voted: q.show_who_voted,
+          allow_multiple_answers: q.allow_multiple_answers,
+          allow_revoting: q.allow_revoting,
+          shuffle_options: q.shuffle_options,
+          shuffle_questions: q.shuffle_questions,
+          default_time_limit_sec: q.default_time_limit_sec,
+          reveal_delay_sec: q.reveal_delay_sec,
+          show_explanation_mode: q.show_explanation_mode,
+          auto_advance_when_all_voted: q.auto_advance_when_all_voted,
+          questions: detail.questions.map((item) => ({
+            variant: item.variant ?? null,
+            prompt: item.prompt,
+            image_url: item.image_url,
+            options: item.options,
+            correct_option_ids: item.correct_option_ids,
+            allow_multiple_override: item.allow_multiple_override,
+            time_limit_sec: item.time_limit_sec,
+            explanation: item.explanation,
+            explanation_attachment_url: item.explanation_attachment_url,
+            explanation_attachment_name: item.explanation_attachment_name,
+            points: item.points,
+          })),
+        };
+      })
+    );
+
+    const totalRoster = groupsWithRoster.reduce((acc, g) => acc + g.roster.length, 0);
+    const totalQuestions = quizzesWithQuestions.reduce((acc, q) => acc + q.questions.length, 0);
+
+    const bundle: FullBackupBundle = {
+      schema_version: 2,
+      platform: 'CSPU Finals',
+      exported_at: new Date().toISOString(),
+      summary: {
+        groups: groupsWithRoster.length,
+        roster_students: totalRoster,
+        quizzes: quizzesWithQuestions.length,
+        questions: totalQuestions,
+        reminders: reminders.length,
+        sessions: sessions.length,
+        live_games: liveGames.length,
+      },
+      groups: groupsWithRoster,
+      quizzes: quizzesWithQuestions,
+      calendar_reminders: reminders.map((r) => ({
+        date_key: r.date_key,
+        time_label: r.time_label,
+        title: r.title,
+        note: r.note,
+        color: r.color,
+      })),
+      announcement_banner: bannerRes.config,
+      sessions,
+      live_games: liveGames,
+    };
+
+    void this.logAdminAction({
+      category: 'system',
+      action: 'full_backup_exported',
+      targetType: 'backup',
+      targetLabel: `${bundle.summary.groups} groups / ${bundle.summary.quizzes} quizzes / ${bundle.summary.questions} questions`,
+    });
+
+    return bundle;
+  },
+
+  async restoreFullBackup(
+    bundle: FullBackupBundle,
+    options?: { skipExisting?: boolean }
+  ): Promise<BackupRestoreReport> {
+    const skipExisting = options?.skipExisting !== false;
+    const [existingGroups, existingQuizzes, existingReminders] = await Promise.all([
+      this.listGroups(),
+      this.listQuizzes(),
+      this.listCalendarReminders().catch(() => [] as CalendarReminder[]),
+    ]);
+
+    const existingGroupCodes = new Set(existingGroups.map((g) => g.code.trim().toLowerCase()));
+    const existingQuizTitles = new Set(existingQuizzes.map((q) => q.title.trim().toLowerCase()));
+    const existingReminderKeys = new Set(
+      existingReminders.map((r) => `${r.date_key}::${r.title.trim().toLowerCase()}`)
+    );
+
+    const report: BackupRestoreReport = {
+      groupsCreated: 0,
+      groupsSkipped: 0,
+      rosterAdded: 0,
+      quizzesCreated: 0,
+      quizzesSkipped: 0,
+      questionsAdded: 0,
+      remindersAdded: 0,
+    };
+
+    for (const g of bundle.groups) {
+      const normCode = g.code.trim().toLowerCase();
+      if (skipExisting && existingGroupCodes.has(normCode)) {
+        report.groupsSkipped += 1;
+        continue;
+      }
+      const uniqueCode = existingGroupCodes.has(normCode)
+        ? `${g.code.trim()}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`
+        : g.code.trim();
+      const created = await this.createGroup({
+        name: g.name,
+        code: uniqueCode,
+        subject: g.subject,
+        description: g.description,
+      });
+      existingGroupCodes.add(uniqueCode.toLowerCase());
+      report.groupsCreated += 1;
+
+      if (g.roster && g.roster.length > 0) {
+        await this.addGroupRosterStudents(created.id, g.roster);
+        report.rosterAdded += g.roster.length;
+      }
+    }
+
+    for (const q of bundle.quizzes) {
+      const normTitle = q.title.trim().toLowerCase();
+      if (skipExisting && existingQuizTitles.has(normTitle)) {
+        report.quizzesSkipped += 1;
+        continue;
+      }
+      const createdQuiz = await this.createQuiz({
+        title: existingQuizTitles.has(normTitle) ? `${q.title} (Backup)` : q.title,
+        description: q.description,
+        subject: q.subject,
+        is_public: Boolean(q.is_public),
+        show_who_voted: q.show_who_voted,
+        allow_multiple_answers: q.allow_multiple_answers,
+        allow_revoting: q.allow_revoting,
+        shuffle_options: q.shuffle_options,
+        shuffle_questions: q.shuffle_questions,
+        default_time_limit_sec: q.default_time_limit_sec,
+        reveal_delay_sec: q.reveal_delay_sec,
+        show_explanation_mode: q.show_explanation_mode,
+        auto_advance_when_all_voted: q.auto_advance_when_all_voted,
+      });
+      existingQuizTitles.add(createdQuiz.title.trim().toLowerCase());
+      report.quizzesCreated += 1;
+
+      if (q.questions && q.questions.length > 0) {
+        await this.saveQuizQuestions(createdQuiz.id, q.questions);
+        report.questionsAdded += q.questions.length;
+      }
+    }
+
+    for (const r of bundle.calendar_reminders ?? []) {
+      const key = `${r.date_key}::${r.title.trim().toLowerCase()}`;
+      if (existingReminderKeys.has(key)) continue;
+      await this.createCalendarReminder(r);
+      existingReminderKeys.add(key);
+      report.remindersAdded += 1;
+    }
+
+    void this.logAdminAction({
+      category: 'system',
+      action: 'full_backup_restored',
+      targetType: 'backup',
+      targetLabel: `+${report.groupsCreated} groups, +${report.quizzesCreated} quizzes, +${report.questionsAdded} questions`,
+    });
+
+    return report;
+  },
 };
 
 const LOCAL_REMINDERS_KEY = 'cspu_finals_calendar_reminders_v1';
 const LOCAL_SNOWFALL_KEY = 'cspu_finals_snowfall_enabled_v1';
 const SNOWFALL_EVENT_NAME = 'cspu:snowfall-change';
+const LOCAL_ANNOUNCEMENT_KEY = 'cspu_finals_announcement_v1';
+const ANNOUNCEMENT_EVENT_NAME = 'cspu:announcement-change';
+const LOCAL_PRACTICE_RUNS_KEY = 'cspu_finals_open_practice_runs_v1';
+const LOCAL_ROSTER_KEY = 'cspu_finals_group_roster_v1';
+
+function readLocalAnnouncement(): AnnouncementBannerConfig {
+  try {
+    const raw = localStorage.getItem(LOCAL_ANNOUNCEMENT_KEY);
+    if (!raw) return { ...DEFAULT_ANNOUNCEMENT_BANNER };
+    return normalizeAnnouncementBanner(JSON.parse(raw));
+  } catch {
+    return { ...DEFAULT_ANNOUNCEMENT_BANNER };
+  }
+}
+
+function writeLocalAnnouncement(config: AnnouncementBannerConfig): void {
+  try {
+    localStorage.setItem(LOCAL_ANNOUNCEMENT_KEY, JSON.stringify(config));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function emitAnnouncementEvent(config: AnnouncementBannerConfig): void {
+  try {
+    window.dispatchEvent(
+      new CustomEvent<AnnouncementBannerConfig>(ANNOUNCEMENT_EVENT_NAME, { detail: config })
+    );
+  } catch {
+    // ignore
+  }
+}
+
+function loadLocalPracticeRuns(): OpenPracticeRun[] {
+  try {
+    const raw = localStorage.getItem(LOCAL_PRACTICE_RUNS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as OpenPracticeRun[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveLocalPracticeRuns(items: OpenPracticeRun[]): void {
+  try {
+    localStorage.setItem(LOCAL_PRACTICE_RUNS_KEY, JSON.stringify(items.slice(0, 500)));
+  } catch {
+    // ignore
+  }
+}
+
+function appendLocalPracticeRun(entry: OpenPracticeRun): void {
+  const existing = loadLocalPracticeRuns();
+  saveLocalPracticeRuns([entry, ...existing]);
+}
+
+function loadLocalRosterMap(): Record<string, GroupRosterStudent[]> {
+  try {
+    const raw = localStorage.getItem(LOCAL_ROSTER_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, GroupRosterStudent[]>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveLocalRosterMap(map: Record<string, GroupRosterStudent[]>): void {
+  try {
+    localStorage.setItem(LOCAL_ROSTER_KEY, JSON.stringify(map));
+  } catch {
+    // ignore
+  }
+}
 
 function readLocalSnowfall(): boolean {
   try {

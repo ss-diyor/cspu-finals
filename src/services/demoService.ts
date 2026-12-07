@@ -7,13 +7,18 @@ import type {
   AdminSecurityStatus,
   AdminSessionMonitorData,
   AdminUser,
+  AnnouncementBannerConfig,
+  BackupRestoreReport,
   CalendarReminder,
   ContactMessage,
   ContactMessageStatus,
   CreateCalendarReminderInput,
   CreateLiveGameInput,
+  CreateRosterStudentInput,
+  FullBackupBundle,
   GenerateOtpInput,
   Group,
+  GroupRosterStudent,
   JoinSessionResult,
   LiveGameAnalytics,
   LiveGamePhase,
@@ -21,6 +26,7 @@ import type {
   LiveGameSummary,
   LiveGameView,
   LiveJoinResult,
+  OpenPracticeRun,
   OptionVoteSummary,
   OtpCode,
   PublicQuizPracticeBundle,
@@ -30,6 +36,7 @@ import type {
   QuestionSelectionMode,
   Quiz,
   QuizSession,
+  RecordPracticeRunInput,
   SessionMode,
   SessionStatistics,
   StudentSessionState,
@@ -44,6 +51,10 @@ import {
   detectDeviceSummary,
   loadLocalAuditLogs,
 } from '../lib/adminAudit';
+import {
+  DEFAULT_ANNOUNCEMENT_BANNER,
+  normalizeAnnouncementBanner,
+} from '../lib/backupAndRoster';
 
 const STORE_KEY = 'cspu_finals_demo_store_v1';
 const AUTH_KEY = 'cspu_finals_demo_admin';
@@ -140,6 +151,9 @@ interface DemoStore {
   livePlayers?: DemoLivePlayer[];
   liveAnswers?: DemoLiveAnswer[];
   contactMessages?: ContactMessage[];
+  practiceRuns?: OpenPracticeRun[];
+  groupRoster?: GroupRosterStudent[];
+  announcementBanner?: AnnouncementBannerConfig;
 }
 
 function uid(): string {
@@ -2531,6 +2545,393 @@ export const demoService: QuizService = {
       window.removeEventListener('cspu:snowfall-change', onCustom);
       window.removeEventListener('storage', onStorage);
     };
+  },
+
+  async getAnnouncementBanner(): Promise<{ config: AnnouncementBannerConfig; dbReady: boolean }> {
+    const store = loadStore();
+    return {
+      config: normalizeAnnouncementBanner(store.announcementBanner ?? DEFAULT_ANNOUNCEMENT_BANNER),
+      dbReady: true,
+    };
+  },
+
+  async setAnnouncementBanner(
+    input: Omit<AnnouncementBannerConfig, 'updated_at'>
+  ): Promise<{ config: AnnouncementBannerConfig; dbReady: boolean }> {
+    const store = loadStore();
+    const nextConfig = normalizeAnnouncementBanner({
+      ...input,
+      updated_at: new Date().toISOString(),
+    });
+    store.announcementBanner = nextConfig;
+    saveStore(store);
+    try {
+      window.dispatchEvent(
+        new CustomEvent<AnnouncementBannerConfig>('cspu:announcement-change', { detail: nextConfig })
+      );
+    } catch {
+      // ignore
+    }
+    return { config: nextConfig, dbReady: true };
+  },
+
+  subscribeAnnouncementBanner(onChange: (config: AnnouncementBannerConfig) => void): () => void {
+    const onCustom = (e: Event) => {
+      const detail = (e as CustomEvent<AnnouncementBannerConfig>).detail;
+      if (detail && typeof detail === 'object') onChange(normalizeAnnouncementBanner(detail));
+    };
+    window.addEventListener('cspu:announcement-change', onCustom);
+    return () => {
+      window.removeEventListener('cspu:announcement-change', onCustom);
+    };
+  },
+
+  async recordOpenPracticeRun(input: RecordPracticeRunInput): Promise<void> {
+    if (input.answered_count <= 0) return;
+    const store = loadStore();
+    const total = Math.max(1, input.total_questions);
+    const correct = Math.max(0, Math.min(input.correct_count, total));
+    const entry: OpenPracticeRun = {
+      id: uid(),
+      quiz_id: input.quiz_id,
+      quiz_title: input.quiz_title,
+      quiz_subject: input.quiz_subject,
+      total_questions: total,
+      answered_count: Math.max(0, Math.min(input.answered_count, total)),
+      correct_count: correct,
+      accuracy_pct: Math.round((correct / total) * 100),
+      elapsed_sec: Math.max(0, Math.round(input.elapsed_sec)),
+      timed: Boolean(input.timed),
+      is_retry_wrong: Boolean(input.is_retry_wrong),
+      selected_variants:
+        input.selected_variants && input.selected_variants.length > 0
+          ? input.selected_variants
+          : null,
+      created_at: new Date().toISOString(),
+    };
+    store.practiceRuns = [entry, ...(store.practiceRuns ?? [])].slice(0, 500);
+    saveStore(store);
+  },
+
+  async listOpenPracticeRuns(
+    limit = 500
+  ): Promise<{ runs: OpenPracticeRun[]; dbReady: boolean }> {
+    const store = loadStore();
+    if (!store.practiceRuns) {
+      const now = Date.now();
+      const dayMs = 24 * 60 * 60 * 1000;
+      const sampleQuiz = store.quizzes[0];
+      store.practiceRuns = sampleQuiz
+        ? [
+            {
+              id: 'pr-demo-1',
+              quiz_id: sampleQuiz.id,
+              quiz_title: sampleQuiz.title,
+              quiz_subject: sampleQuiz.subject,
+              total_questions: 4,
+              answered_count: 4,
+              correct_count: 4,
+              accuracy_pct: 100,
+              elapsed_sec: 92,
+              timed: true,
+              is_retry_wrong: false,
+              selected_variants: null,
+              created_at: new Date(now - 2 * 3600 * 1000).toISOString(),
+            },
+            {
+              id: 'pr-demo-2',
+              quiz_id: sampleQuiz.id,
+              quiz_title: sampleQuiz.title,
+              quiz_subject: sampleQuiz.subject,
+              total_questions: 4,
+              answered_count: 4,
+              correct_count: 3,
+              accuracy_pct: 75,
+              elapsed_sec: 124,
+              timed: false,
+              is_retry_wrong: false,
+              selected_variants: null,
+              created_at: new Date(now - 1 * dayMs).toISOString(),
+            },
+            {
+              id: 'pr-demo-3',
+              quiz_id: sampleQuiz.id,
+              quiz_title: sampleQuiz.title,
+              quiz_subject: sampleQuiz.subject,
+              total_questions: 4,
+              answered_count: 4,
+              correct_count: 2,
+              accuracy_pct: 50,
+              elapsed_sec: 155,
+              timed: true,
+              is_retry_wrong: false,
+              selected_variants: null,
+              created_at: new Date(now - 2 * dayMs).toISOString(),
+            },
+          ]
+        : [];
+      saveStore(store);
+    }
+    return { runs: (store.practiceRuns ?? []).slice(0, limit), dbReady: true };
+  },
+
+  async clearOpenPracticeRuns(): Promise<void> {
+    const store = loadStore();
+    store.practiceRuns = [];
+    saveStore(store);
+  },
+
+  async listGroupRoster(
+    groupId: string
+  ): Promise<{ students: GroupRosterStudent[]; dbReady: boolean }> {
+    const store = loadStore();
+    if (!store.groupRoster) {
+      const now = new Date().toISOString();
+      store.groupRoster = [
+        { id: 'rst-1', group_id: 'grp-demo-ped301', full_name: 'Abdullayeva Madina', student_identifier: '2026-0101', note: null, created_at: now },
+        { id: 'rst-2', group_id: 'grp-demo-ped301', full_name: 'Alimov Bekzod', student_identifier: '2026-0102', note: null, created_at: now },
+        { id: 'rst-3', group_id: 'grp-demo-ped301', full_name: 'Karimova Sevara', student_identifier: '2026-0103', note: null, created_at: now },
+        { id: 'rst-4', group_id: 'grp-demo-ped301', full_name: 'Raximov Sardor', student_identifier: '2026-0104', note: null, created_at: now },
+        { id: 'rst-5', group_id: 'grp-demo-ped301', full_name: 'Toshmatova Dilnoza', student_identifier: '2026-0105', note: null, created_at: now },
+      ];
+      saveStore(store);
+    }
+    const list = (store.groupRoster ?? [])
+      .filter((st) => st.group_id === groupId)
+      .sort((a, b) => a.full_name.localeCompare(b.full_name));
+    return { students: list, dbReady: true };
+  },
+
+  async addGroupRosterStudents(
+    groupId: string,
+    entries: CreateRosterStudentInput[]
+  ): Promise<{ students: GroupRosterStudent[]; dbReady: boolean }> {
+    const store = loadStore();
+    store.groupRoster = store.groupRoster ?? [];
+    const now = new Date().toISOString();
+    for (const e of entries) {
+      const nm = e.full_name.trim();
+      if (!nm) continue;
+      store.groupRoster.push({
+        id: uid(),
+        group_id: groupId,
+        full_name: nm,
+        student_identifier: e.student_identifier?.trim() || null,
+        note: e.note?.trim() || null,
+        created_at: now,
+      });
+    }
+    saveStore(store);
+    return this.listGroupRoster(groupId);
+  },
+
+  async updateGroupRosterStudent(
+    id: string,
+    _groupId: string,
+    patch: Partial<CreateRosterStudentInput>
+  ): Promise<void> {
+    const store = loadStore();
+    store.groupRoster = (store.groupRoster ?? []).map((st) =>
+      st.id === id
+        ? {
+            ...st,
+            full_name: patch.full_name !== undefined ? patch.full_name.trim() : st.full_name,
+            student_identifier:
+              patch.student_identifier !== undefined
+                ? patch.student_identifier?.trim() || null
+                : st.student_identifier,
+            note: patch.note !== undefined ? patch.note?.trim() || null : st.note,
+          }
+        : st
+    );
+    saveStore(store);
+  },
+
+  async deleteGroupRosterStudent(id: string): Promise<void> {
+    const store = loadStore();
+    store.groupRoster = (store.groupRoster ?? []).filter((st) => st.id !== id);
+    saveStore(store);
+  },
+
+  async clearGroupRoster(groupId: string): Promise<void> {
+    const store = loadStore();
+    store.groupRoster = (store.groupRoster ?? []).filter((st) => st.group_id !== groupId);
+    saveStore(store);
+  },
+
+  async exportFullBackup(): Promise<FullBackupBundle> {
+    const store = loadStore();
+    const reminders = await this.listCalendarReminders();
+    const groupsWithRoster = await Promise.all(
+      store.groups.map(async (g) => {
+        const res = await this.listGroupRoster(g.id);
+        return {
+          id: g.id,
+          name: g.name,
+          code: g.code,
+          subject: g.subject,
+          description: g.description,
+          is_archived: g.is_archived,
+          roster: res.students.map((st) => ({
+            full_name: st.full_name,
+            student_identifier: st.student_identifier,
+            note: st.note,
+          })),
+        };
+      })
+    );
+    const quizzesWithQuestions = store.quizzes.map((q) => ({
+      id: q.id,
+      title: q.title,
+      description: q.description,
+      subject: q.subject,
+      is_public: Boolean(q.is_public),
+      show_who_voted: q.show_who_voted,
+      allow_multiple_answers: q.allow_multiple_answers,
+      allow_revoting: q.allow_revoting,
+      shuffle_options: q.shuffle_options,
+      shuffle_questions: q.shuffle_questions,
+      default_time_limit_sec: q.default_time_limit_sec,
+      reveal_delay_sec: q.reveal_delay_sec,
+      show_explanation_mode: q.show_explanation_mode,
+      auto_advance_when_all_voted: q.auto_advance_when_all_voted,
+      questions: store.questions
+        .filter((item) => item.quiz_id === q.id)
+        .sort((a, b) => a.position - b.position)
+        .map((item) => ({
+          variant: item.variant ?? null,
+          prompt: item.prompt,
+          image_url: item.image_url,
+          options: item.options,
+          correct_option_ids: item.correct_option_ids,
+          allow_multiple_override: item.allow_multiple_override,
+          time_limit_sec: item.time_limit_sec,
+          explanation: item.explanation,
+          explanation_attachment_url: item.explanation_attachment_url,
+          explanation_attachment_name: item.explanation_attachment_name,
+          points: item.points,
+        })),
+    }));
+    const liveGames = await this.listLiveGames();
+
+    return {
+      schema_version: 2,
+      platform: 'CSPU Finals',
+      exported_at: new Date().toISOString(),
+      summary: {
+        groups: groupsWithRoster.length,
+        roster_students: groupsWithRoster.reduce((acc, g) => acc + g.roster.length, 0),
+        quizzes: quizzesWithQuestions.length,
+        questions: quizzesWithQuestions.reduce((acc, q) => acc + q.questions.length, 0),
+        reminders: reminders.length,
+        sessions: store.sessions.length,
+        live_games: liveGames.length,
+      },
+      groups: groupsWithRoster,
+      quizzes: quizzesWithQuestions,
+      calendar_reminders: reminders.map((r) => ({
+        date_key: r.date_key,
+        time_label: r.time_label,
+        title: r.title,
+        note: r.note,
+        color: r.color,
+      })),
+      announcement_banner: store.announcementBanner ?? DEFAULT_ANNOUNCEMENT_BANNER,
+      sessions: store.sessions,
+      live_games: liveGames,
+    };
+  },
+
+  async restoreFullBackup(
+    bundle: FullBackupBundle,
+    options?: { skipExisting?: boolean }
+  ): Promise<BackupRestoreReport> {
+    const skipExisting = options?.skipExisting !== false;
+    const [existingGroups, existingQuizzes, existingReminders] = await Promise.all([
+      this.listGroups(),
+      this.listQuizzes(),
+      this.listCalendarReminders(),
+    ]);
+
+    const existingGroupCodes = new Set(existingGroups.map((g) => g.code.trim().toLowerCase()));
+    const existingQuizTitles = new Set(existingQuizzes.map((q) => q.title.trim().toLowerCase()));
+    const existingReminderKeys = new Set(
+      existingReminders.map((r) => `${r.date_key}::${r.title.trim().toLowerCase()}`)
+    );
+
+    const report: BackupRestoreReport = {
+      groupsCreated: 0,
+      groupsSkipped: 0,
+      rosterAdded: 0,
+      quizzesCreated: 0,
+      quizzesSkipped: 0,
+      questionsAdded: 0,
+      remindersAdded: 0,
+    };
+
+    for (const g of bundle.groups) {
+      const normCode = g.code.trim().toLowerCase();
+      if (skipExisting && existingGroupCodes.has(normCode)) {
+        report.groupsSkipped += 1;
+        continue;
+      }
+      const uniqueCode = existingGroupCodes.has(normCode)
+        ? `${g.code.trim()}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`
+        : g.code.trim();
+      const created = await this.createGroup({
+        name: g.name,
+        code: uniqueCode,
+        subject: g.subject,
+        description: g.description,
+      });
+      existingGroupCodes.add(uniqueCode.toLowerCase());
+      report.groupsCreated += 1;
+
+      if (g.roster && g.roster.length > 0) {
+        await this.addGroupRosterStudents(created.id, g.roster);
+        report.rosterAdded += g.roster.length;
+      }
+    }
+
+    for (const q of bundle.quizzes) {
+      const normTitle = q.title.trim().toLowerCase();
+      if (skipExisting && existingQuizTitles.has(normTitle)) {
+        report.quizzesSkipped += 1;
+        continue;
+      }
+      const createdQuiz = await this.createQuiz({
+        title: existingQuizTitles.has(normTitle) ? `${q.title} (Backup)` : q.title,
+        description: q.description,
+        subject: q.subject,
+        is_public: Boolean(q.is_public),
+        show_who_voted: q.show_who_voted,
+        allow_multiple_answers: q.allow_multiple_answers,
+        allow_revoting: q.allow_revoting,
+        shuffle_options: q.shuffle_options,
+        shuffle_questions: q.shuffle_questions,
+        default_time_limit_sec: q.default_time_limit_sec,
+        reveal_delay_sec: q.reveal_delay_sec,
+        show_explanation_mode: q.show_explanation_mode,
+        auto_advance_when_all_voted: q.auto_advance_when_all_voted,
+      });
+      existingQuizTitles.add(createdQuiz.title.trim().toLowerCase());
+      report.quizzesCreated += 1;
+
+      if (q.questions && q.questions.length > 0) {
+        await this.saveQuizQuestions(createdQuiz.id, q.questions);
+        report.questionsAdded += q.questions.length;
+      }
+    }
+
+    for (const r of bundle.calendar_reminders ?? []) {
+      const key = `${r.date_key}::${r.title.trim().toLowerCase()}`;
+      if (existingReminderKeys.has(key)) continue;
+      await this.createCalendarReminder(r);
+      existingReminderKeys.add(key);
+      report.remindersAdded += 1;
+    }
+
+    return report;
   },
 };
 

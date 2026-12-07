@@ -78,6 +78,8 @@ export const PracticePage: React.FC<PracticePageProps> = ({
 
   // Summary review filter
   const [reviewFilter, setReviewFilter] = useState<'all' | 'wrong' | 'correct'>('all');
+  const [isRetryRun, setIsRetryRun] = useState<boolean>(false);
+  const loggedRunSeedRef = useRef<string | null>(null);
 
   const activeDockVisible = phase === 'active' && items.length > 0;
   useEffect(() => {
@@ -221,7 +223,7 @@ export const PracticePage: React.FC<PracticePageProps> = ({
   );
 
   const launchRun = useCallback(
-    (chosenItems: PracticeItem[]) => {
+    (chosenItems: PracticeItem[], retryWrong = false) => {
       if (chosenItems.length === 0) return;
       setRunSeed(`${Date.now()}-${Math.random().toString(36).slice(2, 7)}`);
       setItems(chosenItems);
@@ -232,6 +234,7 @@ export const PracticePage: React.FC<PracticePageProps> = ({
       setRecords([]);
       setElapsedSec(0);
       setReviewFilter('all');
+      setIsRetryRun(retryWrong);
       setPhase('active');
       startQuestionTimer(chosenItems[0], useTimer);
       window.scrollTo(0, 0);
@@ -409,6 +412,36 @@ export const PracticePage: React.FC<PracticePageProps> = ({
   const correctCount = records.filter((r) => r?.isCorrect).length;
   const wrongCount = answeredCount - correctCount;
   const liveAccuracy = answeredCount > 0 ? Math.round((correctCount / answeredCount) * 100) : 0;
+
+  // Record anonymous completion stats once per completed run
+  useEffect(() => {
+    if (phase !== 'summary' || !bundle || items.length === 0 || answeredCount === 0) return;
+    if (loggedRunSeedRef.current === runSeed) return;
+    loggedRunSeedRef.current = runSeed;
+    void quizService.recordOpenPracticeRun({
+      quiz_id: bundle.quiz.id,
+      quiz_title: bundle.quiz.title,
+      quiz_subject: bundle.quiz.subject,
+      total_questions: items.length,
+      answered_count: answeredCount,
+      correct_count: correctCount,
+      elapsed_sec: elapsedSec,
+      timed: useTimer,
+      is_retry_wrong: isRetryRun,
+      selected_variants: selectedVariants.length > 0 ? selectedVariants : null,
+    });
+  }, [
+    phase,
+    bundle,
+    items.length,
+    answeredCount,
+    correctCount,
+    elapsedSec,
+    useTimer,
+    isRetryRun,
+    selectedVariants,
+    runSeed,
+  ]);
 
   // ============================================================================
   // PHASE 1: OPEN TESTS CATALOG
@@ -1333,7 +1366,7 @@ export const PracticePage: React.FC<PracticePageProps> = ({
             {wrongItems.length > 0 && (
               <button
                 type="button"
-                onClick={() => launchRun(wrongItems)}
+                onClick={() => launchRun(wrongItems, true)}
                 className="btn-primary text-sm"
               >
                 {t.practice.retryWrong.replace('{count}', String(wrongItems.length))}

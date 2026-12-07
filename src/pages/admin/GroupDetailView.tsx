@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useI18n } from '../../i18n';
 import type {
   Group,
+  GroupRosterStudent,
   OtpCode,
   OtpType,
   QuestionSelectionMode,
@@ -12,6 +13,7 @@ import type {
 import { quizService } from '../../services/quizService';
 import { formatDateTime } from '../../lib/format';
 import { exportOtpsCsv } from '../../lib/csvExport';
+import { exportGroupRosterCsv, parseRosterLines } from '../../lib/backupAndRoster';
 import { Modal } from '../../components/Modal';
 import { ToggleSwitch } from '../../components/ToggleSwitch';
 import { QuestionRangePicker } from '../../components/QuestionRangePicker';
@@ -65,17 +67,33 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
   const [otpRoster, setOtpRoster] = useState('');
   const [generatingOtp, setGeneratingOtp] = useState(false);
 
+  // Permanent Group Student Roster state
+  const [roster, setRoster] = useState<GroupRosterStudent[]>([]);
+  const [rosterDbReady, setRosterDbReady] = useState(true);
+  const [rosterSearch, setRosterSearch] = useState('');
+  const [newStudentName, setNewStudentName] = useState('');
+  const [newStudentId, setNewStudentId] = useState('');
+  const [rosterBusy, setRosterBusy] = useState(false);
+  const [bulkRosterModal, setBulkRosterModal] = useState(false);
+  const [bulkRosterText, setBulkRosterText] = useState('');
+
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [sList, oList, qList] = await Promise.all([
+      const [sList, oList, qList, rosterRes] = await Promise.all([
         quizService.listSessions(group.id),
         quizService.listOtps(group.id),
         quizService.listQuizzes(),
+        quizService.listGroupRoster(group.id).catch(() => ({
+          students: [] as GroupRosterStudent[],
+          dbReady: false,
+        })),
       ]);
       setSessions(sList);
       setOtps(oList);
       setQuizzes(qList);
+      setRoster(rosterRes.students);
+      setRosterDbReady(rosterRes.dbReady);
       if (!selectedQuizId && qList.length > 0) {
         setSelectedQuizId(qList[0].id);
       }
@@ -86,6 +104,88 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
       setLoading(false);
     }
   }, [group.id, selectedQuizId, errorText]);
+
+  const handleAddSingleStudent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newStudentName.trim()) return;
+    setRosterBusy(true);
+    try {
+      const res = await quizService.addGroupRosterStudents(group.id, [
+        {
+          full_name: newStudentName.trim(),
+          student_identifier: newStudentId.trim() || null,
+        },
+      ]);
+      setRoster(res.students);
+      setRosterDbReady(res.dbReady);
+      setNewStudentName('');
+      setNewStudentId('');
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setRosterBusy(false);
+    }
+  };
+
+  const handleBulkAddRoster = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsed = parseRosterLines(bulkRosterText);
+    if (parsed.length === 0) return;
+    setRosterBusy(true);
+    try {
+      const res = await quizService.addGroupRosterStudents(group.id, parsed);
+      setRoster(res.students);
+      setRosterDbReady(res.dbReady);
+      setBulkRosterText('');
+      setBulkRosterModal(false);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setRosterBusy(false);
+    }
+  };
+
+  const handleDeleteRosterStudent = async (st: GroupRosterStudent) => {
+    setRosterBusy(true);
+    try {
+      await quizService.deleteGroupRosterStudent(st.id, group.id);
+      setRoster((prev) => prev.filter((item) => item.id !== st.id));
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setRosterBusy(false);
+    }
+  };
+
+  const handleClearRoster = async () => {
+    if (!window.confirm(t.roster.clearConfirm)) return;
+    setRosterBusy(true);
+    try {
+      await quizService.clearGroupRoster(group.id);
+      setRoster([]);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setRosterBusy(false);
+    }
+  };
+
+  const handleFillOtpFromRoster = () => {
+    if (roster.length === 0) return;
+    const lines = roster.map((st) =>
+      st.student_identifier ? `${st.full_name}, ${st.student_identifier}` : st.full_name
+    );
+    setOtpRoster(lines.join('\n'));
+  };
+
+  const filteredRoster = roster.filter((st) => {
+    const q = rosterSearch.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      st.full_name.toLowerCase().includes(q) ||
+      (st.student_identifier ?? '').toLowerCase().includes(q)
+    );
+  });
 
   useEffect(() => {
     void load();
@@ -513,6 +613,177 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
           )}
         </div>
       </section>
+
+      {/* Permanent Group Student Roster */}
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="font-academic text-xl font-semibold text-[#181A1F]">
+                {t.roster.title} ({roster.length})
+              </h2>
+              {rosterDbReady && !quizService.isDemo && (
+                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#E5F2EC] text-[#1F6B48]">
+                  {t.roster.dbSyncedBadge}
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-[#4E5563] mt-0.5">{t.roster.lead}</p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setBulkRosterModal(true)}
+              className="btn-secondary text-xs sm:text-sm"
+            >
+              {t.roster.bulkAddBtn}
+            </button>
+            {roster.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => exportGroupRosterCsv(group, roster)}
+                  className="btn-secondary text-xs sm:text-sm"
+                >
+                  {t.roster.exportCsvBtn}
+                </button>
+                <button
+                  type="button"
+                  disabled={rosterBusy}
+                  onClick={() => void handleClearRoster()}
+                  className="btn-danger text-xs sm:text-sm"
+                >
+                  {t.roster.clearBtn}
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+
+        <div className="sheet rounded-lg p-4 sm:p-6 space-y-4">
+          {!rosterDbReady && !quizService.isDemo && (
+            <div className="rounded-md bg-[#F7EFE1] text-[#9A6316] px-4 py-2.5 text-xs leading-relaxed">
+              {t.roster.localOnlyBanner}
+            </div>
+          )}
+
+          {/* Inline Single Student Add Form */}
+          <form onSubmit={handleAddSingleStudent} className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+            <input
+              type="text"
+              required
+              value={newStudentName}
+              onChange={(e) => setNewStudentName(e.target.value)}
+              placeholder={t.roster.namePlaceholder}
+              className="field-input text-sm sm:col-span-6"
+            />
+            <input
+              type="text"
+              value={newStudentId}
+              onChange={(e) => setNewStudentId(e.target.value)}
+              placeholder={t.roster.idPlaceholder}
+              className="field-input font-mono-tabular text-sm sm:col-span-4"
+            />
+            <button
+              type="submit"
+              disabled={rosterBusy || !newStudentName.trim()}
+              className="btn-primary text-sm sm:col-span-2"
+            >
+              {t.roster.addOneBtn}
+            </button>
+          </form>
+
+          {roster.length > 6 && (
+            <input
+              type="search"
+              value={rosterSearch}
+              onChange={(e) => setRosterSearch(e.target.value)}
+              placeholder={t.roster.searchPlaceholder}
+              className="field-input text-sm max-w-sm"
+            />
+          )}
+
+          {roster.length === 0 ? (
+            <p className="text-sm text-[#767D8A] py-4">{t.roster.emptyDesc}</p>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2 max-h-[360px] overflow-y-auto pr-1">
+              {filteredRoster.map((st, idx) => (
+                <div
+                  key={st.id}
+                  className="surface-inset rounded-md px-3.5 py-2.5 flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono-tabular text-xs text-[#767D8A]">{idx + 1}.</span>
+                      <span className="text-sm font-medium text-[#181A1F] truncate">
+                        {st.full_name}
+                      </span>
+                    </div>
+                    {st.student_identifier && (
+                      <div className="font-mono-tabular text-xs text-[#767D8A] pl-5">
+                        {st.student_identifier}
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={rosterBusy}
+                    onClick={() => void handleDeleteRosterStudent(st)}
+                    className="btn-ghost text-xs py-1 px-2 text-[#9E2A2B] shrink-0"
+                  >
+                    {t.app.delete}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Bulk Roster Paste Modal */}
+      <Modal
+        open={bulkRosterModal}
+        onClose={() => setBulkRosterModal(false)}
+        title={t.roster.bulkModalTitle}
+      >
+        <form onSubmit={handleBulkAddRoster} className="space-y-4">
+          <p className="text-xs sm:text-sm text-[#4E5563] leading-relaxed">
+            {t.roster.bulkModalLead}
+          </p>
+          <textarea
+            rows={8}
+            value={bulkRosterText}
+            onChange={(e) => setBulkRosterText(e.target.value)}
+            placeholder={t.roster.bulkPlaceholder}
+            className="field-input font-mono-tabular text-xs resize-y"
+          />
+          <div className="flex items-center justify-between gap-3 pt-1">
+            <span className="font-mono-tabular text-xs text-[#4E5563]">
+              {t.roster.parsedCountLabel.replace(
+                '{count}',
+                String(parseRosterLines(bulkRosterText).length)
+              )}
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setBulkRosterModal(false)}
+                className="btn-secondary text-sm"
+              >
+                {t.app.cancel}
+              </button>
+              <button
+                type="submit"
+                disabled={rosterBusy || parseRosterLines(bulkRosterText).length === 0}
+                className="btn-primary text-sm"
+              >
+                {rosterBusy ? t.app.saving : t.roster.bulkImportSubmit}
+              </button>
+            </div>
+          </div>
+        </form>
+      </Modal>
 
       {/* Launch Session Modal */}
       <Modal
@@ -980,9 +1251,20 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium uppercase tracking-wider text-[#4E5563] mb-1.5">
-                  {t.admin.otpRosterLabel}
-                </label>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                  <label className="block text-xs font-medium uppercase tracking-wider text-[#4E5563]">
+                    {t.admin.otpRosterLabel}
+                  </label>
+                  {roster.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleFillOtpFromRoster}
+                      className="text-xs font-semibold px-2.5 py-1 rounded bg-[#E7EEF6] text-[#1D3557] hover:bg-[#D5E2F0] cursor-pointer transition-colors"
+                    >
+                      {t.roster.fillOtpBtn.replace('{count}', String(roster.length))}
+                    </button>
+                  )}
+                </div>
                 <textarea
                   rows={5}
                   value={otpRoster}

@@ -649,3 +649,116 @@ export interface CreateCalendarReminderInput {
   note?: string | null;
   color: ReminderColor;
 }
+
+export type AnnouncementTone = 'info' | 'success' | 'warning' | 'urgent';
+
+export interface AnnouncementBannerConfig {
+  enabled: boolean;
+  title: string;
+  message: string;
+  tone: AnnouncementTone;
+  link_label: string;
+  link_url: string;
+  dismissible: boolean;
+  expires_at: string | null;
+  updated_at: string;
+}
+
+export interface OpenPracticeRun {
+  id: string;
+  quiz_id: string | null;
+  quiz_title: string;
+  quiz_subject: string;
+  total_questions: number;
+  answered_count: number;
+  correct_count: number;
+  accuracy_pct: number;
+  elapsed_sec: number;
+  timed: boolean;
+  is_retry_wrong: boolean;
+  selected_variants: string[] | null;
+  created_at: string;
+}
+
+export interface RecordPracticeRunInput {
+  quiz_id: string | null;
+  quiz_title: string;
+  quiz_subject: string;
+  total_questions: number;
+  answered_count: number;
+  correct_count: number;
+  elapsed_sec: number;
+  timed: boolean;
+  is_retry_wrong: boolean;
+  selected_variants?: string[] | null;
+}
+
+export interface GroupRosterStudent {
+  id: string;
+  group_id: string;
+  full_name: string;
+  student_identifier: string | null;
+  note: string | null;
+  created_at: string;
+}
+
+export interface CreateRosterStudentInput {
+  full_name: string;
+  student_identifier?: string | null;
+  note?: string | null;
+}
+
+export interface FullBackupBundle {
+  schema_version: 2;
+  platform: 'CSPU Finals';
+  exported_at: string;
+  summary: {
+    groups: number;
+    roster_students: number;
+    quizzes: number;
+    questions: number;
+    reminders: number;
+    sessions: number;
+    live_games: number;
+  };
+  groups: Array<
+    Pick<Group, 'id' | 'name' | 'code' | 'subject' | 'description' | 'is_archived'> & {
+      roster: CreateRosterStudentInput[];
+    }
+  >;
+  quizzes: Array<
+    Pick<
+      Quiz,
+      | 'id'
+      | 'title'
+      | 'description'
+      | 'subject'
+      | 'is_public'
+      | 'show_who_voted'
+      | 'allow_multiple_answers'
+      | 'allow_revoting'
+      | 'shuffle_options'
+      | 'shuffle_questions'
+      | 'default_time_limit_sec'
+      | 'reveal_delay_sec'
+      | 'show_explanation_mode'
+      | 'auto_advance_when_all_voted'
+    > & {
+      questions: QuestionDraft[];
+    }
+  >;
+  calendar_reminders: CreateCalendarReminderInput[];
+  announcement_banner?: AnnouncementBannerConfig | null;
+  sessions?: QuizSession[];
+  live_games?: LiveGameSummary[];
+}
+
+export interface BackupRestoreReport {
+  groupsCreated: number;
+  groupsSkipped: number;
+  rosterAdded: number;
+  quizzesCreated: number;
+  quizzesSkipped: number;
+  questionsAdded: number;
+  remindersAdded: number;
+}

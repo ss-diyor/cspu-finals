@@ -154,14 +154,24 @@ export const ClassroomToolsTab: React.FC = () => {
     setLoadingGroupId(groupId);
     if (!groupId) return;
     try {
-      const otps = await quizService.listOtps(groupId);
-      const uniqueNames = Array.from(
+      const rosterRes = await quizService.listGroupRoster(groupId);
+      let uniqueNames = Array.from(
         new Set(
-          otps
-            .map((o) => o.assigned_student_name?.trim())
-            .filter((n): n is string => Boolean(n && n.length > 0))
+          rosterRes.students
+            .map((s) => s.full_name.trim())
+            .filter((n) => n.length > 0)
         )
       );
+      if (uniqueNames.length < 2) {
+        const otps = await quizService.listOtps(groupId);
+        uniqueNames = Array.from(
+          new Set(
+            otps
+              .map((o) => o.assigned_student_name?.trim())
+              .filter((n): n is string => Boolean(n && n.length > 0))
+          )
+        );
+      }
       if (uniqueNames.length >= 2) {
         const joined = uniqueNames.join('\n');
         setNamesText(joined);

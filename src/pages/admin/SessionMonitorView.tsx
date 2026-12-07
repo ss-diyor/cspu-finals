@@ -1,6 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useI18n } from '../../i18n';
-import type { AdminSessionMonitorData, SessionStatistics } from '../../types/quiz';
+import type {
+  AdminSessionMonitorData,
+  GroupRosterStudent,
+  SessionStatistics,
+} from '../../types/quiz';
 import { quizService } from '../../services/quizService';
 import { optionLetter } from '../../lib/format';
 import { TimerBar } from '../../components/TimerBar';
@@ -16,6 +20,7 @@ export const SessionMonitorView: React.FC<SessionMonitorViewProps> = ({ sessionI
   const { t, errorText } = useI18n();
   const [data, setData] = useState<AdminSessionMonitorData | null>(null);
   const [stats, setStats] = useState<SessionStatistics | null>(null);
+  const [groupRoster, setGroupRoster] = useState<GroupRosterStudent[]>([]);
   const [serverOffsetMs, setServerOffsetMs] = useState(0);
   const [viewMode, setViewMode] = useState<'live' | 'stats'>('live');
   const [loading, setLoading] = useState(true);
@@ -32,6 +37,10 @@ export const SessionMonitorView: React.FC<SessionMonitorViewProps> = ({ sessionI
       setServerOffsetMs(Date.parse(mon.server_now) - Date.now());
       setData(mon);
       setStats(st);
+      void quizService
+        .listGroupRoster(mon.group.id)
+        .then((r) => setGroupRoster(r.students))
+        .catch(() => {});
       if (mon.session.status === 'finished') {
         setViewMode('stats');
       }
@@ -517,7 +526,13 @@ export const SessionMonitorView: React.FC<SessionMonitorViewProps> = ({ sessionI
 
       {/* STATISTICS VIEW */}
       {viewMode === 'stats' && stats && (
-        <StatisticsView stats={stats} onRefresh={() => void load()} showExport={true} />
+        <StatisticsView
+          stats={stats}
+          onRefresh={() => void load()}
+          showExport={true}
+          groupRoster={groupRoster}
+          defaultSubject={data.group.subject || data.quiz.subject || data.quiz.title}
+        />
       )}
     </div>
   );

@@ -7,19 +7,25 @@ import type {
   AdminSecurityStatus,
   AdminSessionMonitorData,
   AdminUser,
+  AnnouncementBannerConfig,
+  BackupRestoreReport,
   CalendarReminder,
   ContactMessage,
   ContactMessageStatus,
   CreateCalendarReminderInput,
   CreateLiveGameInput,
+  CreateRosterStudentInput,
+  FullBackupBundle,
   GenerateOtpInput,
   Group,
+  GroupRosterStudent,
   JoinSessionResult,
   LiveGameAnalytics,
   LiveGameSettingsCheck,
   LiveGameSummary,
   LiveGameView,
   LiveJoinResult,
+  OpenPracticeRun,
   OtpCode,
   PublicQuizPracticeBundle,
   PublicQuizSummary,
@@ -28,6 +34,7 @@ import type {
   QuestionSelectionMode,
   Quiz,
   QuizSession,
+  RecordPracticeRunInput,
   SessionMode,
   SessionStatistics,
   StudentSessionState,
@@ -171,6 +178,39 @@ export interface QuizService {
   getSnowfallEnabled(): Promise<{ enabled: boolean; dbReady: boolean }>;
   setSnowfallEnabled(enabled: boolean): Promise<{ enabled: boolean; dbReady: boolean }>;
   subscribeSnowfallEnabled(onChange: (enabled: boolean) => void): () => void;
+
+  // Global Site-Wide Announcement Banner
+  getAnnouncementBanner(): Promise<{ config: AnnouncementBannerConfig; dbReady: boolean }>;
+  setAnnouncementBanner(
+    config: Omit<AnnouncementBannerConfig, 'updated_at'>
+  ): Promise<{ config: AnnouncementBannerConfig; dbReady: boolean }>;
+  subscribeAnnouncementBanner(onChange: (config: AnnouncementBannerConfig) => void): () => void;
+
+  // Open Practice Analytics
+  recordOpenPracticeRun(input: RecordPracticeRunInput): Promise<void>;
+  listOpenPracticeRuns(limit?: number): Promise<{ runs: OpenPracticeRun[]; dbReady: boolean }>;
+  clearOpenPracticeRuns(): Promise<void>;
+
+  // Permanent Group Student Roster
+  listGroupRoster(groupId: string): Promise<{ students: GroupRosterStudent[]; dbReady: boolean }>;
+  addGroupRosterStudents(
+    groupId: string,
+    entries: CreateRosterStudentInput[]
+  ): Promise<{ students: GroupRosterStudent[]; dbReady: boolean }>;
+  updateGroupRosterStudent(
+    id: string,
+    groupId: string,
+    patch: Partial<CreateRosterStudentInput>
+  ): Promise<void>;
+  deleteGroupRosterStudent(id: string, groupId: string): Promise<void>;
+  clearGroupRoster(groupId: string): Promise<void>;
+
+  // Full JSON Backup & Restore
+  exportFullBackup(): Promise<FullBackupBundle>;
+  restoreFullBackup(
+    bundle: FullBackupBundle,
+    options?: { skipExisting?: boolean }
+  ): Promise<BackupRestoreReport>;
 }
 
 export const quizService: QuizService = isSupabaseConfigured ? supabaseService : demoService;

@@ -8,9 +8,11 @@ import {
   isDecoyAdminPath,
   setAdminNoIndexMeta,
 } from './lib/adminSecurity';
-import type { AdminUser, JoinSessionResult } from './types/quiz';
+import type { AdminUser, AnnouncementBannerConfig, JoinSessionResult } from './types/quiz';
 import { quizService } from './services/quizService';
+import { DEFAULT_ANNOUNCEMENT_BANNER } from './lib/backupAndRoster';
 import { AppHeader, type AppRoute } from './components/AppHeader';
+import { AnnouncementBanner } from './components/AnnouncementBanner';
 import { BrandLoader } from './components/BrandLoader';
 import { ScrollToTopButton } from './components/ScrollToTopButton';
 import { SnowfallOverlay } from './components/SnowfallOverlay';
@@ -73,8 +75,13 @@ const AppShell: React.FC = () => {
   });
   const [snowfallDbReady, setSnowfallDbReady] = useState<boolean>(false);
   const [snowfallBusy, setSnowfallBusy] = useState<boolean>(false);
+  const [announcement, setAnnouncement] = useState<AnnouncementBannerConfig>(
+    DEFAULT_ANNOUNCEMENT_BANNER
+  );
+  const [announcementDbReady, setAnnouncementDbReady] = useState<boolean>(false);
+  const [announcementBusy, setAnnouncementBusy] = useState<boolean>(false);
 
-  // Hydrate & live-sync global snowfall setting from Supabase (with local fallback)
+  // Hydrate & live-sync global snowfall and announcement banner settings from Supabase
   useEffect(() => {
     let active = true;
     void quizService
@@ -88,12 +95,27 @@ const AppShell: React.FC = () => {
       .catch(() => {
         // Keep local fallback value
       });
-    const unsub = quizService.subscribeSnowfallEnabled((next) => {
+    void quizService
+      .getAnnouncementBanner()
+      .then((res) => {
+        if (active) {
+          setAnnouncement(res.config);
+          setAnnouncementDbReady(res.dbReady);
+        }
+      })
+      .catch(() => {
+        // Keep local fallback
+      });
+    const unsubSnow = quizService.subscribeSnowfallEnabled((next) => {
       if (active) setSnowfallEnabled(next);
+    });
+    const unsubBanner = quizService.subscribeAnnouncementBanner((next) => {
+      if (active) setAnnouncement(next);
     });
     return () => {
       active = false;
-      unsub();
+      unsubSnow();
+      unsubBanner();
     };
   }, []);
 
@@ -106,6 +128,19 @@ const AppShell: React.FC = () => {
       setSnowfallDbReady(res.dbReady);
     } finally {
       setSnowfallBusy(false);
+    }
+  };
+
+  const handleSaveAnnouncement = async (
+    next: Omit<AnnouncementBannerConfig, 'updated_at'>
+  ) => {
+    setAnnouncementBusy(true);
+    try {
+      const res = await quizService.setAnnouncementBanner(next);
+      setAnnouncement(res.config);
+      setAnnouncementDbReady(res.dbReady);
+    } finally {
+      setAnnouncementBusy(false);
     }
   };
 
@@ -298,6 +333,19 @@ const AppShell: React.FC = () => {
         />
       )}
 
+      {!hideChrome && (
+        <AnnouncementBanner
+          config={announcement}
+          suppressed={suppressSnowfall}
+          onInternalNavigate={(path) => {
+            if (path.startsWith('/practice')) navigate('practice');
+            else if (path.startsWith('/live')) navigate('live');
+            else if (path.startsWith('/contact')) navigate('contact');
+            else navigate('student');
+          }}
+        />
+      )}
+
       {route === 'student' ? (
         activeStudentSession ? (
           <SessionRoomPage
@@ -348,6 +396,10 @@ const AppShell: React.FC = () => {
           snowfallDbReady={snowfallDbReady}
           snowfallBusy={snowfallBusy}
           onToggleSnowfall={(next) => void handleToggleSnowfall(next)}
+          announcement={announcement}
+          announcementDbReady={announcementDbReady}
+          announcementBusy={announcementBusy}
+          onSaveAnnouncement={(next) => handleSaveAnnouncement(next)}
         />
       ) : (
         <AdminLoginPage

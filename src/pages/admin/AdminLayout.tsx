@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useI18n } from '../../i18n';
-import type { AdminUser, Group } from '../../types/quiz';
+import type { AdminUser, AnnouncementBannerConfig, Group } from '../../types/quiz';
 import { quizService } from '../../services/quizService';
 import { AdminOverviewTab, type AdminNavSection } from './AdminOverviewTab';
 import { GroupsTab } from './GroupsTab';
@@ -9,6 +9,7 @@ import { QuizzesTab } from './QuizzesTab';
 import { QuizEditorView } from './QuizEditorView';
 import { SessionsTab } from './SessionsTab';
 import { SessionMonitorView } from './SessionMonitorView';
+import { OpenPracticeAnalyticsTab } from './OpenPracticeAnalyticsTab';
 import { ExamCalendarTab } from './ExamCalendarTab';
 import { LiveArenaTab } from './LiveArenaTab';
 import { ClassroomToolsTab } from './ClassroomToolsTab';
@@ -32,6 +33,7 @@ type AdminView =
   | { tab: 'quiz_editor'; quizId: string }
   | { tab: 'sessions' }
   | { tab: 'session_monitor'; sessionId: string; returnGroup?: Group }
+  | { tab: 'practice_stats' }
   | { tab: 'calendar' }
   | { tab: 'live' }
   | { tab: 'classroom' }
@@ -73,6 +75,10 @@ interface AdminLayoutProps {
   snowfallDbReady: boolean;
   snowfallBusy: boolean;
   onToggleSnowfall: (next: boolean) => void;
+  announcement: AnnouncementBannerConfig;
+  announcementDbReady: boolean;
+  announcementBusy: boolean;
+  onSaveAnnouncement: (next: Omit<AnnouncementBannerConfig, 'updated_at'>) => Promise<void>;
 }
 
 export const AdminLayout: React.FC<AdminLayoutProps> = ({
@@ -82,6 +88,10 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
   snowfallDbReady,
   snowfallBusy,
   onToggleSnowfall,
+  announcement,
+  announcementDbReady,
+  announcementBusy,
+  onSaveAnnouncement,
 }) => {
   const { t } = useI18n();
   const [view, setView] = useState<AdminView>({ tab: 'overview' });
@@ -162,23 +172,26 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
         ? 'groups'
         : view.tab === 'quizzes' || view.tab === 'quiz_editor'
           ? 'quizzes'
-          : view.tab === 'calendar'
-            ? 'calendar'
-            : view.tab === 'live'
-              ? 'live'
-              : view.tab === 'classroom'
-                ? 'classroom'
-                : view.tab === 'messages'
-                  ? 'messages'
-                  : view.tab === 'security'
-                    ? 'security'
-                    : 'sessions';
+          : view.tab === 'practice_stats'
+            ? 'practice_stats'
+            : view.tab === 'calendar'
+              ? 'calendar'
+              : view.tab === 'live'
+                ? 'live'
+                : view.tab === 'classroom'
+                  ? 'classroom'
+                  : view.tab === 'messages'
+                    ? 'messages'
+                    : view.tab === 'security'
+                      ? 'security'
+                      : 'sessions';
 
   const navItems: AdminNavItemDef[] = [
     { id: 'overview', label: t.admin.navOverview },
     { id: 'groups', label: t.admin.navGroups },
     { id: 'quizzes', label: t.admin.navQuizzes },
     { id: 'sessions', label: t.admin.navSessions },
+    { id: 'practice_stats', label: t.admin.navPracticeStats },
     { id: 'calendar', label: t.admin.navCalendar },
     { id: 'live', label: t.admin.navLive },
     { id: 'classroom', label: t.admin.navClassroom },
@@ -277,6 +290,8 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
         />
       )}
 
+      {view.tab === 'practice_stats' && <OpenPracticeAnalyticsTab />}
+
       {view.tab === 'calendar' && (
         <ExamCalendarTab
           onOpenMonitor={(sessionId) => setView({ tab: 'session_monitor', sessionId })}
@@ -298,6 +313,10 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
           snowfallDbReady={snowfallDbReady}
           snowfallBusy={snowfallBusy}
           onToggleSnowfall={onToggleSnowfall}
+          announcement={announcement}
+          announcementDbReady={announcementDbReady}
+          announcementBusy={announcementBusy}
+          onSaveAnnouncement={onSaveAnnouncement}
         />
       )}
     </>

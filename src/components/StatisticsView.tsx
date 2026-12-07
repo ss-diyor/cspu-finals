@@ -1,15 +1,19 @@
 import React, { useMemo, useState } from 'react';
 import { useI18n } from '../i18n';
-import type { SessionStatistics } from '../types/quiz';
+import type { GroupRosterStudent, SessionStatistics } from '../types/quiz';
 import { formatDateTime, formatDurationMs, optionLetter } from '../lib/format';
 import { exportLeaderboardCsv, exportQuestionStatsCsv } from '../lib/csvExport';
+import { matchAbsentRosterStudents } from '../lib/backupAndRoster';
 import { LiquidSegmentedControl } from './LiquidSegmentedControl';
+import { ExamStatementPrintView } from './ExamStatementPrintView';
 
 interface StatisticsViewProps {
   stats: SessionStatistics;
   onRefresh?: () => void;
   refreshing?: boolean;
   showExport?: boolean;
+  groupRoster?: GroupRosterStudent[];
+  defaultSubject?: string;
 }
 
 export const StatisticsView: React.FC<StatisticsViewProps> = ({
@@ -17,9 +21,17 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
   onRefresh,
   refreshing = false,
   showExport = true,
+  groupRoster = [],
+  defaultSubject = '',
 }) => {
   const { t, locale } = useI18n();
   const [tab, setTab] = useState<'leaderboard' | 'questions'>('leaderboard');
+  const [statementOpen, setStatementOpen] = useState(false);
+
+  const absentStudents = useMemo(
+    () => matchAbsentRosterStudents(groupRoster, stats.leaderboard),
+    [groupRoster, stats.leaderboard]
+  );
 
   const hardestQuestions = useMemo(() => {
     return [...stats.questions]
@@ -27,6 +39,17 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
       .sort((a, b) => a.accuracy_pct - b.accuracy_pct)
       .slice(0, 3);
   }, [stats.questions, stats.summary.participant_count]);
+
+  if (statementOpen && showExport) {
+    return (
+      <ExamStatementPrintView
+        stats={stats}
+        groupRoster={groupRoster}
+        defaultSubject={defaultSubject}
+        onClose={() => setStatementOpen(false)}
+      />
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -68,6 +91,13 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
             )}
             {showExport && (
               <>
+                <button
+                  type="button"
+                  onClick={() => setStatementOpen(true)}
+                  className="btn-primary text-sm"
+                >
+                  {t.examSheet.openBtn}
+                </button>
                 <button
                   type="button"
                   onClick={() => exportLeaderboardCsv(stats)}
@@ -233,6 +263,53 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
                 ))}
               </tbody>
             </table>
+          )}
+
+          {/* Absent Students Comparison from Permanent Group Roster */}
+          {groupRoster.length > 0 && (
+            <div className="mt-6 pt-5 border-t border-[#EFEDE6] space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-academic text-lg font-semibold text-[#181A1F]">
+                    {t.roster.absentHeading}
+                  </h3>
+                  <p className="text-xs text-[#4E5563]">
+                    {t.roster.attendanceSummary
+                      .replace('{attended}', String(groupRoster.length - absentStudents.length))
+                      .replace('{total}', String(groupRoster.length))}
+                  </p>
+                </div>
+                <span
+                  className={`font-mono-tabular text-xs font-semibold px-2.5 py-1 rounded-full ${
+                    absentStudents.length === 0
+                      ? 'bg-[#E5F2EC] text-[#1F6B48]'
+                      : 'bg-[#F8E8E8] text-[#9E2A2B]'
+                  }`}
+                >
+                  {absentStudents.length === 0
+                    ? t.roster.allAttendedBadge
+                    : t.roster.absentCountBadge.replace('{count}', String(absentStudents.length))}
+                </span>
+              </div>
+
+              {absentStudents.length > 0 && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                  {absentStudents.map((st) => (
+                    <div
+                      key={st.id}
+                      className="rounded-md bg-[#F8E8E8]/60 px-3.5 py-2.5 flex items-center justify-between gap-2 text-sm"
+                    >
+                      <span className="font-medium text-[#181A1F] truncate">{st.full_name}</span>
+                      {st.student_identifier && (
+                        <span className="font-mono-tabular text-xs text-[#767D8A] shrink-0">
+                          {st.student_identifier}
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           )}
         </div>
       )}

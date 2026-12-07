@@ -10,12 +10,14 @@ import type {
 } from '../../types/quiz';
 import { quizService } from '../../services/quizService';
 import { BrandLoader } from '../../components/BrandLoader';
+import { BackupRestoreModal } from '../../components/BackupRestoreModal';
 
 export type AdminNavSection =
   | 'overview'
   | 'groups'
   | 'quizzes'
   | 'sessions'
+  | 'practice_stats'
   | 'calendar'
   | 'live'
   | 'classroom'
@@ -53,7 +55,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
   const [messages, setMessages] = useState<ContactMessage[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [backupNotice, setBackupNotice] = useState(false);
+  const [backupModalOpen, setBackupModalOpen] = useState(false);
 
   const loadAll = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
@@ -127,41 +129,6 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
     };
   }, [groups, quizzes, sessions, liveGames, messages]);
 
-  const handleDownloadBackup = () => {
-    const payload = {
-      platform: 'CSPU Finals',
-      exported_at: new Date().toISOString(),
-      summary: {
-        groups: groups.length,
-        quizzes: quizzes.length,
-        sessions: sessions.length,
-        live_games: liveGames.length,
-        messages: messages.length,
-      },
-      groups,
-      quizzes,
-      sessions,
-      live_games: liveGames,
-    };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], {
-      type: 'application/json;charset=utf-8',
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `cspu-finals-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    setBackupNotice(true);
-    window.setTimeout(() => setBackupNotice(false), 2400);
-    void quizService.logAdminAction({
-      category: 'system',
-      action: 'backup_exported',
-      targetType: 'backup',
-      targetLabel: `${groups.length} groups / ${quizzes.length} quizzes`,
-    });
-  };
-
   if (loading) {
     return (
       <div className="sheet rounded-2xl p-12">
@@ -200,10 +167,10 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
 
           <button
             type="button"
-            onClick={handleDownloadBackup}
+            onClick={() => setBackupModalOpen(true)}
             className="btn-secondary min-h-[42px] text-xs sm:text-sm px-3.5"
           >
-            {backupNotice ? t.adminPro.quickBackupDone : t.adminPro.quickBackupBtn}
+            {t.adminPro.quickBackupBtn}
           </button>
 
           <button
@@ -571,6 +538,12 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
           )}
         </div>
       </section>
+
+      <BackupRestoreModal
+        open={backupModalOpen}
+        onClose={() => setBackupModalOpen(false)}
+        onRestored={() => void loadAll(true)}
+      />
     </div>
   );
 };
