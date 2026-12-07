@@ -6,6 +6,8 @@ import { Modal } from '../Modal';
 import { BrandLogo } from '../BrandLogo';
 import { LiveAvatar, LiveOptionShape } from './LiveAvatars';
 import { LiveQrCode } from './LiveQrCode';
+import { QuestionImage } from '../QuestionImage';
+import { resolveQuestionMedia } from '../../lib/imageUrl';
 import { getLobbyPlayerPalette } from './LiveReactions';
 import { PodiumFireworks } from './PodiumFireworks';
 import {
@@ -563,25 +565,28 @@ export const LiveBoard: React.FC<LiveBoardProps> = ({
           onExpire={onTimerExpire}
         />
 
-        <div className="space-y-4">
-          <h2
-            className={`font-academic font-semibold text-[#181A1F] leading-snug whitespace-pre-line ${
-              isProjector ? 'text-2xl sm:text-4xl lg:text-5xl' : 'text-xl sm:text-3xl'
-            }`}
-          >
-            {q.text || t.live.lookAtMainScreen}
-          </h2>
+        {(() => {
+          const media = resolveQuestionMedia(q.text, q.image_url);
+          return (
+            <div className="space-y-4">
+              <h2
+                className={`font-academic font-semibold text-[#181A1F] leading-snug whitespace-pre-line ${
+                  isProjector ? 'text-2xl sm:text-4xl lg:text-5xl' : 'text-xl sm:text-3xl'
+                }`}
+              >
+                {media.promptText || (media.imageUrl ? '' : t.live.lookAtMainScreen)}
+              </h2>
 
-          {q.image_url && (
-            <div className="rounded-lg bg-[#F6F5F0] p-3">
-              <img
-                src={q.image_url}
-                alt=""
-                className={`${isProjector ? 'max-h-96' : 'max-h-64'} w-auto mx-auto rounded object-contain`}
-              />
+              {media.imageUrl && (
+                <QuestionImage
+                  url={media.imageUrl}
+                  maxHeightClass={isProjector ? 'max-h-96' : 'max-h-64'}
+                  containerClassName="rounded-lg bg-[#F6F5F0] p-3"
+                />
+              )}
             </div>
-          )}
-        </div>
+          );
+        })()}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4 pt-1">
           {q.options.map((opt, idx) => (

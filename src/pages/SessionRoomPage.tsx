@@ -7,6 +7,8 @@ import { formatDurationMs, optionLetter } from '../lib/format';
 import { TimerBar } from '../components/TimerBar';
 import { StatisticsView } from '../components/StatisticsView';
 import { BrandLoader } from '../components/BrandLoader';
+import { QuestionImage } from '../components/QuestionImage';
+import { resolveQuestionMedia } from '../lib/imageUrl';
 
 interface SessionRoomPageProps {
   sessionInfo: JoinSessionResult;
@@ -484,32 +486,36 @@ export const SessionRoomPage: React.FC<SessionRoomPageProps> = ({
                 </div>
 
                 {/* Question Prompt */}
-                <div className="space-y-4">
-                  <h2 className="font-academic text-xl sm:text-2xl font-semibold text-[#181A1F] leading-snug whitespace-pre-line">
-                    {currentQuestion.prompt}
-                  </h2>
+                {(() => {
+                  const media = resolveQuestionMedia(
+                    currentQuestion.prompt,
+                    currentQuestion.image_url
+                  );
+                  return (
+                    <div className="space-y-4">
+                      {media.promptText && (
+                        <h2 className="font-academic text-xl sm:text-2xl font-semibold text-[#181A1F] leading-snug whitespace-pre-line">
+                          {media.promptText}
+                        </h2>
+                      )}
 
-                  {currentQuestion.image_url && (
-                    <div className="rounded-md bg-[#F6F5F0] p-3">
-                      <img
-                        src={currentQuestion.image_url}
-                        alt=""
-                        className="max-h-80 w-auto mx-auto rounded object-contain"
-                      />
+                      {media.imageUrl && (
+                        <QuestionImage url={media.imageUrl} maxHeightClass="max-h-80" zoomable />
+                      )}
+
+                      {!currentQuestion.is_revealed && (
+                        <p className="text-xs text-[#767D8A]">
+                          {currentQuestion.allow_multiple
+                            ? t.room.selectMultipleHint
+                            : t.room.selectOneHint}
+                          {state.session.settings.allow_revoting
+                            ? ` ${t.room.revotingAllowedHint}`
+                            : ''}
+                        </p>
+                      )}
                     </div>
-                  )}
-
-                  {!currentQuestion.is_revealed && (
-                    <p className="text-xs text-[#767D8A]">
-                      {currentQuestion.allow_multiple
-                        ? t.room.selectMultipleHint
-                        : t.room.selectOneHint}
-                      {state.session.settings.allow_revoting
-                        ? ` ${t.room.revotingAllowedHint}`
-                        : ''}
-                    </p>
-                  )}
-                </div>
+                  );
+                })()}
 
                 {/* Options List */}
                 <div className="space-y-3">

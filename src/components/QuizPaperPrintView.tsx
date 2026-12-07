@@ -215,6 +215,16 @@ export const QuizPaperPrintView: React.FC<QuizPaperPrintViewProps> = ({
                   <span className="font-mono-tabular text-[#1D3557] mr-2">{q.number}.</span>
                   {q.prompt}
                 </div>
+                {q.imageUrl && (
+                  <div className="pl-4">
+                    <img
+                      src={q.imageUrl}
+                      alt=""
+                      referrerPolicy="no-referrer"
+                      className="max-h-52 w-auto rounded object-contain bg-[#FFFFFF] p-1"
+                    />
+                  </div>
+                )}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pl-4">
                   {q.options.map((opt) => (
                     <div key={opt.letter} className="text-xs sm:text-sm text-[#181A1F] leading-snug">

@@ -1,4 +1,5 @@
 import type { QuestionDraft, QuestionOption } from '../types/quiz';
+import { normalizeImageUrl } from './imageUrl';
 
 export type ImportFormat = 'md' | 'csv' | 'json';
 
@@ -188,7 +189,7 @@ export function parseCsvQuestions(content: string): ParsedImportResult {
       allow_multiple_override: parsedMulti !== null ? parsedMulti : correctIds.length > 1 ? true : null,
       time_limit_sec: timerIdx >= 0 ? parseTimer(row[timerIdx]) : null,
       explanation: expIdx >= 0 && row[expIdx] ? row[expIdx].trim() : null,
-      image_url: imgIdx >= 0 && row[imgIdx] ? row[imgIdx].trim() : null,
+      image_url: imgIdx >= 0 && row[imgIdx] ? normalizeImageUrl(row[imgIdx]) ?? row[imgIdx].trim() : null,
       explanation_attachment_url: null,
       explanation_attachment_name: null,
       points,
@@ -297,7 +298,10 @@ export function parseJsonQuestions(content: string): ParsedImportResult {
       allow_multiple_override: allowMulti !== null ? allowMulti : correctIds.length > 1 ? true : null,
       time_limit_sec: parseTimer(item.time_limit_sec ?? item.timer),
       explanation: typeof item.explanation === 'string' && item.explanation.trim() ? item.explanation.trim() : null,
-      image_url: typeof item.image_url === 'string' && item.image_url.trim() ? item.image_url.trim() : null,
+      image_url:
+        typeof item.image_url === 'string' && item.image_url.trim()
+          ? normalizeImageUrl(item.image_url) ?? item.image_url.trim()
+          : null,
       explanation_attachment_url:
         typeof item.explanation_attachment_url === 'string' && item.explanation_attachment_url.trim()
           ? item.explanation_attachment_url.trim()
@@ -486,9 +490,15 @@ export function parseMarkdownQuestions(content: string): ParsedImportResult {
       continue;
     }
 
-    const imageMatch = line.match(/^(?:image|image_url|rasm)\s*:\s*(https?:\/\/\S+)/i);
+    const imageMatch = line.match(/^(?:image|image_url|rasm)\s*:\s*(\S+)/i);
     if (imageMatch) {
-      current.imageUrl = imageMatch[1].trim();
+      current.imageUrl = normalizeImageUrl(imageMatch[1]) ?? imageMatch[1].trim();
+      continue;
+    }
+
+    const mdImageMatch = line.match(/^!\[[^\]]*\]\(\s*(https?:\/\/[^\s)]+)(?:\s+"[^"]*")?\s*\)$/i);
+    if (mdImageMatch) {
+      current.imageUrl = normalizeImageUrl(mdImageMatch[1]) ?? mdImageMatch[1].trim();
       continue;
     }
 

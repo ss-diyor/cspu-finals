@@ -17,6 +17,8 @@ import { TimerBar } from '../components/TimerBar';
 import { ToggleSwitch } from '../components/ToggleSwitch';
 import { QuestionRangePicker } from '../components/QuestionRangePicker';
 import { BrandLoader } from '../components/BrandLoader';
+import { QuestionImage } from '../components/QuestionImage';
+import { resolveQuestionMedia } from '../lib/imageUrl';
 
 interface PracticePageProps {
   initialQuizId?: string | null;
@@ -1035,27 +1037,28 @@ export const PracticePage: React.FC<PracticePageProps> = ({
               </div>
 
               {/* Prompt */}
-              <div className="space-y-4">
-                <h2 className="font-academic text-xl sm:text-2xl font-semibold text-[#181A1F] leading-snug whitespace-pre-line">
-                  {q.prompt}
-                </h2>
+              {(() => {
+                const media = resolveQuestionMedia(q.prompt, q.image_url);
+                return (
+                  <div className="space-y-4">
+                    {media.promptText && (
+                      <h2 className="font-academic text-xl sm:text-2xl font-semibold text-[#181A1F] leading-snug whitespace-pre-line">
+                        {media.promptText}
+                      </h2>
+                    )}
 
-                {q.image_url && (
-                  <div className="rounded-md bg-[#F6F5F0] p-3">
-                    <img
-                      src={q.image_url}
-                      alt=""
-                      className="max-h-80 w-auto mx-auto rounded object-contain"
-                    />
+                    {media.imageUrl && (
+                      <QuestionImage url={media.imageUrl} maxHeightClass="max-h-80" zoomable />
+                    )}
+
+                    {!revealed && (
+                      <p className="text-xs text-[#767D8A]">
+                        {currentAllowMultiple ? t.room.selectMultipleHint : t.room.selectOneHint}
+                      </p>
+                    )}
                   </div>
-                )}
-
-                {!revealed && (
-                  <p className="text-xs text-[#767D8A]">
-                    {currentAllowMultiple ? t.room.selectMultipleHint : t.room.selectOneHint}
-                  </p>
-                )}
-              </div>
+                );
+              })()}
 
               {/* Options */}
               <div className="space-y-3">
@@ -1504,9 +1507,21 @@ export const PracticePage: React.FC<PracticePageProps> = ({
                 </span>
               </div>
 
-              <div className="font-academic text-base sm:text-lg font-semibold text-[#181A1F] leading-snug whitespace-pre-line">
-                {q.prompt}
-              </div>
+              {(() => {
+                const media = resolveQuestionMedia(q.prompt, q.image_url);
+                return (
+                  <div className="space-y-2.5">
+                    {media.promptText && (
+                      <div className="font-academic text-base sm:text-lg font-semibold text-[#181A1F] leading-snug whitespace-pre-line">
+                        {media.promptText}
+                      </div>
+                    )}
+                    {media.imageUrl && (
+                      <QuestionImage url={media.imageUrl} maxHeightClass="max-h-56" zoomable />
+                    )}
+                  </div>
+                );
+              })()}
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm pt-1">
                 <div

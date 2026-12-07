@@ -4,6 +4,8 @@ import type { LiveGameView, LiveJoinResult } from '../types/quiz';
 import { quizService } from '../services/quizService';
 import { TimerBar } from '../components/TimerBar';
 import { BrandLoader } from '../components/BrandLoader';
+import { QuestionImage } from '../components/QuestionImage';
+import { resolveQuestionMedia } from '../lib/imageUrl';
 import {
   LIVE_AVATAR_COUNT,
   LiveAvatar,
@@ -728,20 +730,27 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({
             </div>
           )}
 
-          {showText && (
-            <div className="sheet rounded-xl p-4 sm:p-5 mt-3.5 space-y-3">
-              <h2 className="font-academic text-lg sm:text-2xl font-semibold text-[#181A1F] leading-snug whitespace-pre-line">
-                {q.text}
-              </h2>
-              {q.image_url && (
-                <img
-                  src={q.image_url}
-                  alt=""
-                  className="max-h-52 w-auto mx-auto rounded object-contain"
-                />
-              )}
-            </div>
-          )}
+          {showText &&
+            (() => {
+              const media = resolveQuestionMedia(q.text, q.image_url);
+              return (
+                <div className="sheet rounded-xl p-4 sm:p-5 mt-3.5 space-y-3">
+                  {media.promptText && (
+                    <h2 className="font-academic text-lg sm:text-2xl font-semibold text-[#181A1F] leading-snug whitespace-pre-line">
+                      {media.promptText}
+                    </h2>
+                  )}
+                  {media.imageUrl && (
+                    <QuestionImage
+                      url={media.imageUrl}
+                      maxHeightClass="max-h-52"
+                      containerClassName="rounded-md bg-[#F6F5F0] p-2"
+                      zoomable
+                    />
+                  )}
+                </div>
+              );
+            })()}
 
           {/* Giant Full-Viewport Tactile Kahoot Tiles */}
           <div

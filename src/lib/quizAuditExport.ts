@@ -1,5 +1,6 @@
 import type { QuestionDraft, Quiz } from '../types/quiz';
 import { optionLetter } from './format';
+import { resolveQuestionMedia } from './imageUrl';
 
 export type QuizAuditKind =
   | 'empty_prompt'
@@ -229,6 +230,7 @@ export function exportQuizAsMarkdown(quiz: Quiz, questions: QuestionDraft[]): vo
 export interface PrintableQuestion {
   number: number;
   prompt: string;
+  imageUrl: string | null;
   options: Array<{ letter: string; text: string; isCorrect: boolean }>;
   correctLetters: string[];
   points: number;
@@ -288,9 +290,11 @@ export function buildPrintableVariants(
         text: o.text,
         isCorrect: correctSet.has(o.id),
       }));
+      const media = resolveQuestionMedia(q.prompt, q.image_url);
       return {
         number: qIdx + 1,
-        prompt: q.prompt,
+        prompt: media.promptText,
+        imageUrl: media.imageUrl,
         options,
         correctLetters: options.filter((o) => o.isCorrect).map((o) => o.letter),
         points: q.points ?? 1,

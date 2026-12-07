@@ -8,6 +8,12 @@ import { ToggleSwitch } from '../../components/ToggleSwitch';
 import { BulkImportModal } from '../../components/BulkImportModal';
 import { BrandLoader } from '../../components/BrandLoader';
 import { QuizPaperPrintView } from '../../components/QuizPaperPrintView';
+import { QuestionImage } from '../../components/QuestionImage';
+import {
+  isLikelyImageUrl,
+  normalizeImageUrl,
+  resolveQuestionMedia,
+} from '../../lib/imageUrl';
 import {
   auditQuizQuestions,
   exportQuizAsCsv,
@@ -1021,6 +1027,17 @@ export const QuizEditorView: React.FC<QuizEditorViewProps> = ({ quizId, onBack }
                     <textarea
                       rows={2}
                       value={q.prompt}
+                      onPaste={(e) => {
+                        if (q.image_url) return;
+                        const clip = e.clipboardData.getData('text').trim();
+                        if (clip && !clip.includes('\n') && isLikelyImageUrl(clip)) {
+                          const normalized = normalizeImageUrl(clip);
+                          if (normalized) {
+                            e.preventDefault();
+                            updateQuestion(qIdx, (item) => ({ ...item, image_url: normalized }));
+                          }
+                        }
+                      }}
                       onChange={(e) =>
                         updateQuestion(qIdx, (item) => ({ ...item, prompt: e.target.value }))
                       }
@@ -1028,34 +1045,98 @@ export const QuizEditorView: React.FC<QuizEditorViewProps> = ({ quizId, onBack }
                     />
                   </div>
 
-                  {/* Question Image */}
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <input
-                      type="url"
-                      value={q.image_url ?? ''}
-                      onChange={(e) =>
-                        updateQuestion(qIdx, (item) => ({
-                          ...item,
-                          image_url: e.target.value.trim() || null,
-                        }))
-                      }
-                      placeholder={t.admin.questionImage}
-                      className="field-input flex-1 text-xs py-2"
-                    />
-                    <label className="btn-secondary text-xs py-2 px-3 cursor-pointer">
-                      {t.admin.uploadFile}
-                      <input
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          if (file) void handleUploadFile(qIdx, 'question_image', file);
-                          e.target.value = '';
-                        }}
-                      />
-                    </label>
-                  </div>
+                  {/* Question Image + Automatic Live Preview */}
+                  {(() => {
+                    const media = resolveQuestionMedia(q.prompt, q.image_url);
+                    return (
+                      <div className="space-y-2.5">
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <input
+                            type="url"
+                            value={q.image_url ?? ''}
+                            onChange={(e) => {
+                              const rawVal = e.target.value;
+                              const trimmed = rawVal.trim();
+                              const normalized =
+                                trimmed &&
+                                (/^!\[[^\]]*\]\(/.test(trimmed) ||
+                                  /drive\.google\.com|dropbox\.com|github\.com\/.+\/blob\//i.test(
+                                    trimmed
+                                  ))
+                                  ? normalizeImageUrl(trimmed) ?? trimmed
+                                  : trimmed;
+                              updateQuestion(qIdx, (item) => ({
+                                ...item,
+                                image_url: normalized || null,
+                              }));
+                            }}
+                            onBlur={() => {
+                              if (!q.image_url) return;
+                              const normalized = normalizeImageUrl(q.image_url);
+                              if (normalized && normalized !== q.image_url) {
+                                updateQuestion(qIdx, (item) => ({
+                                  ...item,
+                                  image_url: normalized,
+                                }));
+                              }
+                            }}
+                            placeholder={t.admin.questionImage}
+                            className="field-input flex-1 text-xs py-2"
+                          />
+                          <label className="btn-secondary text-xs py-2 px-3 cursor-pointer">
+                            {t.admin.uploadFile}
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                if (file) void handleUploadFile(qIdx, 'question_image', file);
+                                e.target.value = '';
+                              }}
+                            />
+                          </label>
+                        </div>
+
+                        {media.extractedFromPrompt && media.imageUrl && (
+                          <div className="rounded-md bg-[#E7EEF6] text-[#1D3557] px-3 py-2 text-xs flex flex-wrap items-center justify-between gap-2">
+                            <span>{t.admin.imgPromptDetectedHint}</span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateQuestion(qIdx, (item) => ({
+                                  ...item,
+                                  prompt: media.promptText,
+                                  image_url: media.imageUrl,
+                                }))
+                              }
+                              className="font-semibold underline cursor-pointer bg-transparent p-0 text-[#1D3557]"
+                            >
+                              {t.admin.imgMoveToFieldBtn}
+                            </button>
+                          </div>
+                        )}
+
+                        {media.imageUrl && (
+                          <QuestionImage
+                            url={media.imageUrl}
+                            maxHeightClass="max-h-56"
+                            showErrorState
+                            zoomable
+                            onRemove={
+                              q.image_url
+                                ? () =>
+                                    updateQuestion(qIdx, (item) => ({
+                                      ...item,
+                                      image_url: null,
+                                    }))
+                                : undefined
+                            }
+                          />
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   {/* Options */}
                   <div className="space-y-2.5">
@@ -1305,6 +1386,22 @@ export const QuizEditorView: React.FC<QuizEditorViewProps> = ({ quizId, onBack }
                         />
                       </label>
                     </div>
+                    {q.explanation_attachment_url && isLikelyImageUrl(q.explanation_attachment_url) && (
+                      <QuestionImage
+                        url={q.explanation_attachment_url}
+                        maxHeightClass="max-h-44"
+                        containerClassName="rounded-md bg-[#FFFFFF] p-2.5"
+                        showErrorState
+                        zoomable
+                        onRemove={() =>
+                          updateQuestion(qIdx, (item) => ({
+                            ...item,
+                            explanation_attachment_url: null,
+                            explanation_attachment_name: null,
+                          }))
+                        }
+                      />
+                    )}
                   </div>
                 </div>
               );
