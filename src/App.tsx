@@ -8,14 +8,26 @@ import {
   isDecoyAdminPath,
   setAdminNoIndexMeta,
 } from './lib/adminSecurity';
-import type { AdminUser, AnnouncementBannerConfig, JoinSessionResult } from './types/quiz';
+import type {
+  AdminUser,
+  AnnouncementBannerConfig,
+  JoinSessionResult,
+  SiteAppearanceConfig,
+} from './types/quiz';
 import { quizService } from './services/quizService';
 import { DEFAULT_ANNOUNCEMENT_BANNER } from './lib/backupAndRoster';
+import {
+  applyBrandAccentToDocument,
+  DEFAULT_SITE_APPEARANCE,
+  normalizeSiteAppearance,
+} from './lib/siteAppearance';
 import { AppHeader, type AppRoute } from './components/AppHeader';
 import { AnnouncementBanner } from './components/AnnouncementBanner';
+import { ExamCountdownBar } from './components/ExamCountdownBar';
+import { MaintenanceScreen } from './components/MaintenanceScreen';
 import { BrandLoader } from './components/BrandLoader';
 import { ScrollToTopButton } from './components/ScrollToTopButton';
-import { SnowfallOverlay } from './components/SnowfallOverlay';
+import { SeasonalOverlay } from './components/SeasonalOverlay';
 import { SnowCapsProvider } from './components/SnowCap';
 import { JoinPage } from './pages/JoinPage';
 import { PracticePage } from './pages/PracticePage';
@@ -74,7 +86,6 @@ const AppShell: React.FC = () => {
       return true;
     }
   });
-  const [snowfallDbReady, setSnowfallDbReady] = useState<boolean>(false);
   const [snowfallBusy, setSnowfallBusy] = useState<boolean>(false);
   const [snowCapsEnabled, setSnowCapsEnabled] = useState<boolean>(() => {
     try {
@@ -90,21 +101,51 @@ const AppShell: React.FC = () => {
   );
   const [announcementDbReady, setAnnouncementDbReady] = useState<boolean>(false);
   const [announcementBusy, setAnnouncementBusy] = useState<boolean>(false);
+  const [appearance, setAppearance] = useState<SiteAppearanceConfig>(() => {
+    try {
+      const raw = localStorage.getItem('cspu_finals_site_appearance_v1');
+      if (raw) return normalizeSiteAppearance(JSON.parse(raw));
+    } catch {
+      // ignore
+    }
+    return {
+      ...DEFAULT_SITE_APPEARANCE,
+      seasonal_effect:
+        localStorage.getItem('cspu_finals_snowfall_enabled_v1') === '0' ? 'none' : 'snow',
+    };
+  });
+  const [appearanceDbReady, setAppearanceDbReady] = useState<boolean>(false);
+  const [appearanceBusy, setAppearanceBusy] = useState<boolean>(false);
 
-  // Hydrate & live-sync global snowfall and announcement banner settings from Supabase
+  // Sync brand accent attribute onto <html> immediately whenever appearance changes
+  useEffect(() => {
+    applyBrandAccentToDocument(appearance.brand_accent);
+  }, [appearance.brand_accent]);
+
+  // Hydrate & live-sync global appearance, snowfall, snow caps, and announcement banner
   useEffect(() => {
     let active = true;
-    void quizService
-      .getSnowfallEnabled()
-      .then((res) => {
-        if (active) {
-          setSnowfallEnabled(res.enabled);
-          setSnowfallDbReady(res.dbReady);
+    void Promise.all([
+      quizService.getSnowfallEnabled().catch(() => null),
+      quizService.getSiteAppearance().catch(() => null),
+    ]).then(([snowRes, appRes]) => {
+      if (!active) return;
+      if (snowRes) {
+        setSnowfallEnabled(snowRes.enabled);
+      }
+      if (appRes) {
+        setAppearanceDbReady(appRes.dbReady);
+        if (appRes.hasStoredRow) {
+          setAppearance(appRes.config);
+          setSnowfallEnabled(appRes.config.seasonal_effect === 'snow');
+        } else if (snowRes) {
+          setAppearance((prev) => ({
+            ...prev,
+            seasonal_effect: snowRes.enabled ? 'snow' : 'none',
+          }));
         }
-      })
-      .catch(() => {
-        // Keep local fallback value
-      });
+      }
+    });
     void quizService
       .getSnowCapsEnabled()
       .then((res) => {
@@ -128,7 +169,13 @@ const AppShell: React.FC = () => {
         // Keep local fallback
       });
     const unsubSnow = quizService.subscribeSnowfallEnabled((next) => {
-      if (active) setSnowfallEnabled(next);
+      if (active) {
+        setSnowfallEnabled(next);
+        setAppearance((prev) => {
+          if (next) return { ...prev, seasonal_effect: 'snow' };
+          return prev.seasonal_effect === 'snow' ? { ...prev, seasonal_effect: 'none' } : prev;
+        });
+      }
     });
     const unsubSnowCaps = quizService.subscribeSnowCapsEnabled((next) => {
       if (active) setSnowCapsEnabled(next);
@@ -136,23 +183,65 @@ const AppShell: React.FC = () => {
     const unsubBanner = quizService.subscribeAnnouncementBanner((next) => {
       if (active) setAnnouncement(next);
     });
+    const unsubAppearance = quizService.subscribeSiteAppearance((next) => {
+      if (active) {
+        setAppearance(next);
+        setSnowfallEnabled(next.seasonal_effect === 'snow');
+      }
+    });
     return () => {
       active = false;
       unsubSnow();
       unsubSnowCaps();
       unsubBanner();
+      unsubAppearance();
     };
   }, []);
 
   const handleToggleSnowfall = async (next: boolean) => {
     setSnowfallEnabled(next);
     setSnowfallBusy(true);
+    const nextEffect = next ? 'snow' : 'none';
+    setAppearance((prev) => ({ ...prev, seasonal_effect: nextEffect }));
     try {
-      const res = await quizService.setSnowfallEnabled(next);
-      setSnowfallEnabled(res.enabled);
-      setSnowfallDbReady(res.dbReady);
+      const [snowRes, appRes] = await Promise.all([
+        quizService.setSnowfallEnabled(next),
+        quizService.setSiteAppearance({
+          seasonal_effect: nextEffect,
+          brand_accent: appearance.brand_accent,
+          countdown_enabled: appearance.countdown_enabled,
+          countdown_label: appearance.countdown_label,
+          countdown_target_at: appearance.countdown_target_at,
+          home_badge_override: appearance.home_badge_override,
+          department_subtitle: appearance.department_subtitle,
+          footer_note_override: appearance.footer_note_override,
+          maintenance_enabled: appearance.maintenance_enabled,
+          maintenance_title: appearance.maintenance_title,
+          maintenance_message: appearance.maintenance_message,
+          maintenance_eta: appearance.maintenance_eta,
+        }),
+      ]);
+      setSnowfallEnabled(snowRes.enabled);
+      setAppearance(appRes.config);
+      setAppearanceDbReady(appRes.dbReady);
     } finally {
       setSnowfallBusy(false);
+    }
+  };
+
+  const handleSaveAppearance = async (next: Omit<SiteAppearanceConfig, 'updated_at'>) => {
+    setAppearanceBusy(true);
+    setAppearance((prev) => ({ ...prev, ...next }));
+    setSnowfallEnabled(next.seasonal_effect === 'snow');
+    try {
+      const res = await quizService.setSiteAppearance(next);
+      setAppearance(res.config);
+      setAppearanceDbReady(res.dbReady);
+      if (next.seasonal_effect === 'snow' || next.seasonal_effect === 'none') {
+        await quizService.setSnowfallEnabled(next.seasonal_effect === 'snow').catch(() => undefined);
+      }
+    } finally {
+      setAppearanceBusy(false);
     }
   };
 
@@ -354,108 +443,123 @@ const AppShell: React.FC = () => {
     (route === 'student' && Boolean(activeStudentSession)) ||
     (route === 'practice' && practiceTestActive) ||
     (route === 'live' && (liveGameJoined || liveFullScreen));
+  const showMaintenance =
+    appearance.maintenance_enabled && route !== 'admin' && !activeStudentSession;
 
   return (
     <SnowCapsProvider enabled={snowCapsEnabled && !suppressSnowfall}>
       <div className="min-h-screen bg-[#F6F5F0] text-[#181A1F]">
-      <SnowfallOverlay
-        active={snowfallEnabled && !suppressSnowfall}
-        subtle={route === 'admin'}
-      />
-      {!hideChrome && (
-        <AppHeader
-          route={route}
-          onNavigate={navigate}
-          adminUser={isFullyAuthenticatedAdmin ? adminUser : null}
-          onAdminSignOut={() => void handleAdminSignOut()}
+        <SeasonalOverlay
+          effect={appearance.seasonal_effect}
+          active={!suppressSnowfall}
+          subtle={route === 'admin'}
         />
-      )}
+        {!hideChrome && (
+          <AppHeader
+            route={route}
+            onNavigate={navigate}
+            adminUser={isFullyAuthenticatedAdmin ? adminUser : null}
+            onAdminSignOut={() => void handleAdminSignOut()}
+            subtitleOverride={appearance.department_subtitle}
+          />
+        )}
 
-      {!hideChrome && (
-        <AnnouncementBanner
-          config={announcement}
-          suppressed={suppressSnowfall}
-          onInternalNavigate={(path) => {
-            if (path.startsWith('/practice')) navigate('practice');
-            else if (path.startsWith('/live')) navigate('live');
-            else if (path.startsWith('/contact')) navigate('contact');
-            else navigate('student');
-          }}
-        />
-      )}
+        {!hideChrome && !showMaintenance && (
+          <ExamCountdownBar config={appearance} suppressed={suppressSnowfall} />
+        )}
 
-      {route === 'student' ? (
-        activeStudentSession ? (
-          <SessionRoomPage
-            sessionInfo={activeStudentSession}
-            onLeave={handleLeaveRoom}
+        {!hideChrome && !showMaintenance && (
+          <AnnouncementBanner
+            config={announcement}
+            suppressed={suppressSnowfall}
+            onInternalNavigate={(path) => {
+              if (path.startsWith('/practice')) navigate('practice');
+              else if (path.startsWith('/live')) navigate('live');
+              else if (path.startsWith('/contact')) navigate('contact');
+              else navigate('student');
+            }}
+          />
+        )}
+
+        {showMaintenance ? (
+          <MaintenanceScreen config={appearance} />
+        ) : route === 'student' ? (
+          activeStudentSession ? (
+            <SessionRoomPage
+              sessionInfo={activeStudentSession}
+              onLeave={handleLeaveRoom}
+              onActiveDockChange={setHasBottomDock}
+            />
+          ) : (
+            <JoinPage
+              savedSession={savedSession}
+              onResumeSaved={() => {
+                if (savedSession) setActiveStudentSession(savedSession);
+              }}
+              onClearSaved={handleClearSaved}
+              onJoined={handleJoined}
+              onOpenPracticeQuiz={handleOpenPracticeQuiz}
+              onOpenAllPractice={() => navigate('practice')}
+              onOpenLiveArena={handleOpenLiveArena}
+              onOpenContact={() => navigate('contact')}
+              homeBadgeOverride={appearance.home_badge_override}
+              footerNoteOverride={appearance.footer_note_override}
+            />
+          )
+        ) : route === 'practice' ? (
+          <PracticePage
+            initialQuizId={selectedPracticeQuizId}
+            onClearInitialQuiz={() => setSelectedPracticeQuizId(null)}
             onActiveDockChange={setHasBottomDock}
+            onTestActiveChange={setPracticeTestActive}
+          />
+        ) : route === 'live' ? (
+          <LivePlayPage
+            onFullScreenModeChange={setLiveFullScreen}
+            onGameJoinedChange={setLiveGameJoined}
+          />
+        ) : route === 'contact' ? (
+          <ContactPage />
+        ) : !authChecked ? (
+          <div className="max-w-md mx-auto py-20">
+            <BrandLoader size="md" />
+          </div>
+        ) : isFullyAuthenticatedAdmin && adminUser ? (
+          <AdminLayout
+            adminUser={adminUser}
+            onSignedOut={() => {
+              setAdminUser(null);
+              setIdleLogoutNotice(false);
+            }}
+            snowfallEnabled={snowfallEnabled}
+            snowfallBusy={snowfallBusy}
+            onToggleSnowfall={(next) => void handleToggleSnowfall(next)}
+            snowCapsEnabled={snowCapsEnabled}
+            snowCapsDbReady={snowCapsDbReady}
+            snowCapsBusy={snowCapsBusy}
+            onToggleSnowCaps={(next) => void handleToggleSnowCaps(next)}
+            announcement={announcement}
+            announcementDbReady={announcementDbReady}
+            announcementBusy={announcementBusy}
+            onSaveAnnouncement={(next) => handleSaveAnnouncement(next)}
+            appearance={appearance}
+            appearanceDbReady={appearanceDbReady}
+            appearanceBusy={appearanceBusy}
+            onSaveAppearance={(next) => handleSaveAppearance(next)}
           />
         ) : (
-          <JoinPage
-            savedSession={savedSession}
-            onResumeSaved={() => {
-              if (savedSession) setActiveStudentSession(savedSession);
+          <AdminLoginPage
+            pendingMfaUser={adminUser?.mfaRequired ? adminUser : null}
+            idleLogoutNotice={idleLogoutNotice}
+            onSignedIn={(user) => {
+              setIdleLogoutNotice(false);
+              setAdminUser(user);
             }}
-            onClearSaved={handleClearSaved}
-            onJoined={handleJoined}
-            onOpenPracticeQuiz={handleOpenPracticeQuiz}
-            onOpenAllPractice={() => navigate('practice')}
-            onOpenLiveArena={handleOpenLiveArena}
-            onOpenContact={() => navigate('contact')}
+            onCancelMfa={() => void handleAdminSignOut()}
           />
-        )
-      ) : route === 'practice' ? (
-        <PracticePage
-          initialQuizId={selectedPracticeQuizId}
-          onClearInitialQuiz={() => setSelectedPracticeQuizId(null)}
-          onActiveDockChange={setHasBottomDock}
-          onTestActiveChange={setPracticeTestActive}
-        />
-      ) : route === 'live' ? (
-        <LivePlayPage
-          onFullScreenModeChange={setLiveFullScreen}
-          onGameJoinedChange={setLiveGameJoined}
-        />
-      ) : route === 'contact' ? (
-        <ContactPage />
-      ) : !authChecked ? (
-        <div className="max-w-md mx-auto py-20">
-          <BrandLoader size="md" />
-        </div>
-      ) : isFullyAuthenticatedAdmin && adminUser ? (
-        <AdminLayout
-          adminUser={adminUser}
-          onSignedOut={() => {
-            setAdminUser(null);
-            setIdleLogoutNotice(false);
-          }}
-          snowfallEnabled={snowfallEnabled}
-          snowfallDbReady={snowfallDbReady}
-          snowfallBusy={snowfallBusy}
-          onToggleSnowfall={(next) => void handleToggleSnowfall(next)}
-          snowCapsEnabled={snowCapsEnabled}
-          snowCapsDbReady={snowCapsDbReady}
-          snowCapsBusy={snowCapsBusy}
-          onToggleSnowCaps={(next) => void handleToggleSnowCaps(next)}
-          announcement={announcement}
-          announcementDbReady={announcementDbReady}
-          announcementBusy={announcementBusy}
-          onSaveAnnouncement={(next) => handleSaveAnnouncement(next)}
-        />
-      ) : (
-        <AdminLoginPage
-          pendingMfaUser={adminUser?.mfaRequired ? adminUser : null}
-          idleLogoutNotice={idleLogoutNotice}
-          onSignedIn={(user) => {
-            setIdleLogoutNotice(false);
-            setAdminUser(user);
-          }}
-          onCancelMfa={() => void handleAdminSignOut()}
-        />
-      )}
+        )}
 
-      {!hideChrome && <ScrollToTopButton hasBottomDock={hasBottomDock} />}
+        {!hideChrome && <ScrollToTopButton hasBottomDock={hasBottomDock} />}
       </div>
     </SnowCapsProvider>
   );

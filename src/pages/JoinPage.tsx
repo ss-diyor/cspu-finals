@@ -24,6 +24,8 @@ interface JoinPageProps {
   onOpenAllPractice: () => void;
   onOpenLiveArena: (pin?: string) => void;
   onOpenContact: () => void;
+  homeBadgeOverride?: string;
+  footerNoteOverride?: string;
 }
 
 export const JoinPage: React.FC<JoinPageProps> = ({
@@ -35,6 +37,8 @@ export const JoinPage: React.FC<JoinPageProps> = ({
   onOpenAllPractice,
   onOpenLiveArena,
   onOpenContact,
+  homeBadgeOverride,
+  footerNoteOverride,
 }) => {
   const { t, errorText } = useI18n();
 
@@ -173,7 +177,7 @@ export const JoinPage: React.FC<JoinPageProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#E7EEF6] text-[#1D3557] font-mono-tabular text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-wider">
             <span className="w-2 h-2 rounded-full bg-[#17A673] contact-status-dot shrink-0" />
-            <span className="truncate">{t.home.eyebrow}</span>
+            <span className="truncate">{homeBadgeOverride?.trim() || t.home.eyebrow}</span>
           </span>
 
           <button
@@ -401,7 +405,7 @@ export const JoinPage: React.FC<JoinPageProps> = ({
             <BrandLogo mode="static" className="w-8 h-8 shrink-0" />
             <div>
               <div className="font-academic font-bold text-sm text-[#181A1F]">{t.app.title}</div>
-              <div className="text-xs text-[#767D8A]">{t.home.footerInst}</div>
+              <div className="text-xs text-[#767D8A]">{footerNoteOverride?.trim() || t.home.footerInst}</div>
             </div>
           </div>
 

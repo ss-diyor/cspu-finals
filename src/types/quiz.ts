@@ -762,3 +762,22 @@ export interface BackupRestoreReport {
   questionsAdded: number;
   remindersAdded: number;
 }
+
+export type SeasonalEffectMode = 'none' | 'snow' | 'spring' | 'autumn' | 'celebration';
+export type BrandAccentPreset = 'navy' | 'emerald' | 'burgundy' | 'slate';
+
+export interface SiteAppearanceConfig {
+  seasonal_effect: SeasonalEffectMode;
+  brand_accent: BrandAccentPreset;
+  countdown_enabled: boolean;
+  countdown_label: string;
+  countdown_target_at: string | null;
+  home_badge_override: string;
+  department_subtitle: string;
+  footer_note_override: string;
+  maintenance_enabled: boolean;
+  maintenance_title: string;
+  maintenance_message: string;
+  maintenance_eta: string;
+  updated_at: string | null;
+}

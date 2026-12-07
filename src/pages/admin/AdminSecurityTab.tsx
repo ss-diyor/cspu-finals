@@ -5,8 +5,6 @@ import type {
   AdminMfaFactor,
   AdminSecurityStatus,
   AdminUser,
-  AnnouncementBannerConfig,
-  AnnouncementTone,
 } from '../../types/quiz';
 import { quizService } from '../../services/quizService';
 import {
@@ -17,55 +15,15 @@ import {
 import { formatDateTime } from '../../lib/format';
 import { BrandLoader } from '../../components/BrandLoader';
 import { AdminAuditLogPanel } from '../../components/AdminAuditLogPanel';
-import { AnnouncementBanner } from '../../components/AnnouncementBanner';
-import { ToggleSwitch } from '../../components/ToggleSwitch';
-import { SnowflakeIcon } from '../../components/SnowfallOverlay';
-import { SnowCapIcon, SnowCapWrap } from '../../components/SnowCap';
 
 interface AdminSecurityTabProps {
   adminUser: AdminUser;
   onSignedOut: () => void;
-  snowfallEnabled: boolean;
-  snowfallDbReady: boolean;
-  snowfallBusy: boolean;
-  onToggleSnowfall: (next: boolean) => void;
-  snowCapsEnabled: boolean;
-  snowCapsDbReady: boolean;
-  snowCapsBusy: boolean;
-  onToggleSnowCaps: (next: boolean) => void;
-  announcement: AnnouncementBannerConfig;
-  announcementDbReady: boolean;
-  announcementBusy: boolean;
-  onSaveAnnouncement: (next: Omit<AnnouncementBannerConfig, 'updated_at'>) => Promise<void>;
-}
-
-function isoToDatetimeLocal(iso: string | null): string {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  const h = String(d.getHours()).padStart(2, '0');
-  const min = String(d.getMinutes()).padStart(2, '0');
-  return `${y}-${m}-${day}T${h}:${min}`;
 }
 
 export const AdminSecurityTab: React.FC<AdminSecurityTabProps> = ({
   adminUser,
   onSignedOut,
-  snowfallEnabled,
-  snowfallDbReady,
-  snowfallBusy,
-  onToggleSnowfall,
-  snowCapsEnabled,
-  snowCapsDbReady,
-  snowCapsBusy,
-  onToggleSnowCaps,
-  announcement,
-  announcementDbReady,
-  announcementBusy,
-  onSaveAnnouncement,
 }) => {
   const { t, locale, errorText } = useI18n();
   const [loading, setLoading] = useState(true);
@@ -77,47 +35,6 @@ export const AdminSecurityTab: React.FC<AdminSecurityTabProps> = ({
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-
-  // Announcement Banner draft state
-  const [bannerEnabled, setBannerEnabled] = useState<boolean>(announcement.enabled);
-  const [bannerTitle, setBannerTitle] = useState<string>(announcement.title);
-  const [bannerMessage, setBannerMessage] = useState<string>(announcement.message);
-  const [bannerTone, setBannerTone] = useState<AnnouncementTone>(announcement.tone);
-  const [bannerLinkLabel, setBannerLinkLabel] = useState<string>(announcement.link_label);
-  const [bannerLinkUrl, setBannerLinkUrl] = useState<string>(announcement.link_url);
-  const [bannerDismissible, setBannerDismissible] = useState<boolean>(announcement.dismissible);
-  const [bannerExpiresLocal, setBannerExpiresLocal] = useState<string>(() =>
-    isoToDatetimeLocal(announcement.expires_at)
-  );
-  const [bannerSavedNotice, setBannerSavedNotice] = useState(false);
-
-  useEffect(() => {
-    setBannerEnabled(announcement.enabled);
-    setBannerTitle(announcement.title);
-    setBannerMessage(announcement.message);
-    setBannerTone(announcement.tone);
-    setBannerLinkLabel(announcement.link_label);
-    setBannerLinkUrl(announcement.link_url);
-    setBannerDismissible(announcement.dismissible);
-    setBannerExpiresLocal(isoToDatetimeLocal(announcement.expires_at));
-  }, [announcement]);
-
-  const handleSubmitBanner = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const expiresIso = bannerExpiresLocal ? new Date(bannerExpiresLocal).toISOString() : null;
-    await onSaveAnnouncement({
-      enabled: bannerEnabled,
-      title: bannerTitle.trim(),
-      message: bannerMessage.trim(),
-      tone: bannerTone,
-      link_label: bannerLinkLabel.trim(),
-      link_url: bannerLinkUrl.trim(),
-      dismissible: bannerDismissible,
-      expires_at: expiresIso && !Number.isNaN(Date.parse(expiresIso)) ? expiresIso : null,
-    });
-    setBannerSavedNotice(true);
-    window.setTimeout(() => setBannerSavedNotice(false), 2600);
-  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -444,250 +361,6 @@ export const AdminSecurityTab: React.FC<AdminSecurityTabProps> = ({
               </div>
             </div>
           </form>
-        )}
-      </div>
-
-      {/* Global Site-Wide Announcement Banner */}
-      <form onSubmit={handleSubmitBanner} className="sheet rounded-lg p-6 sm:p-8 space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="space-y-1">
-            <h2 className="font-academic text-xl font-semibold text-[#181A1F]">
-              {t.announcement.cardTitle}
-            </h2>
-            <p className="text-xs sm:text-sm text-[#4E5563] max-w-2xl leading-relaxed">
-              {t.announcement.cardLead}
-            </p>
-          </div>
-          {announcementDbReady && !quizService.isDemo && (
-            <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[#E5F2EC] text-[#1F6B48]">
-              {t.announcement.dbSynced}
-            </span>
-          )}
-        </div>
-
-        <ToggleSwitch
-          checked={bannerEnabled}
-          disabled={announcementBusy}
-          onChange={setBannerEnabled}
-          label={bannerEnabled ? t.announcement.statusActive : t.announcement.statusInactive}
-          description={t.announcement.enableDesc}
-        />
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-[#4E5563] mb-1.5">
-              {t.announcement.badgeTitleLabel}
-            </label>
-            <input
-              type="text"
-              maxLength={140}
-              value={bannerTitle}
-              onChange={(e) => setBannerTitle(e.target.value)}
-              placeholder={t.announcement.badgeTitlePlaceholder}
-              className="field-input text-sm"
-            />
-          </div>
-
-          <div className="md:col-span-2">
-            <label className="block text-xs font-semibold uppercase tracking-wider text-[#4E5563] mb-1.5">
-              {t.announcement.messageLabel}
-            </label>
-            <input
-              type="text"
-              maxLength={400}
-              value={bannerMessage}
-              onChange={(e) => setBannerMessage(e.target.value)}
-              placeholder={t.announcement.messagePlaceholder}
-              className="field-input text-sm"
-            />
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-[#4E5563] mb-1.5">
-              {t.announcement.toneLabel}
-            </label>
-            <div className="grid grid-cols-2 gap-1.5">
-              {(['info', 'success', 'warning', 'urgent'] as AnnouncementTone[]).map((tone) => {
-                const active = bannerTone === tone;
-                const toneLabels: Record<AnnouncementTone, string> = {
-                  info: t.announcement.toneInfo,
-                  success: t.announcement.toneSuccess,
-                  warning: t.announcement.toneWarning,
-                  urgent: t.announcement.toneUrgent,
-                };
-                return (
-                  <button
-                    key={tone}
-                    type="button"
-                    onClick={() => setBannerTone(tone)}
-                    className={`px-2.5 py-2 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
-                      active
-                        ? 'bg-[#1D3557] text-[#FFFFFF]'
-                        : 'bg-[#EFEDE6] text-[#4E5563] hover:text-[#181A1F]'
-                    }`}
-                  >
-                    {toneLabels[tone]}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-[#4E5563] mb-1.5">
-              {t.announcement.linkLabelField}
-            </label>
-            <input
-              type="text"
-              maxLength={60}
-              value={bannerLinkLabel}
-              onChange={(e) => setBannerLinkLabel(e.target.value)}
-              placeholder={t.announcement.linkLabelPlaceholder}
-              className="field-input text-sm"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-[#4E5563] mb-1.5">
-              {t.announcement.linkUrlField}
-            </label>
-            <input
-              type="text"
-              maxLength={300}
-              value={bannerLinkUrl}
-              onChange={(e) => setBannerLinkUrl(e.target.value)}
-              placeholder="/practice"
-              className="field-input font-mono-tabular text-sm"
-            />
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
-          <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-[#4E5563] mb-1.5">
-              {t.announcement.expiresLabel}
-            </label>
-            <input
-              type="datetime-local"
-              value={bannerExpiresLocal}
-              onChange={(e) => setBannerExpiresLocal(e.target.value)}
-              className="field-input font-mono-tabular text-sm"
-            />
-          </div>
-
-          <ToggleSwitch
-            checked={bannerDismissible}
-            onChange={setBannerDismissible}
-            label={t.announcement.dismissibleLabel}
-          />
-        </div>
-
-        {(bannerTitle.trim() || bannerMessage.trim()) && (
-          <div className="space-y-1.5">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#767D8A]">
-              {t.announcement.livePreviewLabel}
-            </div>
-            <AnnouncementBanner
-              preview
-              config={{
-                enabled: true,
-                title: bannerTitle,
-                message: bannerMessage,
-                tone: bannerTone,
-                link_label: bannerLinkLabel,
-                link_url: bannerLinkUrl,
-                dismissible: bannerDismissible,
-                expires_at: null,
-                updated_at: 'preview',
-              }}
-            />
-          </div>
-        )}
-
-        {!announcementDbReady && !quizService.isDemo && (
-          <div className="rounded-lg bg-[#F7EFE1] text-[#9A6316] px-4 py-2.5 text-xs leading-relaxed">
-            {t.announcement.dbLocalNote}
-          </div>
-        )}
-
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-          <div className="text-xs text-[#1F6B48] font-medium">
-            {bannerSavedNotice ? t.announcement.savedNotice : ''}
-          </div>
-          <button type="submit" disabled={announcementBusy} className="btn-primary text-sm">
-            {announcementBusy ? t.app.saving : t.announcement.saveBtn}
-          </button>
-        </div>
-      </form>
-
-      {/* Global Site Visual Settings: Snowfall & Button Snow Caps */}
-      <div className="sheet rounded-lg p-6 sm:p-8 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="inline-flex items-center gap-2.5">
-            <span className="w-8 h-8 rounded-lg bg-[#E7EEF6] text-[#1D3557] inline-flex items-center justify-center shrink-0">
-              <SnowflakeIcon className="w-4 h-4" />
-            </span>
-            <h2 className="font-academic text-xl font-semibold text-[#181A1F]">
-              {t.adminPro.snowCardTitle}
-            </h2>
-          </div>
-
-          {snowfallDbReady && snowCapsDbReady && !quizService.isDemo && (
-            <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[#E5F2EC] text-[#1F6B48]">
-              {t.adminPro.snowDbSynced}
-            </span>
-          )}
-        </div>
-
-        <ToggleSwitch
-          checked={snowfallEnabled}
-          disabled={snowfallBusy}
-          onChange={onToggleSnowfall}
-          label={`${t.adminPro.snowLabel}: ${snowfallEnabled ? t.adminPro.snowOn : t.adminPro.snowOff}`}
-          description={t.adminPro.snowCardDesc}
-        />
-
-        <div className="surface-subtle rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex-1 min-w-0">
-            <div className="inline-flex items-center gap-2 mb-1.5">
-              <SnowCapIcon className="w-4 h-4 text-[#1D3557] shrink-0" />
-              <span className="text-xs font-semibold uppercase tracking-wider text-[#4E5563]">
-                {t.adminPro.snowCapsLabel}
-              </span>
-            </div>
-            <ToggleSwitch
-              checked={snowCapsEnabled}
-              disabled={snowCapsBusy}
-              onChange={onToggleSnowCaps}
-              label={`${t.adminPro.snowCapsLabel}: ${snowCapsEnabled ? t.adminPro.snowOn : t.adminPro.snowOff}`}
-              description={t.adminPro.snowCapsCardDesc}
-            />
-          </div>
-
-          <div className="shrink-0 pt-2 sm:pt-0">
-            <SnowCapWrap
-              variant="button"
-              enabled={snowCapsEnabled}
-              className="relative inline-flex"
-            >
-              <button
-                type="button"
-                onClick={() => onToggleSnowCaps(!snowCapsEnabled)}
-                disabled={snowCapsBusy}
-                className="btn-primary min-h-[42px] px-5 text-xs font-semibold cursor-pointer"
-              >
-                {t.adminPro.snowCapsPreviewBtn}
-              </button>
-            </SnowCapWrap>
-          </div>
-        </div>
-
-        {(!snowfallDbReady || !snowCapsDbReady) && !quizService.isDemo && (
-          <div className="rounded-lg bg-[#F7EFE1] text-[#9A6316] px-4 py-2.5 text-xs leading-relaxed">
-            {t.adminPro.snowDbLocalNote}
-          </div>
         )}
       </div>
 

@@ -20,6 +20,13 @@
             document.documentElement.classList.add('dark');
             document.documentElement.style.colorScheme = 'dark';
           }
+          var rawApp = localStorage.getItem('cspu_finals_site_appearance_v1');
+          if (rawApp) {
+            var parsedApp = JSON.parse(rawApp);
+            if (parsedApp && parsedApp.brand_accent && parsedApp.brand_accent !== 'navy') {
+              document.documentElement.setAttribute('data-accent', parsedApp.brand_accent);
+            }
+          }
         } catch (e) {}
       })();
     </script>

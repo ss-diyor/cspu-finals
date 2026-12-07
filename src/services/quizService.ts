@@ -37,6 +37,7 @@ import type {
   RecordPracticeRunInput,
   SessionMode,
   SessionStatistics,
+  SiteAppearanceConfig,
   StudentSessionState,
   SubmitContactInput,
   SubmitContactResult,
@@ -189,6 +190,13 @@ export interface QuizService {
     config: Omit<AnnouncementBannerConfig, 'updated_at'>
   ): Promise<{ config: AnnouncementBannerConfig; dbReady: boolean }>;
   subscribeAnnouncementBanner(onChange: (config: AnnouncementBannerConfig) => void): () => void;
+
+  // Global Site Appearance Studio (Seasonal Effects, Brand Accent, Countdown, Branding, Maintenance)
+  getSiteAppearance(): Promise<{ config: SiteAppearanceConfig; dbReady: boolean; hasStoredRow: boolean }>;
+  setSiteAppearance(
+    config: Omit<SiteAppearanceConfig, 'updated_at'>
+  ): Promise<{ config: SiteAppearanceConfig; dbReady: boolean }>;
+  subscribeSiteAppearance(onChange: (config: SiteAppearanceConfig) => void): () => void;
 
   // Open Practice Analytics
   recordOpenPracticeRun(input: RecordPracticeRunInput): Promise<void>;

@@ -13,6 +13,7 @@ interface AppHeaderProps {
   onNavigate: (target: AppRoute) => void;
   adminUser: AdminUser | null;
   onAdminSignOut: () => void;
+  subtitleOverride?: string;
 }
 
 const LOCALES: Array<{ code: Locale; label: string }> = [
@@ -230,6 +231,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   onNavigate,
   adminUser,
   onAdminSignOut,
+  subtitleOverride,
 }) => {
   const { locale, setLocale, t } = useI18n();
   const { theme, toggleTheme } = useTheme();
@@ -272,7 +274,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                 {t.app.title}
               </span>
               <span className="block text-[11px] sm:text-xs text-[#767D8A] leading-tight mt-0.5 truncate">
-                {t.app.subtitle}
+                {subtitleOverride?.trim() || t.app.subtitle}
               </span>
             </span>
           </button>

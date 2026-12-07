@@ -21,6 +21,7 @@ export type AdminNavSection =
   | 'calendar'
   | 'live'
   | 'classroom'
+  | 'appearance'
   | 'messages'
   | 'security';
 

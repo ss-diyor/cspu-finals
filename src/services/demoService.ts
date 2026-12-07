@@ -39,6 +39,7 @@ import type {
   RecordPracticeRunInput,
   SessionMode,
   SessionStatistics,
+  SiteAppearanceConfig,
   StudentSessionState,
   SubmitContactInput,
   SubmitContactResult,
@@ -55,6 +56,10 @@ import {
   DEFAULT_ANNOUNCEMENT_BANNER,
   normalizeAnnouncementBanner,
 } from '../lib/backupAndRoster';
+import {
+  DEFAULT_SITE_APPEARANCE,
+  normalizeSiteAppearance,
+} from '../lib/siteAppearance';
 
 const STORE_KEY = 'cspu_finals_demo_store_v1';
 const AUTH_KEY = 'cspu_finals_demo_admin';
@@ -2620,6 +2625,66 @@ export const demoService: QuizService = {
     window.addEventListener('cspu:announcement-change', onCustom);
     return () => {
       window.removeEventListener('cspu:announcement-change', onCustom);
+    };
+  },
+
+  async getSiteAppearance(): Promise<{
+    config: SiteAppearanceConfig;
+    dbReady: boolean;
+    hasStoredRow: boolean;
+  }> {
+    try {
+      const raw = localStorage.getItem('cspu_finals_site_appearance_v1');
+      if (raw) {
+        return {
+          config: normalizeSiteAppearance(JSON.parse(raw)),
+          dbReady: true,
+          hasStoredRow: true,
+        };
+      }
+    } catch {
+      // ignore
+    }
+    return { config: { ...DEFAULT_SITE_APPEARANCE }, dbReady: true, hasStoredRow: false };
+  },
+
+  async setSiteAppearance(
+    input: Omit<SiteAppearanceConfig, 'updated_at'>
+  ): Promise<{ config: SiteAppearanceConfig; dbReady: boolean }> {
+    const nextConfig = normalizeSiteAppearance({
+      ...input,
+      updated_at: new Date().toISOString(),
+    });
+    try {
+      localStorage.setItem('cspu_finals_site_appearance_v1', JSON.stringify(nextConfig));
+      window.dispatchEvent(
+        new CustomEvent<SiteAppearanceConfig>('cspu:site-appearance-change', { detail: nextConfig })
+      );
+    } catch {
+      // ignore
+    }
+    return { config: nextConfig, dbReady: true };
+  },
+
+  subscribeSiteAppearance(onChange: (config: SiteAppearanceConfig) => void): () => void {
+    const onCustom = (e: Event) => {
+      const detail = (e as CustomEvent<SiteAppearanceConfig>).detail;
+      if (detail && typeof detail === 'object') onChange(normalizeSiteAppearance(detail));
+    };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === 'cspu_finals_site_appearance_v1' && e.newValue) {
+        try {
+          onChange(normalizeSiteAppearance(JSON.parse(e.newValue)));
+        } catch {
+          // ignore
+        }
+      }
+    };
+    window.addEventListener('cspu:site-appearance-change', onCustom);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener('cspu:site-appearance-change', onCustom);
+      window.removeEventListener('storage', onStorage);
     };
   },
 

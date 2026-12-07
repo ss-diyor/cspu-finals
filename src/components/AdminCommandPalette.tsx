@@ -83,6 +83,7 @@ export const AdminCommandPalette: React.FC<AdminCommandPaletteProps> = ({
       { id: 'calendar', label: t.admin.navCalendar },
       { id: 'live', label: t.admin.navLive },
       { id: 'classroom', label: t.admin.navClassroom },
+      { id: 'appearance', label: t.admin.navAppearance },
       { id: 'messages', label: t.admin.navMessages },
       { id: 'security', label: t.admin.navSecurity },
     ];

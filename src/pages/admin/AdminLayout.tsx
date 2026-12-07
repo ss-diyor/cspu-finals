@@ -1,6 +1,11 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useI18n } from '../../i18n';
-import type { AdminUser, AnnouncementBannerConfig, Group } from '../../types/quiz';
+import type {
+  AdminUser,
+  AnnouncementBannerConfig,
+  Group,
+  SiteAppearanceConfig,
+} from '../../types/quiz';
 import { quizService } from '../../services/quizService';
 import { AdminOverviewTab, type AdminNavSection } from './AdminOverviewTab';
 import { GroupsTab } from './GroupsTab';
@@ -13,6 +18,7 @@ import { OpenPracticeAnalyticsTab } from './OpenPracticeAnalyticsTab';
 import { ExamCalendarTab } from './ExamCalendarTab';
 import { LiveArenaTab } from './LiveArenaTab';
 import { ClassroomToolsTab } from './ClassroomToolsTab';
+import { AdminAppearanceTab } from './AdminAppearanceTab';
 import { AdminSecurityTab } from './AdminSecurityTab';
 import { MessagesTab } from './MessagesTab';
 import { AdminCommandPalette } from '../../components/AdminCommandPalette';
@@ -38,6 +44,7 @@ type AdminView =
   | { tab: 'calendar' }
   | { tab: 'live' }
   | { tab: 'classroom' }
+  | { tab: 'appearance' }
   | { tab: 'messages' }
   | { tab: 'security' };
 
@@ -73,7 +80,6 @@ interface AdminLayoutProps {
   adminUser: AdminUser;
   onSignedOut: () => void;
   snowfallEnabled: boolean;
-  snowfallDbReady: boolean;
   snowfallBusy: boolean;
   onToggleSnowfall: (next: boolean) => void;
   snowCapsEnabled: boolean;
@@ -84,13 +90,16 @@ interface AdminLayoutProps {
   announcementDbReady: boolean;
   announcementBusy: boolean;
   onSaveAnnouncement: (next: Omit<AnnouncementBannerConfig, 'updated_at'>) => Promise<void>;
+  appearance: SiteAppearanceConfig;
+  appearanceDbReady: boolean;
+  appearanceBusy: boolean;
+  onSaveAppearance: (next: Omit<SiteAppearanceConfig, 'updated_at'>) => Promise<void>;
 }
 
 export const AdminLayout: React.FC<AdminLayoutProps> = ({
   adminUser,
   onSignedOut,
   snowfallEnabled,
-  snowfallDbReady,
   snowfallBusy,
   onToggleSnowfall,
   snowCapsEnabled,
@@ -101,6 +110,10 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
   announcementDbReady,
   announcementBusy,
   onSaveAnnouncement,
+  appearance,
+  appearanceDbReady,
+  appearanceBusy,
+  onSaveAppearance,
 }) => {
   const { t } = useI18n();
   const [view, setView] = useState<AdminView>({ tab: 'overview' });
@@ -189,11 +202,13 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                 ? 'live'
                 : view.tab === 'classroom'
                   ? 'classroom'
-                  : view.tab === 'messages'
-                    ? 'messages'
-                    : view.tab === 'security'
-                      ? 'security'
-                      : 'sessions';
+                  : view.tab === 'appearance'
+                    ? 'appearance'
+                    : view.tab === 'messages'
+                      ? 'messages'
+                      : view.tab === 'security'
+                        ? 'security'
+                        : 'sessions';
 
   const navItems: AdminNavItemDef[] = [
     { id: 'overview', label: t.admin.navOverview },
@@ -204,6 +219,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     { id: 'calendar', label: t.admin.navCalendar },
     { id: 'live', label: t.admin.navLive },
     { id: 'classroom', label: t.admin.navClassroom },
+    { id: 'appearance', label: t.admin.navAppearance },
     { id: 'messages', label: t.admin.navMessages, badge: unreadMessages },
     { id: 'security', label: t.admin.navSecurity },
   ];
@@ -312,16 +328,12 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
 
       {view.tab === 'classroom' && <ClassroomToolsTab />}
 
-      {view.tab === 'messages' && <MessagesTab onUnreadCountChange={setUnreadMessages} />}
-
-      {view.tab === 'security' && (
-        <AdminSecurityTab
-          adminUser={adminUser}
-          onSignedOut={onSignedOut}
-          snowfallEnabled={snowfallEnabled}
-          snowfallDbReady={snowfallDbReady}
-          snowfallBusy={snowfallBusy}
-          onToggleSnowfall={onToggleSnowfall}
+      {view.tab === 'appearance' && (
+        <AdminAppearanceTab
+          appearance={appearance}
+          appearanceDbReady={appearanceDbReady}
+          appearanceBusy={appearanceBusy}
+          onSaveAppearance={onSaveAppearance}
           snowCapsEnabled={snowCapsEnabled}
           snowCapsDbReady={snowCapsDbReady}
           snowCapsBusy={snowCapsBusy}
@@ -331,6 +343,12 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
           announcementBusy={announcementBusy}
           onSaveAnnouncement={onSaveAnnouncement}
         />
+      )}
+
+      {view.tab === 'messages' && <MessagesTab onUnreadCountChange={setUnreadMessages} />}
+
+      {view.tab === 'security' && (
+        <AdminSecurityTab adminUser={adminUser} onSignedOut={onSignedOut} />
       )}
     </>
   );

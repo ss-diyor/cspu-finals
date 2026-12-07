@@ -9,6 +9,10 @@ import {
   DEFAULT_ANNOUNCEMENT_BANNER,
   normalizeAnnouncementBanner,
 } from '../lib/backupAndRoster';
+import {
+  DEFAULT_SITE_APPEARANCE,
+  normalizeSiteAppearance,
+} from '../lib/siteAppearance';
 import type {
   AdminAuditCategory,
   AdminAuditListResult,
@@ -50,6 +54,7 @@ import type {
   RecordPracticeRunInput,
   SessionMode,
   SessionStatistics,
+  SiteAppearanceConfig,
   StudentSessionState,
   SubmitContactInput,
   SubmitContactResult,
@@ -1781,6 +1786,139 @@ export const supabaseService: QuizService = {
     };
   },
 
+  // Global Site Appearance Studio
+  async getSiteAppearance(): Promise<{
+    config: SiteAppearanceConfig;
+    dbReady: boolean;
+    hasStoredRow: boolean;
+  }> {
+    const client = requireClient();
+    const { data, error } = await client
+      .from('site_settings')
+      .select('value_json, updated_at')
+      .eq('key', 'site_appearance')
+      .maybeSingle();
+
+    if (error) {
+      return { config: readLocalAppearance(), dbReady: false, hasStoredRow: false };
+    }
+    if (!data) {
+      return { config: readLocalAppearance(), dbReady: true, hasStoredRow: false };
+    }
+    const row = data as { value_json?: unknown; updated_at?: string };
+    if (row.value_json && typeof row.value_json === 'object') {
+      const cfg = normalizeSiteAppearance({
+        ...(row.value_json as Record<string, unknown>),
+        updated_at:
+          (row.value_json as Record<string, unknown>).updated_at ?? row.updated_at ?? null,
+      });
+      writeLocalAppearance(cfg);
+      return { config: cfg, dbReady: true, hasStoredRow: true };
+    }
+    return { config: readLocalAppearance(), dbReady: true, hasStoredRow: false };
+  },
+
+  async setSiteAppearance(
+    input: Omit<SiteAppearanceConfig, 'updated_at'>
+  ): Promise<{ config: SiteAppearanceConfig; dbReady: boolean }> {
+    const nowIso = new Date().toISOString();
+    const nextConfig = normalizeSiteAppearance({
+      ...input,
+      updated_at: nowIso,
+    });
+    writeLocalAppearance(nextConfig);
+    emitAppearanceEvent(nextConfig);
+
+    const client = requireClient();
+    const { error } = await client.from('site_settings').upsert(
+      {
+        key: 'site_appearance',
+        value_bool: true,
+        value_json: nextConfig,
+        updated_at: nowIso,
+      },
+      { onConflict: 'key' }
+    );
+
+    void this.logAdminAction({
+      category: 'system',
+      action: 'site_appearance_updated',
+      targetType: 'site_setting',
+      targetId: 'site_appearance',
+      targetLabel: `${nextConfig.seasonal_effect} · ${nextConfig.brand_accent}${
+        nextConfig.maintenance_enabled ? ' · maintenance' : ''
+      }`,
+    });
+
+    if (error) {
+      return { config: nextConfig, dbReady: false };
+    }
+    return { config: nextConfig, dbReady: true };
+  },
+
+  subscribeSiteAppearance(onChange: (config: SiteAppearanceConfig) => void): () => void {
+    const onCustom = (e: Event) => {
+      const detail = (e as CustomEvent<SiteAppearanceConfig>).detail;
+      if (detail && typeof detail === 'object') onChange(normalizeSiteAppearance(detail));
+    };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === LOCAL_APPEARANCE_KEY && e.newValue) {
+        try {
+          onChange(normalizeSiteAppearance(JSON.parse(e.newValue)));
+        } catch {
+          // ignore
+        }
+      }
+    };
+    window.addEventListener(APPEARANCE_EVENT_NAME, onCustom);
+    window.addEventListener('storage', onStorage);
+
+    let channel: ReturnType<ReturnType<typeof requireClient>['channel']> | null = null;
+    try {
+      const client = requireClient();
+      channel = client
+        .channel('site-settings-appearance')
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'site_settings',
+            filter: 'key=eq.site_appearance',
+          },
+          (payload) => {
+            const nextRow = payload.new as { value_json?: unknown; updated_at?: string } | null;
+            if (nextRow && nextRow.value_json && typeof nextRow.value_json === 'object') {
+              const cfg = normalizeSiteAppearance({
+                ...(nextRow.value_json as Record<string, unknown>),
+                updated_at:
+                  (nextRow.value_json as Record<string, unknown>).updated_at ??
+                  nextRow.updated_at ??
+                  null,
+              });
+              writeLocalAppearance(cfg);
+              onChange(cfg);
+            }
+          }
+        )
+        .subscribe();
+    } catch {
+      // Realtime optional if migration_022/023 not yet applied
+    }
+
+    return () => {
+      window.removeEventListener(APPEARANCE_EVENT_NAME, onCustom);
+      window.removeEventListener('storage', onStorage);
+      if (channel) {
+        try {
+          void requireClient().removeChannel(channel);
+        } catch {
+          // ignore
+        }
+      }
+    };
+  },
+
   // Open Practice Analytics
   async recordOpenPracticeRun(input: RecordPracticeRunInput): Promise<void> {
     if (input.answered_count <= 0) return;
@@ -2214,6 +2352,8 @@ const LOCAL_SNOW_CAPS_KEY = 'cspu_finals_snow_caps_enabled_v1';
 const SNOW_CAPS_EVENT_NAME = 'cspu:snow-caps-change';
 const LOCAL_ANNOUNCEMENT_KEY = 'cspu_finals_announcement_v1';
 const ANNOUNCEMENT_EVENT_NAME = 'cspu:announcement-change';
+const LOCAL_APPEARANCE_KEY = 'cspu_finals_site_appearance_v1';
+const APPEARANCE_EVENT_NAME = 'cspu:site-appearance-change';
 const LOCAL_PRACTICE_RUNS_KEY = 'cspu_finals_open_practice_runs_v1';
 const LOCAL_ROSTER_KEY = 'cspu_finals_group_roster_v1';
 
@@ -2239,6 +2379,34 @@ function emitAnnouncementEvent(config: AnnouncementBannerConfig): void {
   try {
     window.dispatchEvent(
       new CustomEvent<AnnouncementBannerConfig>(ANNOUNCEMENT_EVENT_NAME, { detail: config })
+    );
+  } catch {
+    // ignore
+  }
+}
+
+function readLocalAppearance(): SiteAppearanceConfig {
+  try {
+    const raw = localStorage.getItem(LOCAL_APPEARANCE_KEY);
+    if (!raw) return { ...DEFAULT_SITE_APPEARANCE };
+    return normalizeSiteAppearance(JSON.parse(raw));
+  } catch {
+    return { ...DEFAULT_SITE_APPEARANCE };
+  }
+}
+
+function writeLocalAppearance(config: SiteAppearanceConfig): void {
+  try {
+    localStorage.setItem(LOCAL_APPEARANCE_KEY, JSON.stringify(config));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function emitAppearanceEvent(config: SiteAppearanceConfig): void {
+  try {
+    window.dispatchEvent(
+      new CustomEvent<SiteAppearanceConfig>(APPEARANCE_EVENT_NAME, { detail: config })
     );
   } catch {
     // ignore

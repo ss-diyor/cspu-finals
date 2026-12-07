@@ -74,6 +74,87 @@ html.dark {
   --fab-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
 }
 
+/* ============================================================================
+   Admin-Selectable Academic Brand Accent Palettes (Light + Dark)
+   ============================================================================ */
+
+:root[data-accent="emerald"] {
+  --accent: #1b5e4b;
+  --accent-hover: #134638;
+  --accent-text: #1b5e4b;
+  --accent-wash: #e3f2ec;
+  --accent-wash-strong: #cde7dd;
+  --accent-soft: #b2d7c8;
+}
+
+html.dark[data-accent="emerald"] {
+  --accent: #2e8b6f;
+  --accent-hover: #38a081;
+  --accent-text: #72d6b6;
+  --accent-wash: #162e27;
+  --accent-wash-strong: #1e3f35;
+  --accent-soft: #4ca388;
+}
+
+:root[data-accent="burgundy"] {
+  --accent: #6e2334;
+  --accent-hover: #541926;
+  --accent-text: #6e2334;
+  --accent-wash: #f5e6ea;
+  --accent-wash-strong: #ead2d8;
+  --accent-soft: #dbb4be;
+}
+
+html.dark[data-accent="burgundy"] {
+  --accent: #a64359;
+  --accent-hover: #bb526a;
+  --accent-text: #f09aac;
+  --accent-wash: #311a20;
+  --accent-wash-strong: #42222a;
+  --accent-soft: #bf6d80;
+}
+
+:root[data-accent="slate"] {
+  --accent: #2d3a4b;
+  --accent-hover: #1e2835;
+  --accent-text: #2d3a4b;
+  --accent-wash: #e8ecf1;
+  --accent-wash-strong: #d5dde7;
+  --accent-soft: #bac6d4;
+}
+
+html.dark[data-accent="slate"] {
+  --accent: #526780;
+  --accent-hover: #627a96;
+  --accent-text: #a9bdd6;
+  --accent-wash: #1e2630;
+  --accent-wash-strong: #293442;
+  --accent-soft: #758ca8;
+}
+
+html[data-accent] .bg-\[\#1D3557\] { background-color: var(--accent); }
+html[data-accent] .hover\:bg-\[\#142742\]:hover { background-color: var(--accent-hover); }
+html[data-accent] .text-\[\#1D3557\] { color: var(--accent-text); }
+html[data-accent] .hover\:text-\[\#1D3557\]:hover { color: var(--accent-text); }
+html[data-accent] .bg-\[\#E7EEF6\] { background-color: var(--accent-wash); }
+html[data-accent] .hover\:bg-\[\#E7EEF6\]:hover { background-color: var(--accent-wash); }
+html[data-accent] .hover\:bg-\[\#D5E2F0\]:hover { background-color: var(--accent-wash-strong); }
+html[data-accent] .bg-\[\#C9D6E8\] { background-color: var(--accent-soft); }
+
+html[data-accent] .btn-primary,
+html[data-accent].dark .btn-primary,
+html[data-accent] .lg-chip-active,
+html[data-accent].dark .lg-chip-active,
+html[data-accent] .lg-lens-accent,
+html[data-accent].dark .lg-lens-accent {
+  background-color: var(--accent);
+}
+
+html[data-accent] .btn-primary:hover:not(:disabled),
+html[data-accent].dark .btn-primary:hover:not(:disabled) {
+  background-color: var(--accent-hover);
+}
+
 @layer base {
   html {
     font-family: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
