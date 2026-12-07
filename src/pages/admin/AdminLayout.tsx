@@ -43,7 +43,7 @@ type AdminView =
   | { tab: 'sessions' }
   | { tab: 'session_monitor'; sessionId: string; returnGroup?: Group }
   | { tab: 'practice_stats' }
-  | { tab: 'item_lab' }
+  | { tab: 'item_lab'; quizId?: string }
   | { tab: 'certificates' }
   | { tab: 'calendar' }
   | { tab: 'live' }
@@ -301,7 +301,10 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       )}
 
       {view.tab === 'quizzes' && (
-        <QuizzesTab onEditQuiz={(quizId) => setView({ tab: 'quiz_editor', quizId })} />
+        <QuizzesTab
+          onEditQuiz={(quizId) => setView({ tab: 'quiz_editor', quizId })}
+          onOpenItemLab={(quizId) => setView({ tab: 'item_lab', quizId })}
+        />
       )}
 
       {view.tab === 'quiz_editor' && (
@@ -328,7 +331,10 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       {view.tab === 'practice_stats' && <OpenPracticeAnalyticsTab />}
 
       {view.tab === 'item_lab' && (
-        <ItemAnalyticsTab onEditQuiz={(quizId) => setView({ tab: 'quiz_editor', quizId })} />
+        <ItemAnalyticsTab
+          initialQuizId={view.quizId}
+          onEditQuiz={(quizId) => setView({ tab: 'quiz_editor', quizId })}
+        />
       )}
 
       {view.tab === 'certificates' && <CertificatesTab />}

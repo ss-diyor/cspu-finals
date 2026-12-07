@@ -7,6 +7,7 @@ import { BrandLoader } from '../../components/BrandLoader';
 import { LiquidSegmentedControl } from '../../components/LiquidSegmentedControl';
 
 interface ItemAnalyticsTabProps {
+  initialQuizId?: string;
   onEditQuiz: (quizId: string) => void;
 }
 
@@ -79,12 +80,15 @@ function downloadItemAnalyticsCsv(quizTitle: string, items: AggregatedQuestionIt
   URL.revokeObjectURL(url);
 }
 
-export const ItemAnalyticsTab: React.FC<ItemAnalyticsTabProps> = ({ onEditQuiz }) => {
+export const ItemAnalyticsTab: React.FC<ItemAnalyticsTabProps> = ({
+  initialQuizId,
+  onEditQuiz,
+}) => {
   const { t, errorText } = useI18n();
 
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
   const [sessions, setSessions] = useState<QuizSession[]>([]);
-  const [selectedQuizId, setSelectedQuizId] = useState<string>('');
+  const [selectedQuizId, setSelectedQuizId] = useState<string>(initialQuizId ?? '');
 
   const [loadingBase, setLoadingBase] = useState(true);
   const [loadingStats, setLoadingStats] = useState(false);

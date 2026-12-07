@@ -1,44 +1,149 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useI18n } from '../../i18n';
-import type { Quiz } from '../../types/quiz';
+import type { QuestionDraft, Quiz, QuizSession } from '../../types/quiz';
 import { quizService } from '../../services/quizService';
+import { formatDateTime } from '../../lib/format';
 import { Modal } from '../../components/Modal';
 import { ToggleSwitch } from '../../components/ToggleSwitch';
 import { BrandLoader } from '../../components/BrandLoader';
+import { LiquidSegmentedControl } from '../../components/LiquidSegmentedControl';
 
 interface QuizzesTabProps {
   onEditQuiz: (quizId: string) => void;
+  onOpenItemLab?: (quizId: string) => void;
 }
 
-export const QuizzesTab: React.FC<QuizzesTabProps> = ({ onEditQuiz }) => {
-  const { t, errorText } = useI18n();
+type QuizVisibilityFilter = 'all' | 'public' | 'private';
+type QuizSortMode = 'updated' | 'questions' | 'sessions' | 'title';
+
+interface QuizUsageStats {
+  sessions: number;
+  participants: number;
+}
+
+export const QuizzesTab: React.FC<QuizzesTabProps> = ({ onEditQuiz, onOpenItemLab }) => {
+  const { t, locale, errorText } = useI18n();
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
+  const [sessions, setSessions] = useState<QuizSession[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ text: string; quizId?: string } | null>(null);
+
   const [modalOpen, setModalOpen] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
 
+  // Filters & sorting
+  const [visibilityFilter, setVisibilityFilter] = useState<QuizVisibilityFilter>('all');
+  const [subjectFilter, setSubjectFilter] = useState<string>('all');
+  const [sortMode, setSortMode] = useState<QuizSortMode>('updated');
+  const [searchQuery, setSearchQuery] = useState('');
+
+  // Create quiz modal state
   const [title, setTitle] = useState('');
   const [subject, setSubject] = useState('');
   const [description, setDescription] = useState('');
   const [isPublic, setIsPublic] = useState(false);
   const [creating, setCreating] = useState(false);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      setQuizzes(await quizService.listQuizzes());
-      setError(null);
-    } catch (err) {
-      setError(errorText(err));
-    } finally {
-      setLoading(false);
-    }
-  }, [errorText]);
+  const load = useCallback(
+    async (silent = false) => {
+      if (silent) setRefreshing(true);
+      else setLoading(true);
+      try {
+        const [quizList, sessionList] = await Promise.all([
+          quizService.listQuizzes(),
+          quizService.listSessions().catch(() => [] as QuizSession[]),
+        ]);
+        setQuizzes(quizList);
+        setSessions(sessionList);
+        setError(null);
+      } catch (err) {
+        setError(errorText(err));
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [errorText]
+  );
 
   useEffect(() => {
-    void load();
+    void load(false);
   }, [load]);
+
+  const usageByQuiz = useMemo(() => {
+    const map = new Map<string, QuizUsageStats>();
+    for (const s of sessions) {
+      const prev = map.get(s.quiz_id) ?? { sessions: 0, participants: 0 };
+      map.set(s.quiz_id, {
+        sessions: prev.sessions + 1,
+        participants: prev.participants + (s.participant_count ?? 0),
+      });
+    }
+    return map;
+  }, [sessions]);
+
+  const publicCount = useMemo(() => quizzes.filter((q) => Boolean(q.is_public)).length, [quizzes]);
+  const privateCount = quizzes.length - publicCount;
+  const totalQuestions = useMemo(
+    () => quizzes.reduce((sum, q) => sum + (q.question_count ?? 0), 0),
+    [quizzes]
+  );
+  const totalSessionsRun = useMemo(() => {
+    let total = 0;
+    for (const q of quizzes) {
+      total += usageByQuiz.get(q.id)?.sessions ?? 0;
+    }
+    return total;
+  }, [quizzes, usageByQuiz]);
+
+  const subjects = useMemo(() => {
+    const set = new Set<string>();
+    for (const q of quizzes) {
+      const trimmed = q.subject.trim();
+      if (trimmed) set.add(trimmed);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [quizzes]);
+
+  const filteredQuizzes = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    const list = quizzes.filter((q) => {
+      if (visibilityFilter === 'public' && !q.is_public) return false;
+      if (visibilityFilter === 'private' && q.is_public) return false;
+      if (subjectFilter !== 'all' && q.subject.trim() !== subjectFilter) return false;
+      if (!query) return true;
+      const haystack = [
+        q.title,
+        q.subject,
+        q.description,
+        ...Object.keys(q.variant_counts ?? {}),
+      ]
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(query);
+    });
+
+    const sorted = [...list];
+    sorted.sort((a, b) => {
+      if (sortMode === 'questions') {
+        const diff = (b.question_count ?? 0) - (a.question_count ?? 0);
+        if (diff !== 0) return diff;
+      } else if (sortMode === 'sessions') {
+        const diff =
+          (usageByQuiz.get(b.id)?.sessions ?? 0) - (usageByQuiz.get(a.id)?.sessions ?? 0);
+        if (diff !== 0) return diff;
+      } else if (sortMode === 'title') {
+        return a.title.localeCompare(b.title);
+      }
+      const timeB = Date.parse(b.updated_at || b.created_at) || 0;
+      const timeA = Date.parse(a.updated_at || a.created_at) || 0;
+      return timeB - timeA;
+    });
+    return sorted;
+  }, [quizzes, visibilityFilter, subjectFilter, sortMode, searchQuery, usageByQuiz]);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -79,18 +184,71 @@ export const QuizzesTab: React.FC<QuizzesTabProps> = ({ onEditQuiz }) => {
     }
   };
 
+  const handleDuplicate = async (quiz: Quiz) => {
+    setDuplicatingId(quiz.id);
+    setError(null);
+    setNotice(null);
+    try {
+      const bundle = await quizService.getQuizWithQuestions(quiz.id);
+      const copyTitle = `${bundle.quiz.title} (${t.admin.quizCopySuffix})`;
+      const created = await quizService.createQuiz({
+        title: copyTitle,
+        subject: bundle.quiz.subject,
+        description: bundle.quiz.description,
+        is_public: false,
+        show_who_voted: bundle.quiz.show_who_voted,
+        allow_multiple_answers: bundle.quiz.allow_multiple_answers,
+        allow_revoting: bundle.quiz.allow_revoting,
+        shuffle_options: bundle.quiz.shuffle_options,
+        shuffle_questions: bundle.quiz.shuffle_questions,
+        default_time_limit_sec: bundle.quiz.default_time_limit_sec,
+        reveal_delay_sec: bundle.quiz.reveal_delay_sec,
+        show_explanation_mode: bundle.quiz.show_explanation_mode,
+        auto_advance_when_all_voted: bundle.quiz.auto_advance_when_all_voted,
+      });
+
+      if (bundle.questions.length > 0) {
+        const drafts: QuestionDraft[] = bundle.questions.map((item) => ({
+          variant: item.variant ?? null,
+          prompt: item.prompt,
+          image_url: item.image_url,
+          options: item.options.map((opt) => ({ id: opt.id, text: opt.text })),
+          correct_option_ids: [...item.correct_option_ids],
+          allow_multiple_override: item.allow_multiple_override,
+          time_limit_sec: item.time_limit_sec,
+          explanation: item.explanation,
+          explanation_attachment_url: item.explanation_attachment_url,
+          explanation_attachment_name: item.explanation_attachment_name,
+          points: item.points,
+        }));
+        await quizService.saveQuizQuestions(created.id, drafts);
+      }
+
+      await load(true);
+      setNotice({
+        text: t.admin.quizDuplicatedNotice.replace('{title}', copyTitle),
+        quizId: created.id,
+      });
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setDuplicatingId(null);
+    }
+  };
+
   const handleDelete = async (quiz: Quiz) => {
     if (!window.confirm(`${t.app.confirmDelete}\n${quiz.title}`)) return;
     try {
       await quizService.deleteQuiz(quiz.id);
-      await load();
+      await load(true);
     } catch (err) {
       setError(errorText(err));
     }
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 sm:space-y-6">
+      {/* Header Row */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-academic text-2xl sm:text-3xl font-semibold text-[#181A1F]">
@@ -98,124 +256,532 @@ export const QuizzesTab: React.FC<QuizzesTabProps> = ({ onEditQuiz }) => {
           </h1>
           <p className="text-sm text-[#4E5563] mt-1 max-w-2xl">{t.admin.quizzesLead}</p>
         </div>
-        <button type="button" onClick={() => setModalOpen(true)} className="btn-primary">
-          {t.admin.newQuiz}
-        </button>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            disabled={loading || refreshing}
+            onClick={() => void load(true)}
+            className="btn-secondary text-xs sm:text-sm py-2 px-3.5"
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              className={`w-4 h-4 shrink-0 ${refreshing ? 'animate-spin' : ''}`}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M21 12a9 9 0 1 1-2.64-6.36L21 8" />
+              <path d="M21 3v5h-5" />
+            </svg>
+            <span>{t.adminPro.refreshBtn}</span>
+          </button>
+
+          <button type="button" onClick={() => setModalOpen(true)} className="btn-primary text-sm">
+            {t.admin.newQuiz}
+          </button>
+        </div>
       </div>
 
       {error && (
-        <div role="alert" className="rounded-md bg-[#F8E8E8] text-[#9E2A2B] px-4 py-3 text-sm">
+        <div role="alert" className="rounded-xl bg-[#F8E8E8] text-[#9E2A2B] px-4 py-3 text-sm">
           {error}
         </div>
       )}
 
+      {notice && (
+        <div
+          role="status"
+          className="rounded-xl bg-[#E5F2EC] text-[#1F6B48] px-4 py-3 text-sm flex flex-wrap items-center justify-between gap-3"
+        >
+          <span className="font-medium">{notice.text}</span>
+          <div className="flex items-center gap-2 shrink-0">
+            {notice.quizId && (
+              <button
+                type="button"
+                onClick={() => onEditQuiz(notice.quizId!)}
+                className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-[#FFFFFF] text-[#1F6B48] hover:opacity-90 cursor-pointer"
+              >
+                {t.app.edit}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setNotice(null)}
+              aria-label={t.app.close}
+              className="text-xs font-medium px-2 py-1 rounded-md text-[#1F6B48] hover:bg-[#FFFFFF]/60 cursor-pointer"
+            >
+              {t.app.close}
+            </button>
+          </div>
+        </div>
+      )}
+
       {loading ? (
-        <div className="sheet rounded-lg p-12">
+        <div className="sheet rounded-xl p-12">
           <BrandLoader size="sm" />
         </div>
       ) : quizzes.length === 0 ? (
-        <div className="sheet rounded-lg p-12 text-center space-y-4">
+        <div className="sheet rounded-xl p-12 text-center space-y-4">
           <p className="text-sm text-[#4E5563]">{t.app.noData}</p>
           <button type="button" onClick={() => setModalOpen(true)} className="btn-primary text-sm">
             {t.admin.newQuiz}
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-          {quizzes.map((q) => (
-            <div
-              key={q.id}
-              className="sheet rounded-lg p-6 flex flex-col justify-between gap-5"
-            >
-              <div className="space-y-2.5">
-                <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <span
-                    className={`px-2.5 py-0.5 rounded font-medium ${
-                      q.is_public
-                        ? 'bg-[#E5F2EC] text-[#1F6B48]'
-                        : 'bg-[#EFEDE6] text-[#767D8A]'
-                    }`}
-                  >
-                    {q.is_public ? t.admin.publicBadge : t.admin.privateBadge}
-                  </span>
-                  {q.subject && (
-                    <span className="px-2.5 py-0.5 rounded bg-[#E7EEF6] text-[#1D3557] font-medium">
-                      {q.subject}
-                    </span>
-                  )}
-                  <span className="font-mono-tabular px-2.5 py-0.5 rounded bg-[#EFEDE6] text-[#181A1F]">
-                    {q.question_count ?? 0} {t.admin.questionsHeading.toLowerCase()}
-                  </span>
-                  {q.variant_counts && Object.keys(q.variant_counts).length > 0 && (
-                    <span className="font-mono-tabular px-2.5 py-0.5 rounded bg-[#E7EEF6] text-[#1D3557]">
-                      {Object.keys(q.variant_counts).length} {t.admin.variantsHeading.toLowerCase()}:{' '}
-                      {Object.keys(q.variant_counts).join(', ')}
-                    </span>
-                  )}
-                  <span className="font-mono-tabular px-2.5 py-0.5 rounded bg-[#EFEDE6] text-[#4E5563]">
-                    {q.default_time_limit_sec} {t.app.secondsShort}
-                  </span>
-                </div>
-
-                <h2 className="font-academic text-xl font-semibold text-[#181A1F]">{q.title}</h2>
-                {q.description && <p className="text-sm text-[#4E5563]">{q.description}</p>}
-
-                <div className="flex flex-wrap gap-1.5 pt-1 text-xs text-[#4E5563]">
-                  {q.show_who_voted && (
-                    <span className="px-2 py-0.5 rounded bg-[#F6F5F0]">
-                      {t.admin.settingShowWhoVoted}
-                    </span>
-                  )}
-                  {q.shuffle_options && (
-                    <span className="px-2 py-0.5 rounded bg-[#F6F5F0]">
-                      {t.admin.settingShuffleOptions}
-                    </span>
-                  )}
-                  {q.allow_multiple_answers && (
-                    <span className="px-2 py-0.5 rounded bg-[#F6F5F0]">
-                      {t.admin.settingMultiple}
-                    </span>
-                  )}
-                  {q.allow_revoting && (
-                    <span className="px-2 py-0.5 rounded bg-[#F6F5F0]">
-                      {t.admin.settingRevoting}
-                    </span>
-                  )}
-                </div>
+        <div className="space-y-4">
+          {/* Compact 4-Metric Summary Strip */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
+            <div className="sheet rounded-xl px-4 py-3 sm:px-5 sm:py-3.5">
+              <div className="text-[11px] font-medium text-[#767D8A] truncate">
+                {t.admin.quizzesStatTotal}
               </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => onEditQuiz(q.id)}
-                    className="btn-primary text-sm py-2 px-4"
-                  >
-                    {t.app.edit}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={togglingId === q.id}
-                    onClick={() => void handleTogglePublic(q)}
-                    className={`text-xs font-medium py-2 px-3 rounded-md cursor-pointer transition-colors ${
-                      q.is_public
-                        ? 'bg-[#EFEDE6] text-[#4E5563] hover:bg-[#E5E2D9]'
-                        : 'bg-[#E5F2EC] text-[#1F6B48] hover:bg-[#EFEDE6]'
-                    }`}
-                  >
-                    {q.is_public ? t.admin.makePrivate : t.admin.makePublic}
-                  </button>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => void handleDelete(q)}
-                  className="btn-ghost text-xs text-[#9E2A2B] hover:bg-[#F8E8E8]"
-                >
-                  {t.app.delete}
-                </button>
+              <div className="font-mono-tabular text-xl sm:text-2xl font-bold text-[#181A1F] mt-0.5">
+                {quizzes.length}
               </div>
             </div>
-          ))}
+
+            <div className="sheet rounded-xl px-4 py-3 sm:px-5 sm:py-3.5">
+              <div className="text-[11px] font-medium text-[#767D8A] truncate">
+                {t.admin.quizzesStatPublic}
+              </div>
+              <div
+                className={`font-mono-tabular text-xl sm:text-2xl font-bold mt-0.5 ${
+                  publicCount > 0 ? 'text-[#1F6B48]' : 'text-[#181A1F]'
+                }`}
+              >
+                {publicCount}
+              </div>
+            </div>
+
+            <div className="sheet rounded-xl px-4 py-3 sm:px-5 sm:py-3.5">
+              <div className="text-[11px] font-medium text-[#767D8A] truncate">
+                {t.admin.quizzesStatQuestions}
+              </div>
+              <div className="font-mono-tabular text-xl sm:text-2xl font-bold text-[#1D3557] mt-0.5">
+                {totalQuestions}
+              </div>
+            </div>
+
+            <div className="sheet rounded-xl px-4 py-3 sm:px-5 sm:py-3.5">
+              <div className="text-[11px] font-medium text-[#767D8A] truncate">
+                {t.admin.quizzesStatSessions}
+              </div>
+              <div className="font-mono-tabular text-xl sm:text-2xl font-bold text-[#181A1F] mt-0.5">
+                {totalSessionsRun}
+              </div>
+            </div>
+          </div>
+
+          {/* Filter, Subject, Sort & Search Toolbar */}
+          <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+            <LiquidSegmentedControl<QuizVisibilityFilter>
+              value={visibilityFilter}
+              onChange={setVisibilityFilter}
+              options={[
+                { value: 'all', label: `${t.app.all} (${quizzes.length})` },
+                { value: 'public', label: `${t.admin.publicBadge} (${publicCount})` },
+                { value: 'private', label: `${t.admin.privateBadge} (${privateCount})` },
+              ]}
+              className="inline-flex gap-1 self-start"
+              itemClassName="px-3 py-1.5 text-xs font-semibold"
+            />
+
+            <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2.5 w-full xl:w-auto">
+              {subjects.length >= 2 && (
+                <div className="relative sm:w-44">
+                  <select
+                    aria-label={t.admin.quizzesAllSubjects}
+                    value={subjectFilter}
+                    onChange={(e) => setSubjectFilter(e.target.value)}
+                    className="field-input text-xs sm:text-sm py-2 pr-8 w-full cursor-pointer"
+                  >
+                    <option value="all">{t.admin.quizzesAllSubjects}</option>
+                    {subjects.map((subj) => (
+                      <option key={subj} value={subj}>
+                        {subj}
+                      </option>
+                    ))}
+                  </select>
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#767D8A]"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="m6 9 6 6 6-6" />
+                  </svg>
+                </div>
+              )}
+
+              <div className="relative sm:w-44">
+                <select
+                  aria-label={t.admin.quizzesSortLabel}
+                  value={sortMode}
+                  onChange={(e) => setSortMode(e.target.value as QuizSortMode)}
+                  className="field-input text-xs sm:text-sm py-2 pr-8 w-full cursor-pointer"
+                >
+                  <option value="updated">{t.admin.quizzesSortUpdated}</option>
+                  <option value="questions">{t.admin.quizzesSortQuestions}</option>
+                  <option value="sessions">{t.admin.quizzesSortSessions}</option>
+                  <option value="title">{t.admin.quizzesSortTitle}</option>
+                </select>
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#767D8A]"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </div>
+
+              <div className="w-full sm:w-60 lg:w-64">
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={t.admin.quizzesSearchPlaceholder}
+                  className="field-input text-xs sm:text-sm py-2"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Quiz Cards Grid */}
+          {filteredQuizzes.length === 0 ? (
+            <div className="sheet rounded-xl p-8 text-center text-sm text-[#767D8A]">
+              {t.admin.quizzesEmptyFilter}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+              {filteredQuizzes.map((q) => {
+                const questionCount = q.question_count ?? 0;
+                const variantEntries = Object.entries(q.variant_counts ?? {}).sort(([a], [b]) =>
+                  a.localeCompare(b, undefined, { numeric: true })
+                );
+                const usage = usageByQuiz.get(q.id) ?? { sessions: 0, participants: 0 };
+                const activeRules: string[] = [];
+                if (q.shuffle_questions) activeRules.push(t.admin.settingShuffleQuestions);
+                if (q.shuffle_options) activeRules.push(t.admin.settingShuffleOptions);
+                if (q.allow_multiple_answers) activeRules.push(t.admin.settingMultiple);
+                if (q.allow_revoting) activeRules.push(t.admin.settingRevoting);
+                if (q.show_who_voted) activeRules.push(t.admin.settingShowWhoVoted);
+
+                const isBusyToggling = togglingId === q.id;
+                const isBusyDuplicating = duplicatingId === q.id;
+
+                return (
+                  <article
+                    key={q.id}
+                    className="sheet rounded-xl p-5 sm:p-6 flex flex-col justify-between gap-4 transition-all duration-150 hover:-translate-y-[1px]"
+                  >
+                    <div className="space-y-3">
+                      {/* Tier 1: Visibility, Subject, Empty Indicator & Updated Timestamp */}
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11.5px]">
+                          <span
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md font-semibold ${
+                              q.is_public
+                                ? 'bg-[#E5F2EC] text-[#1F6B48]'
+                                : 'bg-[#EFEDE6] text-[#4E5563]'
+                            }`}
+                          >
+                            <span
+                              aria-hidden="true"
+                              className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                q.is_public ? 'bg-[#1F6B48]' : ''
+                              }`}
+                              style={
+                                !q.is_public
+                                  ? { backgroundColor: 'var(--ink-muted)' }
+                                  : undefined
+                              }
+                            />
+                            <span>{q.is_public ? t.admin.publicBadge : t.admin.privateBadge}</span>
+                          </span>
+
+                          {q.subject.trim() && (
+                            <span className="px-2.5 py-0.5 rounded-md bg-[#E7EEF6] text-[#1D3557] font-semibold">
+                              {q.subject.trim()}
+                            </span>
+                          )}
+
+                          {questionCount === 0 && (
+                            <span className="px-2.5 py-0.5 rounded-md bg-[#F7EFE1] text-[#9A6316] font-semibold">
+                              {t.admin.quizEmptyBadge}
+                            </span>
+                          )}
+                        </div>
+
+                        <span className="inline-flex items-center gap-1 text-[11.5px] font-mono-tabular text-[#767D8A] shrink-0">
+                          <svg
+                            aria-hidden="true"
+                            viewBox="0 0 24 24"
+                            className="w-3.5 h-3.5 shrink-0"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.9"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          >
+                            <rect x="3" y="5" width="18" height="16" rx="2.5" />
+                            <path d="M8 3v4" />
+                            <path d="M16 3v4" />
+                            <path d="M3 10h18" />
+                          </svg>
+                          <span>{formatDateTime(q.updated_at || q.created_at, locale)}</span>
+                        </span>
+                      </div>
+
+                      {/* Tier 2: Focal Academic Title & Description */}
+                      <div className="space-y-1">
+                        <h2 className="font-academic text-lg sm:text-[20px] font-semibold text-[#181A1F] leading-snug break-words">
+                          {q.title}
+                        </h2>
+                        {q.description.trim() && (
+                          <p className="text-sm text-[#4E5563] leading-relaxed line-clamp-2 break-words">
+                            {q.description.trim()}
+                          </p>
+                        )}
+                      </div>
+
+                      {/* Tier 3: Structured Scannable Specs Strip */}
+                      <div className="surface-subtle rounded-xl px-3.5 py-2.5 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[#4E5563]">
+                        {/* Question count */}
+                        <span className="inline-flex items-center gap-1.5">
+                          <svg
+                            aria-hidden="true"
+                            viewBox="0 0 24 24"
+                            className="w-3.5 h-3.5 shrink-0 text-[#767D8A]"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.9"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          >
+                            <path d="M12 3 3 7.5 12 12l9-4.5L12 3Z" />
+                            <path d="m3 12 9 4.5 9-4.5" />
+                            <path d="m3 16.5 9 4.5 9-4.5" />
+                          </svg>
+                          <span className="font-mono-tabular font-semibold text-[#181A1F]">
+                            {questionCount}
+                          </span>
+                          <span className="text-[#767D8A]">{t.adminPro.questionsUnit}</span>
+                        </span>
+
+                        {/* Time limit */}
+                        <span className="inline-flex items-center gap-1.5">
+                          <svg
+                            aria-hidden="true"
+                            viewBox="0 0 24 24"
+                            className="w-3.5 h-3.5 shrink-0 text-[#767D8A]"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.9"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          >
+                            <circle cx="12" cy="12" r="9" />
+                            <path d="M12 7v5l3 2" />
+                          </svg>
+                          <span className="font-mono-tabular font-semibold text-[#181A1F]">
+                            {q.default_time_limit_sec}
+                          </span>
+                          <span className="text-[#767D8A]">{t.app.secondsShort}</span>
+                        </span>
+
+                        {/* Usage / Sessions count */}
+                        {usage.sessions > 0 && (
+                          <span className="inline-flex items-center gap-1.5">
+                            <svg
+                              aria-hidden="true"
+                              viewBox="0 0 24 24"
+                              className="w-3.5 h-3.5 shrink-0 text-[#767D8A]"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="1.9"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            >
+                              <path d="M3 3v18h18" />
+                              <path d="M7 15v2" />
+                              <path d="M12 11v6" />
+                              <path d="M17 7v10" />
+                            </svg>
+                            <span className="font-mono-tabular font-semibold text-[#181A1F]">
+                              {usage.sessions}
+                            </span>
+                            <span className="text-[#767D8A]">{t.admin.quizSessionsUnit}</span>
+                            {usage.participants > 0 && (
+                              <>
+                                <span className="text-[#767D8A]">·</span>
+                                <span className="font-mono-tabular font-semibold text-[#181A1F]">
+                                  {usage.participants}
+                                </span>
+                                <span className="text-[#767D8A]">
+                                  {t.stats.participants.toLowerCase()}
+                                </span>
+                              </>
+                            )}
+                          </span>
+                        )}
+
+                        {/* Variant Breakdown Chips */}
+                        {variantEntries.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1">
+                            {variantEntries.slice(0, 4).map(([vName, vCount]) => (
+                              <span
+                                key={vName}
+                                className="font-mono-tabular text-[11px] font-semibold px-2 py-0.5 rounded bg-[#E7EEF6] text-[#1D3557]"
+                              >
+                                {vName} · {vCount}
+                              </span>
+                            ))}
+                            {variantEntries.length > 4 && (
+                              <span className="font-mono-tabular text-[11px] font-semibold px-1.5 py-0.5 rounded bg-[#EFEDE6] text-[#4E5563]">
+                                +{variantEntries.length - 4}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Tier 4: Quiet Active Quiz Rules */}
+                      {activeRules.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {activeRules.map((rule) => (
+                            <span
+                              key={rule}
+                              className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-[#F2F0EA] text-[#4E5563]"
+                            >
+                              {rule}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Tier 5: Utility Controls Left, Primary Edit CTA Pinned Right */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={isBusyToggling}
+                          onClick={() => void handleTogglePublic(q)}
+                          className={`inline-flex items-center gap-1.5 text-xs font-medium py-1.5 px-2.5 rounded-lg cursor-pointer transition-colors disabled:opacity-50 ${
+                            q.is_public
+                              ? 'bg-[#EFEDE6] text-[#4E5563] hover:text-[#181A1F]'
+                              : 'bg-[#E5F2EC] text-[#1F6B48] hover:opacity-90'
+                          }`}
+                        >
+                          <svg
+                            aria-hidden="true"
+                            viewBox="0 0 24 24"
+                            className="w-3.5 h-3.5 shrink-0"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          >
+                            {q.is_public ? (
+                              <>
+                                <rect x="4" y="11" width="16" height="10" rx="2" />
+                                <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                              </>
+                            ) : (
+                              <>
+                                <circle cx="12" cy="12" r="9" />
+                                <path d="M3 12h18" />
+                                <path d="M12 3a14 14 0 0 1 0 18" />
+                                <path d="M12 3a14 14 0 0 0 0 18" />
+                              </>
+                            )}
+                          </svg>
+                          <span>{q.is_public ? t.admin.makePrivate : t.admin.makePublic}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={isBusyDuplicating}
+                          onClick={() => void handleDuplicate(q)}
+                          className="btn-ghost text-xs py-1.5 px-2.5 text-[#4E5563] hover:text-[#181A1F] disabled:opacity-50"
+                        >
+                          <svg
+                            aria-hidden="true"
+                            viewBox="0 0 24 24"
+                            className="w-3.5 h-3.5 shrink-0"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          >
+                            <rect x="9" y="9" width="12" height="12" rx="2" />
+                            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                          </svg>
+                          <span>
+                            {isBusyDuplicating ? t.admin.quizDuplicating : t.admin.quizDuplicateBtn}
+                          </span>
+                        </button>
+
+                        {onOpenItemLab && usage.participants > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => onOpenItemLab(q.id)}
+                            className="btn-ghost text-xs py-1.5 px-2.5 text-[#1D3557]"
+                          >
+                            <svg
+                              aria-hidden="true"
+                              viewBox="0 0 24 24"
+                              className="w-3.5 h-3.5 shrink-0"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            >
+                              <path d="M3 3v18h18" />
+                              <path d="m7 15 4-4 3 3 5-6" />
+                            </svg>
+                            <span>{t.admin.quizAnalyzeBtn}</span>
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => void handleDelete(q)}
+                          className="btn-ghost text-xs py-1.5 px-2.5 text-[#9E2A2B] hover:bg-[#F8E8E8]"
+                        >
+                          {t.app.delete}
+                        </button>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => onEditQuiz(q.id)}
+                        className="btn-primary text-xs sm:text-sm py-2 px-4 whitespace-nowrap shrink-0 ml-auto"
+                      >
+                        {t.app.edit}
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
