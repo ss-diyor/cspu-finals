@@ -100,7 +100,7 @@ export const AnnouncementBanner: React.FC<AnnouncementBannerProps> = ({
     <div
       role="status"
       aria-live="polite"
-      className={`${preview ? 'rounded-xl' : 'no-print'} ${style.bar} relative overflow-hidden`}
+      className={`${preview ? 'rounded-xl' : 'no-print mb-4 sm:mb-5'} ${style.bar} relative overflow-hidden`}
     >
       <span
         aria-hidden="true"
