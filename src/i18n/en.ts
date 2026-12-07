@@ -496,6 +496,7 @@ export const en: TranslationDict = {
     bulkImport: 'Bulk Import (CSV / JSON / MD)',
     saveQuiz: 'Save Quiz and Questions',
     savedSuccess: 'Changes saved.',
+    unsavedChangesLabel: 'Unsaved changes',
     questionPrompt: 'Question Prompt',
     questionImage: 'Question Image URL or Upload',
     imgLoadFailed: 'Could not load image. Check that the link is public and points to an image.',

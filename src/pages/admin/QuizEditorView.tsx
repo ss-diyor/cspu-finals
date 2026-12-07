@@ -57,6 +57,8 @@ export const QuizEditorView: React.FC<QuizEditorViewProps> = ({ quizId, onBack }
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const [dirtyQuestionIndices, setDirtyQuestionIndices] = useState<Set<number>>(() => new Set());
   const [error, setError] = useState<string | null>(null);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [auditOpen, setAuditOpen] = useState(false);
@@ -165,6 +167,9 @@ export const QuizEditorView: React.FC<QuizEditorViewProps> = ({ quizId, onBack }
     const defaultVar = variantFilter && variantFilter !== '__none__' ? variantFilter : null;
     const nextNum = questions.length + 1;
     setQuestions((prev) => [...prev, emptyQuestion(defaultVar)]);
+    setHasUnsavedChanges(true);
+    setSavedNotice(false);
+    setDirtyQuestionIndices((prev) => new Set(prev).add(nextNum - 1));
     setSearchQuery('');
     if (!defaultVar) {
       setVariantFilter(null);
@@ -208,6 +213,8 @@ export const QuizEditorView: React.FC<QuizEditorViewProps> = ({ quizId, onBack }
           points: q.points,
         }))
       );
+      setHasUnsavedChanges(false);
+      setDirtyQuestionIndices(new Set());
       setError(null);
     } catch (err) {
       setError(errorText(err));
@@ -222,11 +229,19 @@ export const QuizEditorView: React.FC<QuizEditorViewProps> = ({ quizId, onBack }
 
   const updateQuizField = <K extends keyof Quiz>(key: K, value: Quiz[K]) => {
     setQuiz((prev) => (prev ? { ...prev, [key]: value } : prev));
+    setHasUnsavedChanges(true);
     setSavedNotice(false);
   };
 
   const updateQuestion = (index: number, updater: (q: QuestionDraft) => QuestionDraft) => {
     setQuestions((prev) => prev.map((item, idx) => (idx === index ? updater(item) : item)));
+    setHasUnsavedChanges(true);
+    setDirtyQuestionIndices((prev) => {
+      if (prev.has(index)) return prev;
+      const next = new Set(prev);
+      next.add(index);
+      return next;
+    });
     setSavedNotice(false);
   };
 
@@ -238,6 +253,7 @@ export const QuizEditorView: React.FC<QuizEditorViewProps> = ({ quizId, onBack }
       [copy[index], copy[nextIdx]] = [copy[nextIdx], copy[index]];
       return copy;
     });
+    setHasUnsavedChanges(true);
     setSavedNotice(false);
   };
 
@@ -272,17 +288,20 @@ export const QuizEditorView: React.FC<QuizEditorViewProps> = ({ quizId, onBack }
       const q = questions[i];
       if (!q.prompt.trim()) {
         setError(`${t.room.questionOf} ${i + 1}: ${t.admin.questionPrompt} required.`);
+        jumpToQuestionNumber(i + 1);
         return;
       }
       const nonEmptyOptions = q.options.filter((o) => o.text.trim().length > 0);
       if (nonEmptyOptions.length < 2) {
         setError(`${t.room.questionOf} ${i + 1}: at least 2 options required.`);
+        jumpToQuestionNumber(i + 1);
         return;
       }
       const validIds = new Set(nonEmptyOptions.map((o) => o.id));
       const validCorrect = q.correct_option_ids.filter((id) => validIds.has(id));
       if (validCorrect.length === 0) {
         setError(`${t.room.questionOf} ${i + 1}: mark at least one correct option.`);
+        jumpToQuestionNumber(i + 1);
         return;
       }
       cleaned.push({
@@ -313,6 +332,8 @@ export const QuizEditorView: React.FC<QuizEditorViewProps> = ({ quizId, onBack }
           points: q.points,
         }))
       );
+      setHasUnsavedChanges(false);
+      setDirtyQuestionIndices(new Set());
       setSavedNotice(true);
       window.setTimeout(() => setSavedNotice(false), 3000);
     } catch (err) {
@@ -321,6 +342,34 @@ export const QuizEditorView: React.FC<QuizEditorViewProps> = ({ quizId, onBack }
       setSaving(false);
     }
   };
+
+  const handleSaveAllRef = useRef(handleSaveAll);
+  handleSaveAllRef.current = handleSaveAll;
+
+  // Global Ctrl+S / Cmd+S shortcut to save directly from any question without scrolling
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        if (!saving && !paperMode) {
+          void handleSaveAllRef.current();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [saving, paperMode]);
+
+  // Warn before accidentally leaving tab with unsaved edits
+  useEffect(() => {
+    if (!hasUnsavedChanges) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [hasUnsavedChanges]);
 
   if (loading || !quiz) {
     return (
@@ -342,7 +391,7 @@ export const QuizEditorView: React.FC<QuizEditorViewProps> = ({ quizId, onBack }
   }
 
   return (
-    <div className="space-y-6 pb-12">
+    <div className="space-y-6 pb-24">
       {/* Top Action Bar */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -979,6 +1028,16 @@ export const QuizEditorView: React.FC<QuizEditorViewProps> = ({ quizId, onBack }
                         ))}
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5">
+                      {dirtyQuestionIndices.has(qIdx) && (
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={() => void handleSaveAll()}
+                          className="btn-primary text-xs py-1 px-3"
+                        >
+                          {saving ? t.app.saving : t.app.save}
+                        </button>
+                      )}
                       <input
                         type="text"
                         value={q.variant ?? ''}
@@ -1009,9 +1068,11 @@ export const QuizEditorView: React.FC<QuizEditorViewProps> = ({ quizId, onBack }
                       </button>
                       <button
                         type="button"
-                        onClick={() =>
-                          setQuestions((prev) => prev.filter((_, idx) => idx !== qIdx))
-                        }
+                        onClick={() => {
+                          setQuestions((prev) => prev.filter((_, idx) => idx !== qIdx));
+                          setHasUnsavedChanges(true);
+                          setSavedNotice(false);
+                        }}
                         className="btn-ghost text-xs py-1 px-2 text-[#9E2A2B] hover:bg-[#F8E8E8]"
                       >
                         {t.app.delete}
@@ -1431,9 +1492,63 @@ export const QuizEditorView: React.FC<QuizEditorViewProps> = ({ quizId, onBack }
         existingVariants={variantStats.names}
         onImport={(imported, replaceExisting) => {
           setQuestions((prev) => (replaceExisting ? imported : [...prev, ...imported]));
+          setHasUnsavedChanges(true);
           setSavedNotice(false);
         }}
       />
+
+      {/* Floating Bottom Save Dock — Always Reachable While Editing Any Question */}
+      {(hasUnsavedChanges || saving || savedNotice || Boolean(error)) && (
+        <div
+          role="region"
+          aria-label={t.admin.saveQuiz}
+          className="no-print fixed bottom-4 left-1/2 -translate-x-1/2 z-30 w-[calc(100%-2rem)] max-w-xl"
+        >
+          <div className="sheet rounded-2xl px-4 py-2.5 flex items-center justify-between gap-3 border border-[#E5E2D9]/80 shadow-xl">
+            <div className="flex items-center gap-2.5 min-w-0 text-xs sm:text-sm">
+              <span
+                aria-hidden="true"
+                className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                  error
+                    ? 'bg-[#9E2A2B]'
+                    : savedNotice && !hasUnsavedChanges
+                      ? 'bg-[#1F6B48]'
+                      : 'bg-[#9A6316]'
+                }`}
+              />
+              <span
+                className={`font-medium truncate ${
+                  error
+                    ? 'text-[#9E2A2B]'
+                    : savedNotice && !hasUnsavedChanges
+                      ? 'text-[#1F6B48]'
+                      : 'text-[#181A1F]'
+                }`}
+              >
+                {error
+                  ? error
+                  : savedNotice && !hasUnsavedChanges
+                    ? t.admin.savedSuccess
+                    : t.admin.unsavedChangesLabel}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="hidden sm:inline font-mono-tabular text-[11px] px-1.5 py-0.5 rounded bg-[#EFEDE6] text-[#767D8A]">
+                Ctrl+S
+              </span>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => void handleSaveAll()}
+                className="btn-primary text-xs sm:text-sm py-1.5 px-4"
+              >
+                {saving ? t.app.saving : t.app.save}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

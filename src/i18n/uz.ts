@@ -494,6 +494,7 @@ export const uz = {
     bulkImport: 'Ommaviy yuklash (CSV / JSON / MD)',
     saveQuiz: 'Test va savollarni saqlash',
     savedSuccess: 'Muvaffaqiyatli saqlandi.',
+    unsavedChangesLabel: 'Saqlanmagan oʻzgarishlar bor',
     questionPrompt: 'Savol matni',
     questionImage: 'Savol rasmi URL yoki fayl',
     imgLoadFailed: 'Rasm yuklanmadi. Havola ochiq va toʻgʻri rasm manzili ekanini tekshiring.',

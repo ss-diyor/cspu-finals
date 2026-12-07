@@ -496,6 +496,7 @@ export const ru: TranslationDict = {
     bulkImport: 'Массовый импорт (CSV / JSON / MD)',
     saveQuiz: 'Сохранить тест и вопросы',
     savedSuccess: 'Изменения сохранены.',
+    unsavedChangesLabel: 'Есть несохранённые изменения',
     questionPrompt: 'Текст вопроса',
     questionImage: 'URL изображения или загрузка',
     imgLoadFailed: 'Не удалось загрузить изображение. Проверьте доступность и корректность ссылки.',
