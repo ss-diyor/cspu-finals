@@ -278,10 +278,10 @@ export function AdminNavSidebar({
   };
 
   const renderSidebarInner = (isCompact: boolean, isMobileDrawer: boolean) => (
-    <div className="flex flex-col h-full gap-3">
+    <div className="flex flex-col flex-1 min-h-0 gap-2.5">
       {/* Top Utility Row: Collapse rail toggle + Switch back to Topbar */}
       <div
-        className={`flex items-center ${
+        className={`shrink-0 flex items-center ${
           isCompact ? 'justify-center' : 'justify-between'
         } gap-1.5 px-1`}
       >
@@ -351,7 +351,7 @@ export function AdminNavSidebar({
         }}
         title={isCompact ? `${labels.searchLabel} (Ctrl+K)` : undefined}
         aria-label={labels.searchLabel}
-        className={`lg-sidebar-search w-full flex items-center cursor-pointer ${
+        className={`shrink-0 lg-sidebar-search w-full flex items-center cursor-pointer ${
           isCompact ? 'justify-center h-11 px-0' : 'justify-between gap-2 px-3 py-2.5'
         }`}
       >
@@ -380,7 +380,7 @@ export function AdminNavSidebar({
       </button>
 
       {/* Scrollable Main Navigation Groups */}
-      <nav aria-label="Admin sections" className="flex-1 overflow-y-auto no-scrollbar space-y-4">
+      <nav aria-label="Admin sections" className="flex-1 min-h-0 overflow-y-auto no-scrollbar space-y-3.5 pr-0.5">
         <div className="space-y-1">
           {!isCompact && (
             <div className="px-3 pb-1 text-[10.5px] font-mono-tabular font-bold uppercase tracking-wider text-[#767D8A]">
@@ -401,7 +401,7 @@ export function AdminNavSidebar({
       </nav>
 
       {/* Pinned System & Inbox Footer Tray */}
-      <div className="lg-sidebar-footer-tray p-1.5 space-y-1">
+      <div className="shrink-0 lg-sidebar-footer-tray p-1.5 space-y-1">
         {!isCompact && (
           <div className="px-2.5 pt-1 pb-0.5 text-[10px] font-mono-tabular font-bold uppercase tracking-wider text-[#767D8A]">
             {labels.groupSystem}
@@ -504,7 +504,7 @@ export function AdminNavSidebar({
     <>
       {/* Desktop Sticky Sidebar */}
       <aside
-        className={`no-print hidden lg:flex flex-col shrink-0 sticky top-4 max-h-[calc(100vh-2rem)] lg-sidebar-shell p-2.5 ${
+        className={`no-print hidden lg:flex flex-col shrink-0 sticky top-4 max-h-[calc(100vh-2rem)] overflow-hidden lg-sidebar-shell p-2.5 ${
           collapsed ? 'w-[72px]' : 'w-[258px]'
         }`}
       >
@@ -521,7 +521,7 @@ export function AdminNavSidebar({
           aria-label={labels.groupCore}
         >
           <aside
-            className="lg-sidebar-shell h-full w-[280px] max-w-[84vw] rounded-l-none rounded-r-2xl p-3 flex flex-col"
+            className="lg-sidebar-shell h-full w-[280px] max-w-[84vw] rounded-l-none rounded-r-2xl p-3 flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             {renderSidebarInner(false, true)}
