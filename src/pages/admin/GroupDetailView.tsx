@@ -18,6 +18,7 @@ import { Modal } from '../../components/Modal';
 import { ToggleSwitch } from '../../components/ToggleSwitch';
 import { QuestionRangePicker } from '../../components/QuestionRangePicker';
 import { BrandLoader } from '../../components/BrandLoader';
+import { SessionRowCard } from '../../components/SessionRowCard';
 
 interface GroupDetailViewProps {
   group: Group;
@@ -238,12 +239,6 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
     });
   }, [maxBankQuestions]);
 
-  const selectionShortLabel = (mode?: QuestionSelectionMode) => {
-    if (mode === 'random_all') return t.admin.selShortRandomAll;
-    if (mode === 'range_shuffled') return t.admin.selShortRangeShuffled;
-    return t.admin.selShortRangeOrdered;
-  };
-
   const handleCreateSession = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedQuizId || !sessionTitle.trim()) return;
@@ -420,80 +415,13 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
         ) : (
           <div className="space-y-3">
             {sessions.map((s) => (
-              <div
+              <SessionRowCard
                 key={s.id}
-                className="sheet rounded-lg p-5 flex flex-wrap items-center justify-between gap-4"
-              >
-                <div className="space-y-1 min-w-0">
-                  <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <span className="px-2 py-0.5 rounded bg-[#EFEDE6] text-[#181A1F] font-medium">
-                      {t.modes[s.mode]}
-                    </span>
-                    <span
-                      className={`px-2 py-0.5 rounded font-medium ${
-                        s.status === 'active' || s.status === 'revealing'
-                          ? 'bg-[#E5F2EC] text-[#1F6B48]'
-                          : s.status === 'finished'
-                            ? 'bg-[#EFEDE6] text-[#4E5563]'
-                            : 'bg-[#E7EEF6] text-[#1D3557]'
-                      }`}
-                    >
-                      {t.status[s.status]}
-                    </span>
-                    <span className="font-mono-tabular px-2 py-0.5 rounded bg-[#F6F5F0] text-[#4E5563]">
-                      {s.question_count ?? s.question_order.length} · {selectionShortLabel(s.question_selection_mode)}
-                    </span>
-                    {(s.question_range_start || s.question_range_end) && (
-                      <span className="font-mono-tabular px-2 py-0.5 rounded bg-[#E7EEF6] text-[#1D3557]">
-                        {t.admin.rangeBadge
-                          .replace('{start}', String(s.question_range_start ?? 1))
-                          .replace('{end}', String(s.question_range_end ?? '?'))}
-                      </span>
-                    )}
-                    {s.selected_variants && s.selected_variants.length > 0 && (
-                      <span className="font-mono-tabular px-2 py-0.5 rounded bg-[#E7EEF6] text-[#1D3557]">
-                        {t.admin.variantLabel}: {s.selected_variants.join(', ')}
-                      </span>
-                    )}
-                    {s.assign_variant_per_participant && (
-                      <span className="px-2 py-0.5 rounded bg-[#E7EEF6] text-[#1D3557] font-medium">
-                        {t.admin.ticketModeBadge}
-                      </span>
-                    )}
-                    {s.randomize_per_participant && !s.assign_variant_per_participant && (
-                      <span className="px-2 py-0.5 rounded bg-[#E7EEF6] text-[#1D3557] font-medium">
-                        {t.admin.perStudentBadge}
-                      </span>
-                    )}
-                    <span className="font-mono-tabular text-[#767D8A]">
-                      {t.stats.participants}: {s.participant_count ?? 0}
-                    </span>
-                    <span className="text-[#767D8A]">·</span>
-                    <span className="text-[#767D8A]">{formatDateTime(s.created_at, locale)}</span>
-                  </div>
-                  <div className="font-academic text-lg font-semibold text-[#181A1F]">
-                    {s.title}
-                  </div>
-                  {s.quiz_title && <div className="text-xs text-[#4E5563]">{s.quiz_title}</div>}
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => onOpenMonitor(s.id)}
-                    className="btn-primary text-sm py-2 px-4"
-                  >
-                    {t.admin.openMonitor}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleDeleteSession(s)}
-                    className="btn-ghost text-xs text-[#9E2A2B] hover:bg-[#F8E8E8]"
-                  >
-                    {t.app.delete}
-                  </button>
-                </div>
-              </div>
+                session={s}
+                showGroup={false}
+                onOpenMonitor={onOpenMonitor}
+                onDelete={(target) => void handleDeleteSession(target)}
+              />
             ))}
           </div>
         )}

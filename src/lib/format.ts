@@ -16,12 +16,34 @@ export function formatDurationMs(ms: number): string {
   return `${mins}m ${rem}s`;
 }
 
+const UZ_MONTHS_SHORT = [
+  'yan',
+  'fev',
+  'mar',
+  'apr',
+  'may',
+  'iyn',
+  'iyl',
+  'avg',
+  'sen',
+  'okt',
+  'noy',
+  'dek',
+];
+
 export function formatDateTime(iso: string | null | undefined, locale: string): string {
   if (!iso) return '—';
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return '—';
+  if (locale === 'uz') {
+    const day = String(date.getDate()).padStart(2, '0');
+    const month = UZ_MONTHS_SHORT[date.getMonth()] ?? '';
+    const year = date.getFullYear();
+    const hour = String(date.getHours()).padStart(2, '0');
+    const min = String(date.getMinutes()).padStart(2, '0');
+    return `${day} ${month} ${year}, ${hour}:${min}`;
+  }
   const map: Record<string, string> = {
-    uz: 'uz-UZ',
     en: 'en-GB',
     ru: 'ru-RU',
   };
