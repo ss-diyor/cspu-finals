@@ -20,6 +20,7 @@ import { AdminAuditLogPanel } from '../../components/AdminAuditLogPanel';
 import { AnnouncementBanner } from '../../components/AnnouncementBanner';
 import { ToggleSwitch } from '../../components/ToggleSwitch';
 import { SnowflakeIcon } from '../../components/SnowfallOverlay';
+import { SnowCapIcon, SnowCapWrap } from '../../components/SnowCap';
 
 interface AdminSecurityTabProps {
   adminUser: AdminUser;
@@ -28,6 +29,10 @@ interface AdminSecurityTabProps {
   snowfallDbReady: boolean;
   snowfallBusy: boolean;
   onToggleSnowfall: (next: boolean) => void;
+  snowCapsEnabled: boolean;
+  snowCapsDbReady: boolean;
+  snowCapsBusy: boolean;
+  onToggleSnowCaps: (next: boolean) => void;
   announcement: AnnouncementBannerConfig;
   announcementDbReady: boolean;
   announcementBusy: boolean;
@@ -53,6 +58,10 @@ export const AdminSecurityTab: React.FC<AdminSecurityTabProps> = ({
   snowfallDbReady,
   snowfallBusy,
   onToggleSnowfall,
+  snowCapsEnabled,
+  snowCapsDbReady,
+  snowCapsBusy,
+  onToggleSnowCaps,
   announcement,
   announcementDbReady,
   announcementBusy,
@@ -613,8 +622,8 @@ export const AdminSecurityTab: React.FC<AdminSecurityTabProps> = ({
         </div>
       </form>
 
-      {/* Global Site Visual Settings: Snowfall Effect */}
-      <div className="sheet rounded-lg p-6 sm:p-8 space-y-3">
+      {/* Global Site Visual Settings: Snowfall & Button Snow Caps */}
+      <div className="sheet rounded-lg p-6 sm:p-8 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="inline-flex items-center gap-2.5">
             <span className="w-8 h-8 rounded-lg bg-[#E7EEF6] text-[#1D3557] inline-flex items-center justify-center shrink-0">
@@ -625,7 +634,7 @@ export const AdminSecurityTab: React.FC<AdminSecurityTabProps> = ({
             </h2>
           </div>
 
-          {snowfallDbReady && !quizService.isDemo && (
+          {snowfallDbReady && snowCapsDbReady && !quizService.isDemo && (
             <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[#E5F2EC] text-[#1F6B48]">
               {t.adminPro.snowDbSynced}
             </span>
@@ -640,7 +649,42 @@ export const AdminSecurityTab: React.FC<AdminSecurityTabProps> = ({
           description={t.adminPro.snowCardDesc}
         />
 
-        {!snowfallDbReady && !quizService.isDemo && (
+        <div className="surface-subtle rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex-1 min-w-0">
+            <div className="inline-flex items-center gap-2 mb-1.5">
+              <SnowCapIcon className="w-4 h-4 text-[#1D3557] shrink-0" />
+              <span className="text-xs font-semibold uppercase tracking-wider text-[#4E5563]">
+                {t.adminPro.snowCapsLabel}
+              </span>
+            </div>
+            <ToggleSwitch
+              checked={snowCapsEnabled}
+              disabled={snowCapsBusy}
+              onChange={onToggleSnowCaps}
+              label={`${t.adminPro.snowCapsLabel}: ${snowCapsEnabled ? t.adminPro.snowOn : t.adminPro.snowOff}`}
+              description={t.adminPro.snowCapsCardDesc}
+            />
+          </div>
+
+          <div className="shrink-0 pt-2 sm:pt-0">
+            <SnowCapWrap
+              variant="button"
+              enabled={snowCapsEnabled}
+              className="relative inline-flex"
+            >
+              <button
+                type="button"
+                onClick={() => onToggleSnowCaps(!snowCapsEnabled)}
+                disabled={snowCapsBusy}
+                className="btn-primary min-h-[42px] px-5 text-xs font-semibold cursor-pointer"
+              >
+                {t.adminPro.snowCapsPreviewBtn}
+              </button>
+            </SnowCapWrap>
+          </div>
+        </div>
+
+        {(!snowfallDbReady || !snowCapsDbReady) && !quizService.isDemo && (
           <div className="rounded-lg bg-[#F7EFE1] text-[#9A6316] px-4 py-2.5 text-xs leading-relaxed">
             {t.adminPro.snowDbLocalNote}
           </div>

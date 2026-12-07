@@ -1,5 +1,6 @@
 import type { AdminNavSection } from '../pages/admin/AdminOverviewTab';
 import { SnowflakeIcon } from './SnowfallOverlay';
+import { SnowCapIcon, SnowCapWrap, useSnowCapsEnabled } from './SnowCap';
 
 export interface AdminNavItemDef {
   id: AdminNavSection;
@@ -161,6 +162,9 @@ interface AdminNavSidebarProps {
   snowfallEnabled: boolean;
   snowfallBusy?: boolean;
   onToggleSnowfall: (next: boolean) => void;
+  snowCapsEnabled: boolean;
+  snowCapsBusy?: boolean;
+  onToggleSnowCaps: (next: boolean) => void;
   labels: {
     searchLabel: string;
     switchToTop: string;
@@ -174,6 +178,8 @@ interface AdminNavSidebarProps {
     snowOn: string;
     snowOff: string;
     snowToggleTitle: string;
+    snowCapsLabel: string;
+    snowCapsToggleTitle: string;
   };
 }
 
@@ -194,8 +200,12 @@ export function AdminNavSidebar({
   snowfallEnabled,
   snowfallBusy = false,
   onToggleSnowfall,
+  snowCapsEnabled,
+  snowCapsBusy = false,
+  onToggleSnowCaps,
   labels,
 }: AdminNavSidebarProps) {
+  const snowCapsActive = useSnowCapsEnabled();
   const byId = new Map(items.map((item) => [item.id, item]));
   const coreItems = CORE_IDS.map((id) => byId.get(id)).filter(Boolean) as AdminNavItemDef[];
   const teachingItems = TEACHING_IDS.map((id) => byId.get(id)).filter(Boolean) as AdminNavItemDef[];
@@ -206,47 +216,54 @@ export function AdminNavSidebar({
     const hasBadge = item.badge !== undefined && item.badge > 0;
 
     return (
-      <button
+      <SnowCapWrap
         key={item.id}
-        type="button"
-        aria-current={isActive ? 'page' : undefined}
-        title={isCompact ? item.label : undefined}
-        onClick={() => {
-          onSelect(item.id);
-          if (closeAfter) onCloseMobile();
-        }}
-        className={`lg-sidebar-item w-full flex items-center cursor-pointer ${
-          isCompact ? 'justify-center h-11 px-0' : 'justify-between gap-2.5 px-3 py-2.5'
-        } ${isActive ? 'lg-sidebar-item-active font-semibold' : 'font-medium'}`}
+        variant="compact"
+        enabled={snowCapsActive && isActive && !isCompact}
+        className="relative block w-full"
+        capClassName="-top-[4px] left-[8px] right-[8px]"
       >
-        {isActive && (
-          <span
-            aria-hidden="true"
-            className="absolute left-1 top-1/2 -translate-y-1/2 w-[3.5px] h-5 rounded-full bg-[#1D3557]"
-          />
-        )}
-
-        <span className={`flex items-center min-w-0 ${isCompact ? 'justify-center relative' : 'gap-2.5'}`}>
-          <AdminSectionIcon
-            id={item.id}
-            className={`w-[18px] h-[18px] shrink-0 ${
-              isActive ? 'text-[#1D3557]' : 'text-[#767D8A]'
-            }`}
-          />
-          {!isCompact && (
-            <span className="text-[13.5px] leading-tight truncate">{item.label}</span>
+        <button
+          type="button"
+          aria-current={isActive ? 'page' : undefined}
+          title={isCompact ? item.label : undefined}
+          onClick={() => {
+            onSelect(item.id);
+            if (closeAfter) onCloseMobile();
+          }}
+          className={`lg-sidebar-item w-full flex items-center cursor-pointer ${
+            isCompact ? 'justify-center h-11 px-0' : 'justify-between gap-2.5 px-3 py-2.5'
+          } ${isActive ? 'lg-sidebar-item-active font-semibold' : 'font-medium'}`}
+        >
+          {isActive && (
+            <span
+              aria-hidden="true"
+              className="absolute left-1 top-1/2 -translate-y-1/2 w-[3.5px] h-5 rounded-full bg-[#1D3557]"
+            />
           )}
-          {isCompact && hasBadge && (
-            <span className="absolute -top-1 -right-1.5 w-2.5 h-2.5 rounded-full bg-[#1D3557]" />
-          )}
-        </span>
 
-        {!isCompact && hasBadge && (
-          <span className="font-mono-tabular text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#1D3557] text-[#FFFFFF] leading-none shrink-0">
-            {item.badge}
+          <span className={`flex items-center min-w-0 ${isCompact ? 'justify-center relative' : 'gap-2.5'}`}>
+            <AdminSectionIcon
+              id={item.id}
+              className={`w-[18px] h-[18px] shrink-0 ${
+                isActive ? 'text-[#1D3557]' : 'text-[#767D8A]'
+              }`}
+            />
+            {!isCompact && (
+              <span className="text-[13.5px] leading-tight truncate">{item.label}</span>
+            )}
+            {isCompact && hasBadge && (
+              <span className="absolute -top-1 -right-1.5 w-2.5 h-2.5 rounded-full bg-[#1D3557]" />
+            )}
           </span>
-        )}
-      </button>
+
+          {!isCompact && hasBadge && (
+            <span className="font-mono-tabular text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#1D3557] text-[#FFFFFF] leading-none shrink-0">
+              {item.badge}
+            </span>
+          )}
+        </button>
+      </SnowCapWrap>
     );
   };
 
@@ -416,6 +433,44 @@ export function AdminNavSidebar({
               }`}
             >
               {snowfallEnabled ? labels.snowOn : labels.snowOff}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          role="switch"
+          aria-checked={snowCapsEnabled}
+          disabled={snowCapsBusy}
+          onClick={() => onToggleSnowCaps(!snowCapsEnabled)}
+          title={`${labels.snowCapsLabel}: ${snowCapsEnabled ? labels.snowOn : labels.snowOff}`}
+          aria-label={labels.snowCapsToggleTitle}
+          className={`lg-sidebar-item w-full flex items-center cursor-pointer ${
+            isCompact ? 'justify-center h-10 px-0' : 'justify-between gap-2.5 px-3 py-2'
+          } ${snowCapsBusy ? 'opacity-60' : ''}`}
+        >
+          <span className={`flex items-center min-w-0 ${isCompact ? 'justify-center relative' : 'gap-2.5'}`}>
+            <SnowCapIcon
+              className={`w-[17px] h-[17px] shrink-0 ${
+                snowCapsEnabled ? 'text-[#1D3557]' : 'text-[#767D8A]'
+              }`}
+            />
+            {!isCompact && (
+              <span className="text-[13px] font-medium truncate">{labels.snowCapsLabel}</span>
+            )}
+            {isCompact && snowCapsEnabled && (
+              <span className="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-[#1D3557]" />
+            )}
+          </span>
+          {!isCompact && (
+            <span
+              className={`font-mono-tabular text-[10px] font-bold px-2 py-0.5 rounded-full leading-none shrink-0 ${
+                snowCapsEnabled
+                  ? 'bg-[#1D3557] text-[#FFFFFF]'
+                  : 'bg-[#E5E2D9] text-[#767D8A]'
+              }`}
+            >
+              {snowCapsEnabled ? labels.snowOn : labels.snowOff}
             </span>
           )}
         </button>

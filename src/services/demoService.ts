@@ -2547,6 +2547,43 @@ export const demoService: QuizService = {
     };
   },
 
+  async getSnowCapsEnabled(): Promise<{ enabled: boolean; dbReady: boolean }> {
+    try {
+      const raw = localStorage.getItem('cspu_finals_snow_caps_enabled_v1');
+      return { enabled: raw !== '0', dbReady: true };
+    } catch {
+      return { enabled: true, dbReady: true };
+    }
+  },
+
+  async setSnowCapsEnabled(enabled: boolean): Promise<{ enabled: boolean; dbReady: boolean }> {
+    try {
+      localStorage.setItem('cspu_finals_snow_caps_enabled_v1', enabled ? '1' : '0');
+      window.dispatchEvent(new CustomEvent<boolean>('cspu:snow-caps-change', { detail: enabled }));
+    } catch {
+      // ignore
+    }
+    return { enabled, dbReady: true };
+  },
+
+  subscribeSnowCapsEnabled(onChange: (enabled: boolean) => void): () => void {
+    const onCustom = (e: Event) => {
+      const detail = (e as CustomEvent<boolean>).detail;
+      if (typeof detail === 'boolean') onChange(detail);
+    };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === 'cspu_finals_snow_caps_enabled_v1' && e.newValue !== null) {
+        onChange(e.newValue !== '0');
+      }
+    };
+    window.addEventListener('cspu:snow-caps-change', onCustom);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener('cspu:snow-caps-change', onCustom);
+      window.removeEventListener('storage', onStorage);
+    };
+  },
+
   async getAnnouncementBanner(): Promise<{ config: AnnouncementBannerConfig; dbReady: boolean }> {
     const store = loadStore();
     return {

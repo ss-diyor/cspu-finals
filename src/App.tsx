@@ -16,6 +16,7 @@ import { AnnouncementBanner } from './components/AnnouncementBanner';
 import { BrandLoader } from './components/BrandLoader';
 import { ScrollToTopButton } from './components/ScrollToTopButton';
 import { SnowfallOverlay } from './components/SnowfallOverlay';
+import { SnowCapsProvider } from './components/SnowCap';
 import { JoinPage } from './pages/JoinPage';
 import { PracticePage } from './pages/PracticePage';
 import { LivePlayPage } from './pages/LivePlayPage';
@@ -75,6 +76,15 @@ const AppShell: React.FC = () => {
   });
   const [snowfallDbReady, setSnowfallDbReady] = useState<boolean>(false);
   const [snowfallBusy, setSnowfallBusy] = useState<boolean>(false);
+  const [snowCapsEnabled, setSnowCapsEnabled] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('cspu_finals_snow_caps_enabled_v1') !== '0';
+    } catch {
+      return true;
+    }
+  });
+  const [snowCapsDbReady, setSnowCapsDbReady] = useState<boolean>(false);
+  const [snowCapsBusy, setSnowCapsBusy] = useState<boolean>(false);
   const [announcement, setAnnouncement] = useState<AnnouncementBannerConfig>(
     DEFAULT_ANNOUNCEMENT_BANNER
   );
@@ -96,6 +106,17 @@ const AppShell: React.FC = () => {
         // Keep local fallback value
       });
     void quizService
+      .getSnowCapsEnabled()
+      .then((res) => {
+        if (active) {
+          setSnowCapsEnabled(res.enabled);
+          setSnowCapsDbReady(res.dbReady);
+        }
+      })
+      .catch(() => {
+        // Keep local fallback value
+      });
+    void quizService
       .getAnnouncementBanner()
       .then((res) => {
         if (active) {
@@ -109,12 +130,16 @@ const AppShell: React.FC = () => {
     const unsubSnow = quizService.subscribeSnowfallEnabled((next) => {
       if (active) setSnowfallEnabled(next);
     });
+    const unsubSnowCaps = quizService.subscribeSnowCapsEnabled((next) => {
+      if (active) setSnowCapsEnabled(next);
+    });
     const unsubBanner = quizService.subscribeAnnouncementBanner((next) => {
       if (active) setAnnouncement(next);
     });
     return () => {
       active = false;
       unsubSnow();
+      unsubSnowCaps();
       unsubBanner();
     };
   }, []);
@@ -128,6 +153,18 @@ const AppShell: React.FC = () => {
       setSnowfallDbReady(res.dbReady);
     } finally {
       setSnowfallBusy(false);
+    }
+  };
+
+  const handleToggleSnowCaps = async (next: boolean) => {
+    setSnowCapsEnabled(next);
+    setSnowCapsBusy(true);
+    try {
+      const res = await quizService.setSnowCapsEnabled(next);
+      setSnowCapsEnabled(res.enabled);
+      setSnowCapsDbReady(res.dbReady);
+    } finally {
+      setSnowCapsBusy(false);
     }
   };
 
@@ -319,7 +356,8 @@ const AppShell: React.FC = () => {
     (route === 'live' && (liveGameJoined || liveFullScreen));
 
   return (
-    <div className="min-h-screen bg-[#F6F5F0] text-[#181A1F]">
+    <SnowCapsProvider enabled={snowCapsEnabled && !suppressSnowfall}>
+      <div className="min-h-screen bg-[#F6F5F0] text-[#181A1F]">
       <SnowfallOverlay
         active={snowfallEnabled && !suppressSnowfall}
         subtle={route === 'admin'}
@@ -396,6 +434,10 @@ const AppShell: React.FC = () => {
           snowfallDbReady={snowfallDbReady}
           snowfallBusy={snowfallBusy}
           onToggleSnowfall={(next) => void handleToggleSnowfall(next)}
+          snowCapsEnabled={snowCapsEnabled}
+          snowCapsDbReady={snowCapsDbReady}
+          snowCapsBusy={snowCapsBusy}
+          onToggleSnowCaps={(next) => void handleToggleSnowCaps(next)}
           announcement={announcement}
           announcementDbReady={announcementDbReady}
           announcementBusy={announcementBusy}
@@ -414,7 +456,8 @@ const AppShell: React.FC = () => {
       )}
 
       {!hideChrome && <ScrollToTopButton hasBottomDock={hasBottomDock} />}
-    </div>
+      </div>
+    </SnowCapsProvider>
   );
 };
 

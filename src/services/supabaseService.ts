@@ -1557,6 +1557,104 @@ export const supabaseService: QuizService = {
     };
   },
 
+  async getSnowCapsEnabled(): Promise<{ enabled: boolean; dbReady: boolean }> {
+    const client = requireClient();
+    const { data, error } = await client
+      .from('site_settings')
+      .select('value_bool')
+      .eq('key', 'snow_caps_enabled')
+      .maybeSingle();
+
+    if (error) {
+      return { enabled: readLocalSnowCaps(), dbReady: false };
+    }
+    if (!data) {
+      return { enabled: readLocalSnowCaps(), dbReady: true };
+    }
+    const enabled = Boolean((data as { value_bool: boolean }).value_bool);
+    writeLocalSnowCaps(enabled);
+    return { enabled, dbReady: true };
+  },
+
+  async setSnowCapsEnabled(enabled: boolean): Promise<{ enabled: boolean; dbReady: boolean }> {
+    writeLocalSnowCaps(enabled);
+    emitSnowCapsEvent(enabled);
+    const client = requireClient();
+    const { error } = await client.from('site_settings').upsert(
+      {
+        key: 'snow_caps_enabled',
+        value_bool: enabled,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'key' }
+    );
+
+    void this.logAdminAction({
+      category: 'system',
+      action: enabled ? 'snow_caps_enabled' : 'snow_caps_disabled',
+      targetType: 'site_setting',
+      targetId: 'snow_caps_enabled',
+      targetLabel: enabled ? 'ON' : 'OFF',
+    });
+
+    if (error) {
+      return { enabled, dbReady: false };
+    }
+    return { enabled, dbReady: true };
+  },
+
+  subscribeSnowCapsEnabled(onChange: (enabled: boolean) => void): () => void {
+    const onCustom = (e: Event) => {
+      const detail = (e as CustomEvent<boolean>).detail;
+      if (typeof detail === 'boolean') onChange(detail);
+    };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === LOCAL_SNOW_CAPS_KEY && e.newValue !== null) {
+        onChange(e.newValue !== '0');
+      }
+    };
+    window.addEventListener(SNOW_CAPS_EVENT_NAME, onCustom);
+    window.addEventListener('storage', onStorage);
+
+    let channel: ReturnType<ReturnType<typeof requireClient>['channel']> | null = null;
+    try {
+      const client = requireClient();
+      channel = client
+        .channel('site-settings-snow-caps')
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'site_settings',
+            filter: 'key=eq.snow_caps_enabled',
+          },
+          (payload) => {
+            const nextRow = payload.new as { value_bool?: boolean } | null;
+            if (nextRow && typeof nextRow.value_bool === 'boolean') {
+              writeLocalSnowCaps(nextRow.value_bool);
+              onChange(nextRow.value_bool);
+            }
+          }
+        )
+        .subscribe();
+    } catch {
+      // Realtime optional if migration_022 is not yet applied
+    }
+
+    return () => {
+      window.removeEventListener(SNOW_CAPS_EVENT_NAME, onCustom);
+      window.removeEventListener('storage', onStorage);
+      if (channel) {
+        try {
+          void requireClient().removeChannel(channel);
+        } catch {
+          // ignore
+        }
+      }
+    };
+  },
+
   // Global Site-Wide Announcement Banner
   async getAnnouncementBanner(): Promise<{ config: AnnouncementBannerConfig; dbReady: boolean }> {
     const client = requireClient();
@@ -2112,6 +2210,8 @@ export const supabaseService: QuizService = {
 const LOCAL_REMINDERS_KEY = 'cspu_finals_calendar_reminders_v1';
 const LOCAL_SNOWFALL_KEY = 'cspu_finals_snowfall_enabled_v1';
 const SNOWFALL_EVENT_NAME = 'cspu:snowfall-change';
+const LOCAL_SNOW_CAPS_KEY = 'cspu_finals_snow_caps_enabled_v1';
+const SNOW_CAPS_EVENT_NAME = 'cspu:snow-caps-change';
 const LOCAL_ANNOUNCEMENT_KEY = 'cspu_finals_announcement_v1';
 const ANNOUNCEMENT_EVENT_NAME = 'cspu:announcement-change';
 const LOCAL_PRACTICE_RUNS_KEY = 'cspu_finals_open_practice_runs_v1';
@@ -2209,6 +2309,32 @@ function writeLocalSnowfall(enabled: boolean): void {
 function emitSnowfallEvent(enabled: boolean): void {
   try {
     window.dispatchEvent(new CustomEvent<boolean>(SNOWFALL_EVENT_NAME, { detail: enabled }));
+  } catch {
+    // ignore
+  }
+}
+
+function readLocalSnowCaps(): boolean {
+  try {
+    const raw = localStorage.getItem(LOCAL_SNOW_CAPS_KEY);
+    if (raw === '0') return false;
+    return true;
+  } catch {
+    return true;
+  }
+}
+
+function writeLocalSnowCaps(enabled: boolean): void {
+  try {
+    localStorage.setItem(LOCAL_SNOW_CAPS_KEY, enabled ? '1' : '0');
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function emitSnowCapsEvent(enabled: boolean): void {
+  try {
+    window.dispatchEvent(new CustomEvent<boolean>(SNOW_CAPS_EVENT_NAME, { detail: enabled }));
   } catch {
     // ignore
   }

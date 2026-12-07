@@ -4,6 +4,7 @@ import { useTheme } from '../lib/theme';
 import type { AdminUser, Locale } from '../types/quiz';
 import { quizService } from '../services/quizService';
 import { BrandLogo } from './BrandLogo';
+import { SnowCapWrap } from './SnowCap';
 
 export type AppRoute = 'student' | 'practice' | 'live' | 'contact' | 'admin';
 
@@ -304,16 +305,22 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
 
         <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           {/* Main Navigation Liquid Glass Pill Dock */}
-          <LiquidSegmentedDock
-            asNav
-            ariaLabel="Primary navigation"
-            options={navOptions}
-            activeValue={activeNavRoute}
-            onSelect={onNavigate}
-            variant="surface"
-            className="grid grid-cols-3 sm:flex items-center w-full sm:w-auto p-1 gap-1"
-            itemClassName="min-h-[40px] sm:min-h-0 px-2.5 sm:px-3.5 py-1.5 text-xs sm:text-sm font-semibold text-center"
-          />
+          <SnowCapWrap
+            variant="button"
+            className="relative w-full sm:w-auto"
+            capClassName="-top-[6px] left-[10px] right-[10px]"
+          >
+            <LiquidSegmentedDock
+              asNav
+              ariaLabel="Primary navigation"
+              options={navOptions}
+              activeValue={activeNavRoute}
+              onSelect={onNavigate}
+              variant="surface"
+              className="grid grid-cols-3 sm:flex items-center w-full sm:w-auto p-1 gap-1"
+              itemClassName="min-h-[40px] sm:min-h-0 px-2.5 sm:px-3.5 py-1.5 text-xs sm:text-sm font-semibold text-center"
+            />
+          </SnowCapWrap>
 
           {/* Desktop Language Liquid Glass Pill Dock */}
           <LiquidSegmentedDock

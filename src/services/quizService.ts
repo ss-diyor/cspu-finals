@@ -174,10 +174,14 @@ export interface QuizService {
   ): Promise<CalendarReminder>;
   deleteCalendarReminder(id: string): Promise<void>;
 
-  // Global Site Visual Settings (Admin-controlled Snowfall Effect)
+  // Global Site Visual Settings (Admin-controlled Snowfall & Button Snow Caps)
   getSnowfallEnabled(): Promise<{ enabled: boolean; dbReady: boolean }>;
   setSnowfallEnabled(enabled: boolean): Promise<{ enabled: boolean; dbReady: boolean }>;
   subscribeSnowfallEnabled(onChange: (enabled: boolean) => void): () => void;
+
+  getSnowCapsEnabled(): Promise<{ enabled: boolean; dbReady: boolean }>;
+  setSnowCapsEnabled(enabled: boolean): Promise<{ enabled: boolean; dbReady: boolean }>;
+  subscribeSnowCapsEnabled(onChange: (enabled: boolean) => void): () => void;
 
   // Global Site-Wide Announcement Banner
   getAnnouncementBanner(): Promise<{ config: AnnouncementBannerConfig; dbReady: boolean }>;

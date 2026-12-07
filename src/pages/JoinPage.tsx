@@ -13,6 +13,7 @@ import { quizService } from '../services/quizService';
 import { BrandLogo } from '../components/BrandLogo';
 import { CspuAsciiLogo } from '../components/CspuAsciiLogo';
 import { DeviceDiagnosticsModal } from '../components/DeviceDiagnosticsModal';
+import { SnowCapWrap } from '../components/SnowCap';
 
 interface JoinPageProps {
   savedSession: JoinSessionResult | null;
@@ -199,28 +200,34 @@ export const JoinPage: React.FC<JoinPageProps> = ({
               </p>
             </div>
 
-            <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 pt-1">
-              <button
-                type="button"
-                onClick={openOtpModal}
-                className="btn-primary min-h-[48px] px-6 text-sm font-semibold"
-              >
-                {t.home.ctaOtp}
-              </button>
-              <button
-                type="button"
-                onClick={onOpenAllPractice}
-                className="btn-secondary min-h-[48px] px-6 text-sm font-semibold"
-              >
-                {t.home.ctaPractice}
-              </button>
-              <button
-                type="button"
-                onClick={() => onOpenLiveArena()}
-                className="btn-secondary min-h-[48px] px-6 text-sm font-semibold"
-              >
-                {t.home.ctaArena}
-              </button>
+            <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3.5 sm:gap-2.5 pt-1">
+              <SnowCapWrap variant="button" className="relative flex sm:inline-flex">
+                <button
+                  type="button"
+                  onClick={openOtpModal}
+                  className="btn-primary w-full sm:w-auto min-h-[48px] px-6 text-sm font-semibold"
+                >
+                  {t.home.ctaOtp}
+                </button>
+              </SnowCapWrap>
+              <SnowCapWrap variant="button" className="relative flex sm:inline-flex">
+                <button
+                  type="button"
+                  onClick={onOpenAllPractice}
+                  className="btn-secondary w-full sm:w-auto min-h-[48px] px-6 text-sm font-semibold"
+                >
+                  {t.home.ctaPractice}
+                </button>
+              </SnowCapWrap>
+              <SnowCapWrap variant="button" className="relative flex sm:inline-flex">
+                <button
+                  type="button"
+                  onClick={() => onOpenLiveArena()}
+                  className="btn-secondary w-full sm:w-auto min-h-[48px] px-6 text-sm font-semibold"
+                >
+                  {t.home.ctaArena}
+                </button>
+              </SnowCapWrap>
             </div>
           </div>
 
@@ -256,13 +263,15 @@ export const JoinPage: React.FC<JoinPageProps> = ({
             </h2>
             <p className="text-sm text-[#4E5563] leading-relaxed">{t.join.lead}</p>
           </div>
-          <button
-            type="button"
-            onClick={openOtpModal}
-            className="btn-secondary w-full min-h-[44px] text-sm font-semibold"
-          >
-            {t.home.ctaBtnOtp}
-          </button>
+          <SnowCapWrap variant="button" className="relative block w-full">
+            <button
+              type="button"
+              onClick={openOtpModal}
+              className="btn-secondary w-full min-h-[44px] text-sm font-semibold"
+            >
+              {t.home.ctaBtnOtp}
+            </button>
+          </SnowCapWrap>
         </article>
 
         <article className="sheet rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-5">
@@ -295,13 +304,15 @@ export const JoinPage: React.FC<JoinPageProps> = ({
             </h2>
             <p className="text-sm text-[#4E5563] leading-relaxed">{t.practice.lead}</p>
           </div>
-          <button
-            type="button"
-            onClick={onOpenAllPractice}
-            className="btn-secondary w-full min-h-[44px] text-sm font-semibold"
-          >
-            {t.app.openPractice}
-          </button>
+          <SnowCapWrap variant="button" className="relative block w-full">
+            <button
+              type="button"
+              onClick={onOpenAllPractice}
+              className="btn-secondary w-full min-h-[44px] text-sm font-semibold"
+            >
+              {t.app.openPractice}
+            </button>
+          </SnowCapWrap>
         </article>
 
         <article className="sheet rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-5">
@@ -325,13 +336,15 @@ export const JoinPage: React.FC<JoinPageProps> = ({
             </h2>
             <p className="text-sm text-[#4E5563] leading-relaxed">{t.live.joinLead}</p>
           </div>
-          <button
-            type="button"
-            onClick={() => onOpenLiveArena()}
-            className="btn-secondary w-full min-h-[44px] text-sm font-semibold"
-          >
-            {t.home.ctaBtnArena}
-          </button>
+          <SnowCapWrap variant="button" className="relative block w-full">
+            <button
+              type="button"
+              onClick={() => onOpenLiveArena()}
+              className="btn-secondary w-full min-h-[44px] text-sm font-semibold"
+            >
+              {t.home.ctaBtnArena}
+            </button>
+          </SnowCapWrap>
         </article>
       </section>
 
