@@ -31,20 +31,7 @@ export const SessionRowCard: React.FC<SessionRowCardProps> = ({
   const participantTotal = s.participant_count ?? 0;
 
   return (
-    <article className="sheet rounded-xl relative overflow-hidden p-4 sm:p-5 pl-5 sm:pl-6 transition-all duration-150 hover:-translate-y-[1px]">
-      {/* Subtle vertical status accent rail on left edge */}
-      <span
-        aria-hidden="true"
-        className="absolute left-0 top-3.5 bottom-3.5 w-[3.5px] rounded-r-full"
-        style={{
-          backgroundColor: isLive
-            ? 'var(--correct)'
-            : isPending
-              ? 'var(--warning)'
-              : 'var(--bg-track-off)',
-        }}
-      />
-
+    <article className="sheet rounded-xl p-4 sm:p-5 transition-all duration-150 hover:-translate-y-[1px]">
       {/* Strict horizontal layout: left content wraps internally, right CTA stays pinned right */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 sm:gap-5">
         <div className="flex-1 min-w-0 space-y-2">
