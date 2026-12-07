@@ -20,6 +20,7 @@ import {
   applyBrandAccentToDocument,
   DEFAULT_SITE_APPEARANCE,
   normalizeSiteAppearance,
+  resolveEffectiveButtonCapStyle,
 } from './lib/siteAppearance';
 import { AppHeader, type AppRoute } from './components/AppHeader';
 import { AnnouncementBanner } from './components/AnnouncementBanner';
@@ -203,22 +204,14 @@ const AppShell: React.FC = () => {
     setSnowfallBusy(true);
     const nextEffect = next ? 'snow' : 'none';
     setAppearance((prev) => ({ ...prev, seasonal_effect: nextEffect }));
+    const { updated_at: _unused, ...restAppearance } = appearance;
+    void _unused;
     try {
       const [snowRes, appRes] = await Promise.all([
         quizService.setSnowfallEnabled(next),
         quizService.setSiteAppearance({
+          ...restAppearance,
           seasonal_effect: nextEffect,
-          brand_accent: appearance.brand_accent,
-          countdown_enabled: appearance.countdown_enabled,
-          countdown_label: appearance.countdown_label,
-          countdown_target_at: appearance.countdown_target_at,
-          home_badge_override: appearance.home_badge_override,
-          department_subtitle: appearance.department_subtitle,
-          footer_note_override: appearance.footer_note_override,
-          maintenance_enabled: appearance.maintenance_enabled,
-          maintenance_title: appearance.maintenance_title,
-          maintenance_message: appearance.maintenance_message,
-          maintenance_eta: appearance.maintenance_eta,
         }),
       ]);
       setSnowfallEnabled(snowRes.enabled);
@@ -446,11 +439,20 @@ const AppShell: React.FC = () => {
   const showMaintenance =
     appearance.maintenance_enabled && route !== 'admin' && !activeStudentSession;
 
+  const effectiveCapStyle = resolveEffectiveButtonCapStyle(
+    appearance.button_cap_style,
+    appearance.seasonal_effect
+  );
+
   return (
-    <SnowCapsProvider enabled={snowCapsEnabled && !suppressSnowfall}>
+    <SnowCapsProvider
+      enabled={snowCapsEnabled && !suppressSnowfall}
+      style={effectiveCapStyle}
+    >
       <div className="min-h-screen bg-[#F6F5F0] text-[#181A1F]">
         <SeasonalOverlay
           effect={appearance.seasonal_effect}
+          density={appearance.seasonal_density}
           active={!suppressSnowfall}
           subtle={route === 'admin'}
         />
@@ -461,6 +463,8 @@ const AppShell: React.FC = () => {
             adminUser={isFullyAuthenticatedAdmin ? adminUser : null}
             onAdminSignOut={() => void handleAdminSignOut()}
             subtitleOverride={appearance.department_subtitle}
+            hideOpenTests={appearance.hide_open_tests && route !== 'admin'}
+            hideLiveArena={appearance.hide_live_arena && route !== 'admin'}
           />
         )}
 
@@ -504,6 +508,9 @@ const AppShell: React.FC = () => {
               onOpenContact={() => navigate('contact')}
               homeBadgeOverride={appearance.home_badge_override}
               footerNoteOverride={appearance.footer_note_override}
+              hideOpenTests={appearance.hide_open_tests}
+              hideLiveArena={appearance.hide_live_arena}
+              footerLinks={appearance.footer_links}
             />
           )
         ) : route === 'practice' ? (

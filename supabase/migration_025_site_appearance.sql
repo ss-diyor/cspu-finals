@@ -14,6 +14,8 @@ VALUES (
   true,
   '{
     "seasonal_effect": "snow",
+    "seasonal_density": "balanced",
+    "button_cap_style": "auto",
     "brand_accent": "navy",
     "countdown_enabled": false,
     "countdown_label": "",
@@ -21,6 +23,9 @@ VALUES (
     "home_badge_override": "",
     "department_subtitle": "",
     "footer_note_override": "",
+    "hide_open_tests": false,
+    "hide_live_arena": false,
+    "footer_links": [],
     "maintenance_enabled": false,
     "maintenance_title": "",
     "maintenance_message": "",

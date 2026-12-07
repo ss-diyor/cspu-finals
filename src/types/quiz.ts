@@ -764,10 +764,19 @@ export interface BackupRestoreReport {
 }
 
 export type SeasonalEffectMode = 'none' | 'snow' | 'spring' | 'autumn' | 'celebration';
+export type SeasonalDensity = 'calm' | 'balanced' | 'festive';
+export type ButtonCapStyle = 'auto' | 'snow' | 'spring' | 'autumn' | 'celebration';
 export type BrandAccentPreset = 'navy' | 'emerald' | 'burgundy' | 'slate';
+
+export interface CampusQuickLink {
+  label: string;
+  url: string;
+}
 
 export interface SiteAppearanceConfig {
   seasonal_effect: SeasonalEffectMode;
+  seasonal_density: SeasonalDensity;
+  button_cap_style: ButtonCapStyle;
   brand_accent: BrandAccentPreset;
   countdown_enabled: boolean;
   countdown_label: string;
@@ -775,6 +784,9 @@ export interface SiteAppearanceConfig {
   home_badge_override: string;
   department_subtitle: string;
   footer_note_override: string;
+  hide_open_tests: boolean;
+  hide_live_arena: boolean;
+  footer_links: CampusQuickLink[];
   maintenance_enabled: boolean;
   maintenance_title: string;
   maintenance_message: string;

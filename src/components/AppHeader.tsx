@@ -14,6 +14,8 @@ interface AppHeaderProps {
   adminUser: AdminUser | null;
   onAdminSignOut: () => void;
   subtitleOverride?: string;
+  hideOpenTests?: boolean;
+  hideLiveArena?: boolean;
 }
 
 const LOCALES: Array<{ code: Locale; label: string }> = [
@@ -232,6 +234,8 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   adminUser,
   onAdminSignOut,
   subtitleOverride,
+  hideOpenTests = false,
+  hideLiveArena = false,
 }) => {
   const { locale, setLocale, t } = useI18n();
   const { theme, toggleTheme } = useTheme();
@@ -239,9 +243,16 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
 
   const navOptions: Array<LiquidSegmentOption<'student' | 'practice' | 'live'>> = [
     { value: 'student', label: t.app.studentPortal },
-    { value: 'practice', label: t.app.openPractice },
-    { value: 'live', label: t.app.liveArena },
+    ...(!hideOpenTests ? [{ value: 'practice' as const, label: t.app.openPractice }] : []),
+    ...(!hideLiveArena ? [{ value: 'live' as const, label: t.app.liveArena }] : []),
   ];
+
+  const navGridCols =
+    navOptions.length === 1
+      ? 'grid-cols-1'
+      : navOptions.length === 2
+        ? 'grid-cols-2'
+        : 'grid-cols-3';
 
   const activeNavRoute =
     route === 'student' || route === 'practice' || route === 'live' ? route : null;
@@ -319,7 +330,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
               activeValue={activeNavRoute}
               onSelect={onNavigate}
               variant="surface"
-              className="grid grid-cols-3 sm:flex items-center w-full sm:w-auto p-1 gap-1"
+              className={`grid ${navGridCols} sm:flex items-center w-full sm:w-auto p-1 gap-1`}
               itemClassName="min-h-[40px] sm:min-h-0 px-2.5 sm:px-3.5 py-1.5 text-xs sm:text-sm font-semibold text-center"
             />
           </SnowCapWrap>

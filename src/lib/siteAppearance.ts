@@ -1,11 +1,16 @@
 import type {
   BrandAccentPreset,
+  ButtonCapStyle,
+  CampusQuickLink,
+  SeasonalDensity,
   SeasonalEffectMode,
   SiteAppearanceConfig,
 } from '../types/quiz';
 
 export const DEFAULT_SITE_APPEARANCE: SiteAppearanceConfig = {
   seasonal_effect: 'snow',
+  seasonal_density: 'balanced',
+  button_cap_style: 'auto',
   brand_accent: 'navy',
   countdown_enabled: false,
   countdown_label: '',
@@ -13,6 +18,9 @@ export const DEFAULT_SITE_APPEARANCE: SiteAppearanceConfig = {
   home_badge_override: '',
   department_subtitle: '',
   footer_note_override: '',
+  hide_open_tests: false,
+  hide_live_arena: false,
+  footer_links: [],
   maintenance_enabled: false,
   maintenance_title: '',
   maintenance_message: '',
@@ -28,12 +36,65 @@ const VALID_EFFECTS: ReadonlySet<SeasonalEffectMode> = new Set([
   'celebration',
 ]);
 
+const VALID_DENSITIES: ReadonlySet<SeasonalDensity> = new Set([
+  'calm',
+  'balanced',
+  'festive',
+]);
+
+const VALID_CAP_STYLES: ReadonlySet<ButtonCapStyle> = new Set([
+  'auto',
+  'snow',
+  'spring',
+  'autumn',
+  'celebration',
+]);
+
 const VALID_ACCENTS: ReadonlySet<BrandAccentPreset> = new Set([
   'navy',
   'emerald',
   'burgundy',
   'slate',
 ]);
+
+export function isSafeCampusUrl(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith('/')) return true;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+export function normalizeCampusLinks(raw: unknown): CampusQuickLink[] {
+  if (!Array.isArray(raw)) return [];
+  const out: CampusQuickLink[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Record<string, unknown>;
+    const label = typeof rec.label === 'string' ? rec.label.trim().slice(0, 48) : '';
+    const url = typeof rec.url === 'string' ? rec.url.trim().slice(0, 300) : '';
+    if (label && isSafeCampusUrl(url)) {
+      out.push({ label, url });
+      if (out.length >= 3) break;
+    }
+  }
+  return out;
+}
+
+export function resolveEffectiveButtonCapStyle(
+  style: ButtonCapStyle,
+  seasonalEffect: SeasonalEffectMode
+): Exclude<ButtonCapStyle, 'auto'> {
+  if (style !== 'auto') return style;
+  if (seasonalEffect === 'spring' || seasonalEffect === 'autumn' || seasonalEffect === 'celebration') {
+    return seasonalEffect;
+  }
+  return 'snow';
+}
 
 export function normalizeSiteAppearance(raw: unknown): SiteAppearanceConfig {
   if (!raw || typeof raw !== 'object') {
@@ -44,6 +105,14 @@ export function normalizeSiteAppearance(raw: unknown): SiteAppearanceConfig {
     typeof obj.seasonal_effect === 'string' && VALID_EFFECTS.has(obj.seasonal_effect as SeasonalEffectMode)
       ? (obj.seasonal_effect as SeasonalEffectMode)
       : DEFAULT_SITE_APPEARANCE.seasonal_effect;
+  const density =
+    typeof obj.seasonal_density === 'string' && VALID_DENSITIES.has(obj.seasonal_density as SeasonalDensity)
+      ? (obj.seasonal_density as SeasonalDensity)
+      : DEFAULT_SITE_APPEARANCE.seasonal_density;
+  const capStyle =
+    typeof obj.button_cap_style === 'string' && VALID_CAP_STYLES.has(obj.button_cap_style as ButtonCapStyle)
+      ? (obj.button_cap_style as ButtonCapStyle)
+      : DEFAULT_SITE_APPEARANCE.button_cap_style;
   const accent =
     typeof obj.brand_accent === 'string' && VALID_ACCENTS.has(obj.brand_accent as BrandAccentPreset)
       ? (obj.brand_accent as BrandAccentPreset)
@@ -56,6 +125,8 @@ export function normalizeSiteAppearance(raw: unknown): SiteAppearanceConfig {
 
   return {
     seasonal_effect: eff,
+    seasonal_density: density,
+    button_cap_style: capStyle,
     brand_accent: accent,
     countdown_enabled: Boolean(obj.countdown_enabled),
     countdown_label: typeof obj.countdown_label === 'string' ? obj.countdown_label.slice(0, 120) : '',
@@ -66,6 +137,9 @@ export function normalizeSiteAppearance(raw: unknown): SiteAppearanceConfig {
       typeof obj.department_subtitle === 'string' ? obj.department_subtitle.slice(0, 90) : '',
     footer_note_override:
       typeof obj.footer_note_override === 'string' ? obj.footer_note_override.slice(0, 120) : '',
+    hide_open_tests: Boolean(obj.hide_open_tests),
+    hide_live_arena: Boolean(obj.hide_live_arena),
+    footer_links: normalizeCampusLinks(obj.footer_links),
     maintenance_enabled: Boolean(obj.maintenance_enabled),
     maintenance_title:
       typeof obj.maintenance_title === 'string' ? obj.maintenance_title.slice(0, 120) : '',

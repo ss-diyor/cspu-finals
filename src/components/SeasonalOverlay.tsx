@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTheme } from '../lib/theme';
-import type { SeasonalEffectMode } from '../types/quiz';
+import type { SeasonalDensity, SeasonalEffectMode } from '../types/quiz';
 import { SnowflakeIcon } from './SnowfallOverlay';
 
 export const SeasonalEffectIcon: React.FC<{
@@ -98,7 +98,12 @@ const PALETTES: Record<
   },
 };
 
-function targetCount(width: number, mode: Exclude<SeasonalEffectMode, 'none'>, subtle: boolean): number {
+function targetCount(
+  width: number,
+  mode: Exclude<SeasonalEffectMode, 'none'>,
+  subtle: boolean,
+  density: SeasonalDensity
+): number {
   const base =
     mode === 'snow'
       ? width < 640
@@ -117,7 +122,9 @@ function targetCount(width: number, mode: Exclude<SeasonalEffectMode, 'none'>, s
           : width < 1100
             ? 28
             : 38;
-  return subtle ? Math.max(10, Math.round(base * 0.46)) : base;
+  const densityMult = density === 'calm' ? 0.52 : density === 'festive' ? 1.55 : 1;
+  const scaled = Math.max(8, Math.round(base * densityMult));
+  return subtle ? Math.max(8, Math.round(scaled * 0.46)) : scaled;
 }
 
 function createParticle(
@@ -125,10 +132,12 @@ function createParticle(
   height: number,
   mode: Exclude<SeasonalEffectMode, 'none'>,
   scatterY: boolean,
-  subtle: boolean
+  subtle: boolean,
+  density: SeasonalDensity
 ): Particle {
   const depth = Math.random();
-  const speedScale = subtle ? 0.78 : 1;
+  const densitySpeed = density === 'calm' ? 0.8 : density === 'festive' ? 1.12 : 1;
+  const speedScale = (subtle ? 0.78 : 1) * densitySpeed;
   const alphaScale = subtle ? 0.68 : 1;
 
   if (mode === 'snow') {
@@ -314,12 +323,14 @@ function drawSparkle(
 
 interface SeasonalOverlayProps {
   effect: SeasonalEffectMode;
+  density?: SeasonalDensity;
   active: boolean;
   subtle?: boolean;
 }
 
 export const SeasonalOverlay: React.FC<SeasonalOverlayProps> = ({
   effect,
+  density = 'balanced',
   active,
   subtle = false,
 }) => {
@@ -361,14 +372,14 @@ export const SeasonalOverlay: React.FC<SeasonalOverlayProps> = ({
       canvas.style.height = `${height}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      const desired = targetCount(width, effect, subtle);
+      const desired = targetCount(width, effect, subtle, density);
       if (particles.length === 0) {
         particles = Array.from({ length: desired }, () =>
-          createParticle(width, height, effect, true, subtle)
+          createParticle(width, height, effect, true, subtle, density)
         );
       } else if (particles.length < desired) {
         while (particles.length < desired) {
-          particles.push(createParticle(width, height, effect, true, subtle));
+          particles.push(createParticle(width, height, effect, true, subtle, density));
         }
       } else if (particles.length > desired) {
         particles = particles.slice(0, desired);
@@ -389,7 +400,7 @@ export const SeasonalOverlay: React.FC<SeasonalOverlayProps> = ({
           p.angle += p.spin * dtSec;
           p.tumble += p.tumbleSpeed * dtSec;
           if (p.y > height + 20) {
-            particles[i] = createParticle(width, height, effect, false, subtle);
+            particles[i] = createParticle(width, height, effect, false, subtle, density);
             continue;
           }
         }
@@ -458,7 +469,7 @@ export const SeasonalOverlay: React.FC<SeasonalOverlayProps> = ({
       window.removeEventListener('resize', resize);
       ctx.clearRect(0, 0, width, height);
     };
-  }, [mounted, effect, theme, subtle]);
+  }, [mounted, effect, density, theme, subtle]);
 
   if (!mounted || effect === 'none') return null;
 

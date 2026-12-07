@@ -4,13 +4,21 @@ import type {
   AnnouncementBannerConfig,
   AnnouncementTone,
   BrandAccentPreset,
+  ButtonCapStyle,
+  CampusQuickLink,
+  SeasonalDensity,
   SeasonalEffectMode,
   SiteAppearanceConfig,
 } from '../../types/quiz';
 import { quizService } from '../../services/quizService';
-import { BRAND_ACCENT_META } from '../../lib/siteAppearance';
+import {
+  BRAND_ACCENT_META,
+  normalizeCampusLinks,
+  resolveEffectiveButtonCapStyle,
+} from '../../lib/siteAppearance';
 import { AnnouncementBanner } from '../../components/AnnouncementBanner';
 import { ExamCountdownBar } from '../../components/ExamCountdownBar';
+import { LiquidSegmentedControl } from '../../components/LiquidSegmentedControl';
 import { SeasonalEffectIcon } from '../../components/SeasonalOverlay';
 import { SnowCapIcon, SnowCapWrap } from '../../components/SnowCap';
 import { ToggleSwitch } from '../../components/ToggleSwitch';
@@ -40,6 +48,18 @@ function isoToDatetimeLocal(iso: string | null): string {
   const h = String(d.getHours()).padStart(2, '0');
   const min = String(d.getMinutes()).padStart(2, '0');
   return `${y}-${m}-${day}T${h}:${min}`;
+}
+
+function padFooterLinks(links: CampusQuickLink[]): CampusQuickLink[] {
+  const padded: CampusQuickLink[] = [
+    { label: '', url: '' },
+    { label: '', url: '' },
+    { label: '', url: '' },
+  ];
+  links.slice(0, 3).forEach((item, idx) => {
+    padded[idx] = { label: item.label, url: item.url };
+  });
+  return padded;
 }
 
 export const AdminAppearanceTab: React.FC<AdminAppearanceTabProps> = ({
@@ -79,10 +99,13 @@ export const AdminAppearanceTab: React.FC<AdminAppearanceTabProps> = ({
   );
   const [countdownSaved, setCountdownSaved] = useState(false);
 
-  // Identity / Branding draft state
+  // Identity / Branding & Quick Campus Links draft state
   const [homeBadge, setHomeBadge] = useState<string>(appearance.home_badge_override);
   const [deptSubtitle, setDeptSubtitle] = useState<string>(appearance.department_subtitle);
   const [footerNote, setFooterNote] = useState<string>(appearance.footer_note_override);
+  const [footerLinkRows, setFooterLinkRows] = useState<CampusQuickLink[]>(() =>
+    padFooterLinks(appearance.footer_links)
+  );
   const [brandingSaved, setBrandingSaved] = useState(false);
 
   // Maintenance draft state
@@ -110,6 +133,7 @@ export const AdminAppearanceTab: React.FC<AdminAppearanceTabProps> = ({
     setHomeBadge(appearance.home_badge_override);
     setDeptSubtitle(appearance.department_subtitle);
     setFooterNote(appearance.footer_note_override);
+    setFooterLinkRows(padFooterLinks(appearance.footer_links));
     setMaintEnabled(appearance.maintenance_enabled);
     setMaintTitle(appearance.maintenance_title);
     setMaintMessage(appearance.maintenance_message);
@@ -118,6 +142,8 @@ export const AdminAppearanceTab: React.FC<AdminAppearanceTabProps> = ({
 
   const toBasePayload = (): Omit<SiteAppearanceConfig, 'updated_at'> => ({
     seasonal_effect: appearance.seasonal_effect,
+    seasonal_density: appearance.seasonal_density,
+    button_cap_style: appearance.button_cap_style,
     brand_accent: appearance.brand_accent,
     countdown_enabled: appearance.countdown_enabled,
     countdown_label: appearance.countdown_label,
@@ -125,6 +151,9 @@ export const AdminAppearanceTab: React.FC<AdminAppearanceTabProps> = ({
     home_badge_override: appearance.home_badge_override,
     department_subtitle: appearance.department_subtitle,
     footer_note_override: appearance.footer_note_override,
+    hide_open_tests: appearance.hide_open_tests,
+    hide_live_arena: appearance.hide_live_arena,
+    footer_links: appearance.footer_links,
     maintenance_enabled: appearance.maintenance_enabled,
     maintenance_title: appearance.maintenance_title,
     maintenance_message: appearance.maintenance_message,
@@ -138,10 +167,33 @@ export const AdminAppearanceTab: React.FC<AdminAppearanceTabProps> = ({
     });
   };
 
+  const handleSelectDensity = async (density: SeasonalDensity) => {
+    await onSaveAppearance({
+      ...toBasePayload(),
+      seasonal_density: density,
+    });
+  };
+
+  const handleSelectCapStyle = async (capStyle: ButtonCapStyle) => {
+    await onSaveAppearance({
+      ...toBasePayload(),
+      button_cap_style: capStyle,
+    });
+  };
+
   const handleSelectAccent = async (accent: BrandAccentPreset) => {
     await onSaveAppearance({
       ...toBasePayload(),
       brand_accent: accent,
+    });
+  };
+
+  const handleToggleVisibility = async (
+    patch: Partial<Pick<SiteAppearanceConfig, 'hide_open_tests' | 'hide_live_arena'>>
+  ) => {
+    await onSaveAppearance({
+      ...toBasePayload(),
+      ...patch,
     });
   };
 
@@ -182,6 +234,7 @@ export const AdminAppearanceTab: React.FC<AdminAppearanceTabProps> = ({
       home_badge_override: homeBadge.trim(),
       department_subtitle: deptSubtitle.trim(),
       footer_note_override: footerNote.trim(),
+      footer_links: normalizeCampusLinks(footerLinkRows),
     });
     setBrandingSaved(true);
     window.setTimeout(() => setBrandingSaved(false), 2600);
@@ -191,11 +244,13 @@ export const AdminAppearanceTab: React.FC<AdminAppearanceTabProps> = ({
     setHomeBadge('');
     setDeptSubtitle('');
     setFooterNote('');
+    setFooterLinkRows(padFooterLinks([]));
     await onSaveAppearance({
       ...toBasePayload(),
       home_badge_override: '',
       department_subtitle: '',
       footer_note_override: '',
+      footer_links: [],
     });
     setBrandingSaved(true);
     window.setTimeout(() => setBrandingSaved(false), 2600);
@@ -212,6 +267,12 @@ export const AdminAppearanceTab: React.FC<AdminAppearanceTabProps> = ({
     });
     setMaintSaved(true);
     window.setTimeout(() => setMaintSaved(false), 2600);
+  };
+
+  const updateFooterRow = (idx: number, field: 'label' | 'url', value: string) => {
+    setFooterLinkRows((prev) =>
+      prev.map((row, i) => (i === idx ? { ...row, [field]: value } : row))
+    );
   };
 
   const seasonalOptions: Array<{
@@ -252,12 +313,27 @@ export const AdminAppearanceTab: React.FC<AdminAppearanceTabProps> = ({
     },
   ];
 
+  const capStyleOptions: Array<{ id: ButtonCapStyle; label: string }> = [
+    { id: 'auto', label: t.appearance.capStyleAuto },
+    { id: 'snow', label: t.appearance.capStyleSnow },
+    { id: 'spring', label: t.appearance.capStyleSpring },
+    { id: 'autumn', label: t.appearance.capStyleAutumn },
+    { id: 'celebration', label: t.appearance.capStyleCelebration },
+  ];
+
   const accentOptions: Array<{ id: BrandAccentPreset; label: string; desc: string }> = [
     { id: 'navy', label: t.appearance.accentNavy, desc: t.appearance.accentNavyDesc },
     { id: 'emerald', label: t.appearance.accentEmerald, desc: t.appearance.accentEmeraldDesc },
     { id: 'burgundy', label: t.appearance.accentBurgundy, desc: t.appearance.accentBurgundyDesc },
     { id: 'slate', label: t.appearance.accentSlate, desc: t.appearance.accentSlateDesc },
   ];
+
+  const effectivePreviewCapStyle = resolveEffectiveButtonCapStyle(
+    appearance.button_cap_style,
+    appearance.seasonal_effect
+  );
+
+  const isExamFocusActive = appearance.hide_open_tests && appearance.hide_live_arena;
 
   const countdownPreviewIso = countdownTargetLocal
     ? (() => {
@@ -306,15 +382,35 @@ export const AdminAppearanceTab: React.FC<AdminAppearanceTabProps> = ({
         </div>
       )}
 
-      {/* 1. Seasonal Atmosphere & Button Snow Caps */}
+      {/* 1. Seasonal Atmosphere, Density & Seasonal Button Caps */}
       <section className="sheet rounded-xl p-6 sm:p-8 space-y-5">
-        <div className="space-y-1">
-          <h2 className="font-academic text-xl font-semibold text-[#181A1F]">
-            {t.appearance.seasonalCardTitle}
-          </h2>
-          <p className="text-xs sm:text-sm text-[#4E5563] max-w-3xl leading-relaxed">
-            {t.appearance.seasonalCardLead}
-          </p>
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+          <div className="space-y-1">
+            <h2 className="font-academic text-xl font-semibold text-[#181A1F]">
+              {t.appearance.seasonalCardTitle}
+            </h2>
+            <p className="text-xs sm:text-sm text-[#4E5563] max-w-2xl leading-relaxed">
+              {t.appearance.seasonalCardLead}
+            </p>
+          </div>
+
+          {/* Effect Density Control (#5) */}
+          <div className="space-y-1.5 shrink-0">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#767D8A]">
+              {t.appearance.densityLabel}
+            </div>
+            <LiquidSegmentedControl<SeasonalDensity>
+              value={appearance.seasonal_density}
+              onChange={(val) => void handleSelectDensity(val)}
+              options={[
+                { value: 'calm', label: t.appearance.densityCalm },
+                { value: 'balanced', label: t.appearance.densityBalanced },
+                { value: 'festive', label: t.appearance.densityFestive },
+              ]}
+              className="inline-flex gap-1"
+              itemClassName="px-3 py-1.5 text-xs font-semibold"
+            />
+          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
@@ -362,39 +458,69 @@ export const AdminAppearanceTab: React.FC<AdminAppearanceTabProps> = ({
           })}
         </div>
 
-        {/* Independent Button Snow Caps Control + Live Preview */}
-        <div className="surface-subtle rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex-1 min-w-0">
-            <div className="inline-flex items-center gap-2 mb-1.5">
-              <SnowCapIcon className="w-4 h-4 text-[#1D3557] shrink-0" />
-              <span className="text-xs font-semibold uppercase tracking-wider text-[#4E5563]">
-                {t.adminPro.snowCapsLabel}
-              </span>
+        {/* Independent Seasonal Button Caps Control + Style Picker (#4) + Live Preview */}
+        <div className="surface-subtle rounded-xl p-4 sm:p-5 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex-1 min-w-0">
+              <div className="inline-flex items-center gap-2 mb-1.5">
+                <SnowCapIcon className="w-4 h-4 text-[#1D3557] shrink-0" />
+                <span className="text-xs font-semibold uppercase tracking-wider text-[#4E5563]">
+                  {t.appearance.capStyleHeading}
+                </span>
+              </div>
+              <ToggleSwitch
+                checked={snowCapsEnabled}
+                disabled={snowCapsBusy}
+                onChange={onToggleSnowCaps}
+                label={`${t.adminPro.snowCapsLabel}: ${snowCapsEnabled ? t.adminPro.snowOn : t.adminPro.snowOff}`}
+                description={t.adminPro.snowCapsCardDesc}
+              />
             </div>
-            <ToggleSwitch
-              checked={snowCapsEnabled}
-              disabled={snowCapsBusy}
-              onChange={onToggleSnowCaps}
-              label={`${t.adminPro.snowCapsLabel}: ${snowCapsEnabled ? t.adminPro.snowOn : t.adminPro.snowOff}`}
-              description={t.adminPro.snowCapsCardDesc}
-            />
+
+            <div className="shrink-0 pt-2 sm:pt-0">
+              <SnowCapWrap
+                variant="button"
+                enabled={snowCapsEnabled}
+                styleOverride={effectivePreviewCapStyle}
+                className="relative inline-flex"
+              >
+                <button
+                  type="button"
+                  onClick={() => onToggleSnowCaps(!snowCapsEnabled)}
+                  disabled={snowCapsBusy}
+                  className="btn-primary min-h-[42px] px-5 text-xs font-semibold cursor-pointer"
+                >
+                  {t.adminPro.snowCapsPreviewBtn}
+                </button>
+              </SnowCapWrap>
+            </div>
           </div>
 
-          <div className="shrink-0 pt-2 sm:pt-0">
-            <SnowCapWrap
-              variant="button"
-              enabled={snowCapsEnabled}
-              className="relative inline-flex"
-            >
-              <button
-                type="button"
-                onClick={() => onToggleSnowCaps(!snowCapsEnabled)}
-                disabled={snowCapsBusy}
-                className="btn-primary min-h-[42px] px-5 text-xs font-semibold cursor-pointer"
-              >
-                {t.adminPro.snowCapsPreviewBtn}
-              </button>
-            </SnowCapWrap>
+          {/* Seasonal Button Cap Style Pills */}
+          <div className="space-y-1.5">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#767D8A]">
+              {t.appearance.capStyleLabel}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {capStyleOptions.map((item) => {
+                const active = appearance.button_cap_style === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    disabled={appearanceBusy}
+                    onClick={() => void handleSelectCapStyle(item.id)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
+                      active
+                        ? 'bg-[#1D3557] text-[#FFFFFF]'
+                        : 'bg-[#FFFFFF] text-[#4E5563] hover:text-[#181A1F]'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       </section>
@@ -455,7 +581,63 @@ export const AdminAppearanceTab: React.FC<AdminAppearanceTabProps> = ({
         </div>
       </section>
 
-      {/* 3. Global Site-Wide Announcement Banner */}
+      {/* 3. Homepage Exam Focus Mode / Modules Visibility (#3) */}
+      <section className="sheet rounded-xl p-6 sm:p-8 space-y-5">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="space-y-1 max-w-2xl">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="font-academic text-xl font-semibold text-[#181A1F]">
+                {t.appearance.focusCardTitle}
+              </h2>
+              {isExamFocusActive && (
+                <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#E7EEF6] text-[#1D3557]">
+                  {t.appearance.focusActiveBadge}
+                </span>
+              )}
+            </div>
+            <p className="text-xs sm:text-sm text-[#4E5563] leading-relaxed">
+              {t.appearance.focusCardLead}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            disabled={appearanceBusy}
+            onClick={() =>
+              void handleToggleVisibility({
+                hide_open_tests: !isExamFocusActive,
+                hide_live_arena: !isExamFocusActive,
+              })
+            }
+            className={isExamFocusActive ? 'btn-secondary text-xs sm:text-sm shrink-0' : 'btn-primary text-xs sm:text-sm shrink-0'}
+          >
+            {isExamFocusActive ? t.appearance.focusDisableAllBtn : t.appearance.focusEnableAllBtn}
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          <div className="surface-subtle rounded-xl p-4">
+            <ToggleSwitch
+              checked={appearance.hide_open_tests}
+              disabled={appearanceBusy}
+              onChange={(checked) => void handleToggleVisibility({ hide_open_tests: checked })}
+              label={t.appearance.focusHideOpenLabel}
+              description={t.appearance.focusHideOpenDesc}
+            />
+          </div>
+          <div className="surface-subtle rounded-xl p-4">
+            <ToggleSwitch
+              checked={appearance.hide_live_arena}
+              disabled={appearanceBusy}
+              onChange={(checked) => void handleToggleVisibility({ hide_live_arena: checked })}
+              label={t.appearance.focusHideLiveLabel}
+              description={t.appearance.focusHideLiveDesc}
+            />
+          </div>
+        </div>
+      </section>
+
+      {/* 4. Global Site-Wide Announcement Banner */}
       <form onSubmit={handleSubmitBanner} className="sheet rounded-xl p-6 sm:p-8 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="space-y-1">
@@ -630,7 +812,7 @@ export const AdminAppearanceTab: React.FC<AdminAppearanceTabProps> = ({
         </div>
       </form>
 
-      {/* 4. Exam Week Countdown Ribbon */}
+      {/* 5. Exam Week Countdown Ribbon */}
       <form onSubmit={handleSubmitCountdown} className="sheet rounded-xl p-6 sm:p-8 space-y-5">
         <div className="space-y-1">
           <h2 className="font-academic text-xl font-semibold text-[#181A1F]">
@@ -705,7 +887,7 @@ export const AdminAppearanceTab: React.FC<AdminAppearanceTabProps> = ({
         </div>
       </form>
 
-      {/* 5. Homepage Identity & Department Branding */}
+      {/* 6. Homepage Identity, Department Branding & Quick Campus Links (#6) */}
       <form onSubmit={handleSubmitBranding} className="sheet rounded-xl p-6 sm:p-8 space-y-5">
         <div className="space-y-1">
           <h2 className="font-academic text-xl font-semibold text-[#181A1F]">
@@ -760,6 +942,52 @@ export const AdminAppearanceTab: React.FC<AdminAppearanceTabProps> = ({
           />
         </div>
 
+        {/* Quick Campus Links in Footer (up to 3) */}
+        <div className="surface-subtle rounded-xl p-4 sm:p-5 space-y-3">
+          <div>
+            <div className="text-xs font-semibold uppercase tracking-wider text-[#181A1F]">
+              {t.appearance.footerLinksTitle}
+            </div>
+            <p className="text-xs text-[#767D8A] mt-0.5 leading-relaxed">
+              {t.appearance.footerLinksDesc}
+            </p>
+          </div>
+
+          <div className="space-y-2.5">
+            {footerLinkRows.map((row, idx) => (
+              <div key={idx} className="grid grid-cols-1 sm:grid-cols-[1fr_1.6fr_auto] gap-2 items-center">
+                <input
+                  type="text"
+                  maxLength={48}
+                  value={row.label}
+                  onChange={(e) => updateFooterRow(idx, 'label', e.target.value)}
+                  placeholder={t.appearance.footerLinkLabelPlaceholder.replace('{n}', String(idx + 1))}
+                  className="field-input bg-[#FFFFFF] text-xs sm:text-sm py-2"
+                />
+                <input
+                  type="text"
+                  maxLength={300}
+                  value={row.url}
+                  onChange={(e) => updateFooterRow(idx, 'url', e.target.value)}
+                  placeholder="https://student.cspu.uz"
+                  className="field-input bg-[#FFFFFF] font-mono-tabular text-xs sm:text-sm py-2"
+                />
+                <button
+                  type="button"
+                  disabled={!row.label && !row.url}
+                  onClick={() => {
+                    updateFooterRow(idx, 'label', '');
+                    updateFooterRow(idx, 'url', '');
+                  }}
+                  className="btn-ghost text-xs py-2 px-2.5 text-[#767D8A] hover:text-[#9E2A2B] disabled:opacity-35"
+                >
+                  {t.appearance.footerLinkClearBtn}
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
           <div className="text-xs text-[#1F6B48] font-medium">
             {brandingSaved ? t.appearance.savedNotice : ''}
@@ -780,7 +1008,7 @@ export const AdminAppearanceTab: React.FC<AdminAppearanceTabProps> = ({
         </div>
       </form>
 
-      {/* 6. Maintenance / Exam Preparation Mode */}
+      {/* 7. Maintenance / Exam Preparation Mode */}
       <form onSubmit={handleSubmitMaintenance} className="sheet rounded-xl p-6 sm:p-8 space-y-5">
         <div className="space-y-1">
           <h2 className="font-academic text-xl font-semibold text-[#181A1F]">

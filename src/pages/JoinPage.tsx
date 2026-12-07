@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
-import type { JoinSessionResult, PublicQuizSummary } from '../types/quiz';
+import type { CampusQuickLink, JoinSessionResult, PublicQuizSummary } from '../types/quiz';
 import { normalizeOtpInput } from '../lib/format';
 import {
   getRateLimitCooldownSec,
@@ -26,6 +26,9 @@ interface JoinPageProps {
   onOpenContact: () => void;
   homeBadgeOverride?: string;
   footerNoteOverride?: string;
+  hideOpenTests?: boolean;
+  hideLiveArena?: boolean;
+  footerLinks?: CampusQuickLink[];
 }
 
 export const JoinPage: React.FC<JoinPageProps> = ({
@@ -39,6 +42,9 @@ export const JoinPage: React.FC<JoinPageProps> = ({
   onOpenContact,
   homeBadgeOverride,
   footerNoteOverride,
+  hideOpenTests = false,
+  hideLiveArena = false,
+  footerLinks = [],
 }) => {
   const { t, errorText } = useI18n();
 
@@ -214,24 +220,28 @@ export const JoinPage: React.FC<JoinPageProps> = ({
                   {t.home.ctaOtp}
                 </button>
               </SnowCapWrap>
-              <SnowCapWrap variant="button" className="relative flex sm:inline-flex">
-                <button
-                  type="button"
-                  onClick={onOpenAllPractice}
-                  className="btn-secondary w-full sm:w-auto min-h-[48px] px-6 text-sm font-semibold"
-                >
-                  {t.home.ctaPractice}
-                </button>
-              </SnowCapWrap>
-              <SnowCapWrap variant="button" className="relative flex sm:inline-flex">
-                <button
-                  type="button"
-                  onClick={() => onOpenLiveArena()}
-                  className="btn-secondary w-full sm:w-auto min-h-[48px] px-6 text-sm font-semibold"
-                >
-                  {t.home.ctaArena}
-                </button>
-              </SnowCapWrap>
+              {!hideOpenTests && (
+                <SnowCapWrap variant="button" className="relative flex sm:inline-flex">
+                  <button
+                    type="button"
+                    onClick={onOpenAllPractice}
+                    className="btn-secondary w-full sm:w-auto min-h-[48px] px-6 text-sm font-semibold"
+                  >
+                    {t.home.ctaPractice}
+                  </button>
+                </SnowCapWrap>
+              )}
+              {!hideLiveArena && (
+                <SnowCapWrap variant="button" className="relative flex sm:inline-flex">
+                  <button
+                    type="button"
+                    onClick={() => onOpenLiveArena()}
+                    className="btn-secondary w-full sm:w-auto min-h-[48px] px-6 text-sm font-semibold"
+                  >
+                    {t.home.ctaArena}
+                  </button>
+                </SnowCapWrap>
+              )}
             </div>
           </div>
 
@@ -242,8 +252,16 @@ export const JoinPage: React.FC<JoinPageProps> = ({
         </div>
       </section>
 
-      {/* THREE CORE MODULES */}
-      <section className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
+      {/* CORE MODULES (adapts cleanly to Exam Focus Mode) */}
+      <section
+        className={`grid grid-cols-1 gap-4 sm:gap-5 ${
+          !hideOpenTests && !hideLiveArena
+            ? 'md:grid-cols-3'
+            : !hideOpenTests || !hideLiveArena
+              ? 'md:grid-cols-2'
+              : 'md:grid-cols-1'
+        }`}
+      >
         <article className="sheet rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-5">
           <div className="space-y-3">
             <div className="w-10 h-10 rounded-xl bg-[#E7EEF6] text-[#1D3557] flex items-center justify-center">
@@ -278,10 +296,53 @@ export const JoinPage: React.FC<JoinPageProps> = ({
           </SnowCapWrap>
         </article>
 
-        <article className="sheet rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-5">
-          <div className="space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="w-10 h-10 rounded-xl bg-[#E5F2EC] text-[#1F6B48] flex items-center justify-center">
+        {!hideOpenTests && (
+          <article className="sheet rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-5">
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="w-10 h-10 rounded-xl bg-[#E5F2EC] text-[#1F6B48] flex items-center justify-center">
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    className="w-5 h-5"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.9"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M12 3 3 7.5 12 12l9-4.5L12 3Z" />
+                    <path d="m3 12 9 4.5 9-4.5" />
+                    <path d="m3 16.5 9 4.5 9-4.5" />
+                  </svg>
+                </div>
+                {publicQuizzes.length > 0 && (
+                  <span className="font-mono-tabular text-[11px] font-bold px-2.5 py-1 rounded-full bg-[#E5F2EC] text-[#1F6B48]">
+                    {publicQuizzes.length}
+                  </span>
+                )}
+              </div>
+              <h2 className="font-academic text-xl font-bold text-[#181A1F]">
+                {t.home.stageTabPractice}
+              </h2>
+              <p className="text-sm text-[#4E5563] leading-relaxed">{t.practice.lead}</p>
+            </div>
+            <SnowCapWrap variant="button" className="relative block w-full">
+              <button
+                type="button"
+                onClick={onOpenAllPractice}
+                className="btn-secondary w-full min-h-[44px] text-sm font-semibold"
+              >
+                {t.app.openPractice}
+              </button>
+            </SnowCapWrap>
+          </article>
+        )}
+
+        {!hideLiveArena && (
+          <article className="sheet rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-5">
+            <div className="space-y-3">
+              <div className="w-10 h-10 rounded-xl bg-[#E7EEF6] text-[#1D3557] flex items-center justify-center">
                 <svg
                   aria-hidden="true"
                   viewBox="0 0 24 24"
@@ -292,68 +353,29 @@ export const JoinPage: React.FC<JoinPageProps> = ({
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 >
-                  <path d="M12 3 3 7.5 12 12l9-4.5L12 3Z" />
-                  <path d="m3 12 9 4.5 9-4.5" />
-                  <path d="m3 16.5 9 4.5 9-4.5" />
+                  <path d="M13 2 4.5 13h6.5L10 22l9.5-11h-6.5L13 2Z" />
                 </svg>
               </div>
-              {publicQuizzes.length > 0 && (
-                <span className="font-mono-tabular text-[11px] font-bold px-2.5 py-1 rounded-full bg-[#E5F2EC] text-[#1F6B48]">
-                  {publicQuizzes.length}
-                </span>
-              )}
+              <h2 className="font-academic text-xl font-bold text-[#181A1F]">
+                {t.app.liveArena}
+              </h2>
+              <p className="text-sm text-[#4E5563] leading-relaxed">{t.live.joinLead}</p>
             </div>
-            <h2 className="font-academic text-xl font-bold text-[#181A1F]">
-              {t.home.stageTabPractice}
-            </h2>
-            <p className="text-sm text-[#4E5563] leading-relaxed">{t.practice.lead}</p>
-          </div>
-          <SnowCapWrap variant="button" className="relative block w-full">
-            <button
-              type="button"
-              onClick={onOpenAllPractice}
-              className="btn-secondary w-full min-h-[44px] text-sm font-semibold"
-            >
-              {t.app.openPractice}
-            </button>
-          </SnowCapWrap>
-        </article>
-
-        <article className="sheet rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-5">
-          <div className="space-y-3">
-            <div className="w-10 h-10 rounded-xl bg-[#E7EEF6] text-[#1D3557] flex items-center justify-center">
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 24 24"
-                className="w-5 h-5"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.9"
-                strokeLinecap="round"
-                strokeLinejoin="round"
+            <SnowCapWrap variant="button" className="relative block w-full">
+              <button
+                type="button"
+                onClick={() => onOpenLiveArena()}
+                className="btn-secondary w-full min-h-[44px] text-sm font-semibold"
               >
-                <path d="M13 2 4.5 13h6.5L10 22l9.5-11h-6.5L13 2Z" />
-              </svg>
-            </div>
-            <h2 className="font-academic text-xl font-bold text-[#181A1F]">
-              {t.app.liveArena}
-            </h2>
-            <p className="text-sm text-[#4E5563] leading-relaxed">{t.live.joinLead}</p>
-          </div>
-          <SnowCapWrap variant="button" className="relative block w-full">
-            <button
-              type="button"
-              onClick={() => onOpenLiveArena()}
-              className="btn-secondary w-full min-h-[44px] text-sm font-semibold"
-            >
-              {t.home.ctaBtnArena}
-            </button>
-          </SnowCapWrap>
-        </article>
+                {t.home.ctaBtnArena}
+              </button>
+            </SnowCapWrap>
+          </article>
+        )}
       </section>
 
-      {/* REAL OPEN PRACTICE QUIZZES (ONLY WHEN AVAILABLE) */}
-      {publicQuizzes.length > 0 && (
+      {/* REAL OPEN PRACTICE QUIZZES (ONLY WHEN AVAILABLE AND NOT HIDDEN) */}
+      {!hideOpenTests && publicQuizzes.length > 0 && (
         <section className="sheet rounded-2xl p-5 sm:p-7 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="font-academic text-xl sm:text-2xl font-bold text-[#181A1F]">
@@ -417,20 +439,24 @@ export const JoinPage: React.FC<JoinPageProps> = ({
             >
               {t.app.studentPortal}
             </button>
-            <button
-              type="button"
-              onClick={onOpenAllPractice}
-              className="bg-transparent p-0 text-[#4E5563] hover:text-[#1D3557] cursor-pointer"
-            >
-              {t.app.openPractice}
-            </button>
-            <button
-              type="button"
-              onClick={() => onOpenLiveArena()}
-              className="bg-transparent p-0 text-[#4E5563] hover:text-[#1D3557] cursor-pointer"
-            >
-              {t.app.liveArena}
-            </button>
+            {!hideOpenTests && (
+              <button
+                type="button"
+                onClick={onOpenAllPractice}
+                className="bg-transparent p-0 text-[#4E5563] hover:text-[#1D3557] cursor-pointer"
+              >
+                {t.app.openPractice}
+              </button>
+            )}
+            {!hideLiveArena && (
+              <button
+                type="button"
+                onClick={() => onOpenLiveArena()}
+                className="bg-transparent p-0 text-[#4E5563] hover:text-[#1D3557] cursor-pointer"
+              >
+                {t.app.liveArena}
+              </button>
+            )}
             <button
               type="button"
               onClick={onOpenContact}
@@ -438,6 +464,41 @@ export const JoinPage: React.FC<JoinPageProps> = ({
             >
               {t.home.footerContact}
             </button>
+
+            {footerLinks.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                {footerLinks.map((link, idx) => {
+                  const isExternal = !link.url.startsWith('/');
+                  return (
+                    <a
+                      key={`${link.url}-${idx}`}
+                      href={link.url}
+                      target={isExternal ? '_blank' : undefined}
+                      rel={isExternal ? 'noopener noreferrer' : undefined}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FFFFFF]/80 text-[#1D3557] hover:bg-[#FFFFFF] text-xs font-semibold transition-colors"
+                    >
+                      <span>{link.label}</span>
+                      {isExternal && (
+                        <svg
+                          aria-hidden="true"
+                          viewBox="0 0 24 24"
+                          className="w-3 h-3 shrink-0 opacity-75"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2.1"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <path d="M15 3h6v6" />
+                          <path d="M10 14 21 3" />
+                          <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                        </svg>
+                      )}
+                    </a>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           <div className="font-mono-tabular text-[11.5px] text-[#767D8A]">
