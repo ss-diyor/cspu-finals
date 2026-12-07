@@ -782,6 +782,9 @@ export interface SiteAppearanceConfig {
   countdown_label: string;
   countdown_target_at: string | null;
   home_badge_override: string;
+  home_hero_title_override: string;
+  home_hero_lead_override: string;
+  home_poster_url: string;
   department_subtitle: string;
   footer_note_override: string;
   hide_open_tests: boolean;

@@ -507,6 +507,9 @@ const AppShell: React.FC = () => {
               onOpenLiveArena={handleOpenLiveArena}
               onOpenContact={() => navigate('contact')}
               homeBadgeOverride={appearance.home_badge_override}
+              homeHeroTitleOverride={appearance.home_hero_title_override}
+              homeHeroLeadOverride={appearance.home_hero_lead_override}
+              homePosterUrl={appearance.home_poster_url}
               footerNoteOverride={appearance.footer_note_override}
               hideOpenTests={appearance.hide_open_tests}
               hideLiveArena={appearance.hide_live_arena}

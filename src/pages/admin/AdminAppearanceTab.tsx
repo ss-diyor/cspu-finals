@@ -16,6 +16,7 @@ import {
   normalizeCampusLinks,
   resolveEffectiveButtonCapStyle,
 } from '../../lib/siteAppearance';
+import { QuestionImage } from '../../components/QuestionImage';
 import { AnnouncementBanner } from '../../components/AnnouncementBanner';
 import { ExamCountdownBar } from '../../components/ExamCountdownBar';
 import { LiquidSegmentedControl } from '../../components/LiquidSegmentedControl';
@@ -101,6 +102,9 @@ export const AdminAppearanceTab: React.FC<AdminAppearanceTabProps> = ({
 
   // Identity / Branding & Quick Campus Links draft state
   const [homeBadge, setHomeBadge] = useState<string>(appearance.home_badge_override);
+  const [homeHeroTitle, setHomeHeroTitle] = useState<string>(appearance.home_hero_title_override);
+  const [homeHeroLead, setHomeHeroLead] = useState<string>(appearance.home_hero_lead_override);
+  const [homePosterUrl, setHomePosterUrl] = useState<string>(appearance.home_poster_url);
   const [deptSubtitle, setDeptSubtitle] = useState<string>(appearance.department_subtitle);
   const [footerNote, setFooterNote] = useState<string>(appearance.footer_note_override);
   const [footerLinkRows, setFooterLinkRows] = useState<CampusQuickLink[]>(() =>
@@ -131,6 +135,9 @@ export const AdminAppearanceTab: React.FC<AdminAppearanceTabProps> = ({
     setCountdownLabel(appearance.countdown_label);
     setCountdownTargetLocal(isoToDatetimeLocal(appearance.countdown_target_at));
     setHomeBadge(appearance.home_badge_override);
+    setHomeHeroTitle(appearance.home_hero_title_override);
+    setHomeHeroLead(appearance.home_hero_lead_override);
+    setHomePosterUrl(appearance.home_poster_url);
     setDeptSubtitle(appearance.department_subtitle);
     setFooterNote(appearance.footer_note_override);
     setFooterLinkRows(padFooterLinks(appearance.footer_links));
@@ -149,6 +156,9 @@ export const AdminAppearanceTab: React.FC<AdminAppearanceTabProps> = ({
     countdown_label: appearance.countdown_label,
     countdown_target_at: appearance.countdown_target_at,
     home_badge_override: appearance.home_badge_override,
+    home_hero_title_override: appearance.home_hero_title_override,
+    home_hero_lead_override: appearance.home_hero_lead_override,
+    home_poster_url: appearance.home_poster_url,
     department_subtitle: appearance.department_subtitle,
     footer_note_override: appearance.footer_note_override,
     hide_open_tests: appearance.hide_open_tests,
@@ -197,6 +207,54 @@ export const AdminAppearanceTab: React.FC<AdminAppearanceTabProps> = ({
     });
   };
 
+  type StudioPresetId = 'winter' | 'spring' | 'autumn' | 'exam_day';
+
+  const handleApplyStudioPreset = async (preset: StudioPresetId) => {
+    if (preset === 'winter') {
+      onToggleSnowCaps(true);
+      await onSaveAppearance({
+        ...toBasePayload(),
+        brand_accent: 'navy',
+        seasonal_effect: 'snow',
+        seasonal_density: 'balanced',
+        button_cap_style: 'snow',
+        hide_open_tests: false,
+        hide_live_arena: false,
+      });
+    } else if (preset === 'spring') {
+      onToggleSnowCaps(true);
+      await onSaveAppearance({
+        ...toBasePayload(),
+        brand_accent: 'emerald',
+        seasonal_effect: 'spring',
+        seasonal_density: 'balanced',
+        button_cap_style: 'spring',
+        hide_open_tests: false,
+        hide_live_arena: false,
+      });
+    } else if (preset === 'autumn') {
+      onToggleSnowCaps(true);
+      await onSaveAppearance({
+        ...toBasePayload(),
+        brand_accent: 'burgundy',
+        seasonal_effect: 'autumn',
+        seasonal_density: 'balanced',
+        button_cap_style: 'autumn',
+        hide_open_tests: false,
+        hide_live_arena: false,
+      });
+    } else {
+      onToggleSnowCaps(false);
+      await onSaveAppearance({
+        ...toBasePayload(),
+        brand_accent: 'slate',
+        seasonal_effect: 'none',
+        hide_open_tests: true,
+        hide_live_arena: true,
+      });
+    }
+  };
+
   const handleSubmitBanner = async (e: React.FormEvent) => {
     e.preventDefault();
     const expiresIso = bannerExpiresLocal ? new Date(bannerExpiresLocal).toISOString() : null;
@@ -232,6 +290,9 @@ export const AdminAppearanceTab: React.FC<AdminAppearanceTabProps> = ({
     await onSaveAppearance({
       ...toBasePayload(),
       home_badge_override: homeBadge.trim(),
+      home_hero_title_override: homeHeroTitle.trim(),
+      home_hero_lead_override: homeHeroLead.trim(),
+      home_poster_url: homePosterUrl.trim(),
       department_subtitle: deptSubtitle.trim(),
       footer_note_override: footerNote.trim(),
       footer_links: normalizeCampusLinks(footerLinkRows),
@@ -242,12 +303,18 @@ export const AdminAppearanceTab: React.FC<AdminAppearanceTabProps> = ({
 
   const handleResetBranding = async () => {
     setHomeBadge('');
+    setHomeHeroTitle('');
+    setHomeHeroLead('');
+    setHomePosterUrl('');
     setDeptSubtitle('');
     setFooterNote('');
     setFooterLinkRows(padFooterLinks([]));
     await onSaveAppearance({
       ...toBasePayload(),
       home_badge_override: '',
+      home_hero_title_override: '',
+      home_hero_lead_override: '',
+      home_poster_url: '',
       department_subtitle: '',
       footer_note_override: '',
       footer_links: [],
@@ -381,6 +448,102 @@ export const AdminAppearanceTab: React.FC<AdminAppearanceTabProps> = ({
           </button>
         </div>
       )}
+
+      {/* 0. One-Click Studio Presets (A1) */}
+      <section className="sheet rounded-xl p-6 sm:p-8 space-y-4">
+        <div className="space-y-1">
+          <h2 className="font-academic text-xl font-semibold text-[#181A1F]">
+            {t.appearance.presetsCardTitle}
+          </h2>
+          <p className="text-xs sm:text-sm text-[#4E5563] max-w-3xl leading-relaxed">
+            {t.appearance.presetsCardLead}
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {(
+            [
+              {
+                id: 'winter' as const,
+                title: t.appearance.presetWinter,
+                desc: t.appearance.presetWinterDesc,
+                color: '#1D3557',
+                iconMode: 'snow' as const,
+                matched:
+                  appearance.brand_accent === 'navy' &&
+                  appearance.seasonal_effect === 'snow' &&
+                  snowCapsEnabled &&
+                  !appearance.hide_open_tests,
+              },
+              {
+                id: 'spring' as const,
+                title: t.appearance.presetSpring,
+                desc: t.appearance.presetSpringDesc,
+                color: '#1B5E4B',
+                iconMode: 'spring' as const,
+                matched:
+                  appearance.brand_accent === 'emerald' &&
+                  appearance.seasonal_effect === 'spring' &&
+                  snowCapsEnabled,
+              },
+              {
+                id: 'autumn' as const,
+                title: t.appearance.presetAutumn,
+                desc: t.appearance.presetAutumnDesc,
+                color: '#6E2334',
+                iconMode: 'autumn' as const,
+                matched:
+                  appearance.brand_accent === 'burgundy' &&
+                  appearance.seasonal_effect === 'autumn' &&
+                  snowCapsEnabled,
+              },
+              {
+                id: 'exam_day' as const,
+                title: t.appearance.presetExamDay,
+                desc: t.appearance.presetExamDayDesc,
+                color: '#2D3A4B',
+                iconMode: 'none' as const,
+                matched:
+                  appearance.brand_accent === 'slate' &&
+                  appearance.seasonal_effect === 'none' &&
+                  !snowCapsEnabled &&
+                  appearance.hide_open_tests &&
+                  appearance.hide_live_arena,
+              },
+            ]
+          ).map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              disabled={appearanceBusy || snowCapsBusy}
+              onClick={() => void handleApplyStudioPreset(preset.id)}
+              className={`text-left rounded-xl p-4 transition-all cursor-pointer flex flex-col justify-between gap-3 ${
+                preset.matched
+                  ? 'bg-[#E7EEF6] shadow-sm'
+                  : 'bg-[#F6F5F0] hover:bg-[#EFEDE6]'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span
+                  className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[#FFFFFF] shrink-0"
+                  style={{ backgroundColor: preset.color }}
+                >
+                  <SeasonalEffectIcon mode={preset.iconMode} className="w-4 h-4" />
+                </span>
+                {preset.matched && (
+                  <span className="text-[10.5px] font-semibold px-2 py-0.5 rounded-full bg-[#1D3557] text-[#FFFFFF]">
+                    {t.app.active}
+                  </span>
+                )}
+              </div>
+              <div>
+                <div className="text-sm font-semibold text-[#181A1F]">{preset.title}</div>
+                <div className="text-xs text-[#767D8A] mt-0.5 leading-snug">{preset.desc}</div>
+              </div>
+            </button>
+          ))}
+        </div>
+      </section>
 
       {/* 1. Seasonal Atmosphere, Density & Seasonal Button Caps */}
       <section className="sheet rounded-xl p-6 sm:p-8 space-y-5">
@@ -927,6 +1090,64 @@ export const AdminAppearanceTab: React.FC<AdminAppearanceTabProps> = ({
             />
           </div>
         </div>
+
+        {/* Hero Headline, Description & Optional Poster Image (A4) */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-wider text-[#4E5563] mb-1.5">
+              {t.appearance.brandingHeroTitleLabel}
+            </label>
+            <input
+              type="text"
+              maxLength={140}
+              value={homeHeroTitle}
+              onChange={(e) => setHomeHeroTitle(e.target.value)}
+              placeholder={`${t.home.heroTitleBefore}${t.home.heroTitleEm}${t.home.heroTitleAfter}`}
+              className="field-input text-sm"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-wider text-[#4E5563] mb-1.5">
+              {t.appearance.brandingPosterUrlLabel}
+            </label>
+            <input
+              type="url"
+              maxLength={500}
+              value={homePosterUrl}
+              onChange={(e) => setHomePosterUrl(e.target.value)}
+              placeholder={t.appearance.brandingPosterUrlPlaceholder}
+              className="field-input font-mono-tabular text-sm"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label className="block text-xs font-semibold uppercase tracking-wider text-[#4E5563] mb-1.5">
+            {t.appearance.brandingHeroLeadLabel}
+          </label>
+          <textarea
+            rows={2}
+            maxLength={320}
+            value={homeHeroLead}
+            onChange={(e) => setHomeHeroLead(e.target.value)}
+            placeholder={t.home.heroLead}
+            className="field-input text-sm"
+          />
+        </div>
+
+        {homePosterUrl.trim() && (
+          <div className="surface-subtle rounded-xl p-3.5 space-y-2">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#767D8A]">
+              {t.appearance.brandingPosterPreview}
+            </div>
+            <QuestionImage
+              url={homePosterUrl}
+              maxHeightClass="max-h-48"
+              showErrorState
+            />
+          </div>
+        )}
 
         <div>
           <label className="block text-xs font-semibold uppercase tracking-wider text-[#4E5563] mb-1.5">

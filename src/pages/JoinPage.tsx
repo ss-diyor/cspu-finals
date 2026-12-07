@@ -14,6 +14,7 @@ import { BrandLogo } from '../components/BrandLogo';
 import { CspuAsciiLogo } from '../components/CspuAsciiLogo';
 import { DeviceDiagnosticsModal } from '../components/DeviceDiagnosticsModal';
 import { SnowCapWrap } from '../components/SnowCap';
+import { normalizeImageUrl } from '../lib/imageUrl';
 
 interface JoinPageProps {
   savedSession: JoinSessionResult | null;
@@ -25,6 +26,9 @@ interface JoinPageProps {
   onOpenLiveArena: (pin?: string) => void;
   onOpenContact: () => void;
   homeBadgeOverride?: string;
+  homeHeroTitleOverride?: string;
+  homeHeroLeadOverride?: string;
+  homePosterUrl?: string;
   footerNoteOverride?: string;
   hideOpenTests?: boolean;
   hideLiveArena?: boolean;
@@ -41,6 +45,9 @@ export const JoinPage: React.FC<JoinPageProps> = ({
   onOpenLiveArena,
   onOpenContact,
   homeBadgeOverride,
+  homeHeroTitleOverride,
+  homeHeroLeadOverride,
+  homePosterUrl,
   footerNoteOverride,
   hideOpenTests = false,
   hideLiveArena = false,
@@ -61,6 +68,12 @@ export const JoinPage: React.FC<JoinPageProps> = ({
   // Real Open Practice Quizzes
   const [publicQuizzes, setPublicQuizzes] = useState<PublicQuizSummary[]>([]);
   const [diagOpen, setDiagOpen] = useState(false);
+  const [posterFailed, setPosterFailed] = useState(false);
+  const normalizedPosterUrl = homePosterUrl ? normalizeImageUrl(homePosterUrl) : null;
+
+  useEffect(() => {
+    setPosterFailed(false);
+  }, [normalizedPosterUrl]);
 
   useEffect(() => {
     if (cooldownSec <= 0) return;
@@ -200,13 +213,19 @@ export const JoinPage: React.FC<JoinPageProps> = ({
           <div className="lg:col-span-7 space-y-6">
             <div className="space-y-4">
               <h1 className="font-academic text-3xl sm:text-5xl lg:text-[54px] font-bold text-[#181A1F] leading-[1.08]">
-                {t.home.heroTitleBefore}
-                <em className="italic font-semibold text-[#1D3557]">{t.home.heroTitleEm}</em>
-                {t.home.heroTitleAfter}
+                {homeHeroTitleOverride?.trim() ? (
+                  homeHeroTitleOverride.trim()
+                ) : (
+                  <>
+                    {t.home.heroTitleBefore}
+                    <em className="italic font-semibold text-[#1D3557]">{t.home.heroTitleEm}</em>
+                    {t.home.heroTitleAfter}
+                  </>
+                )}
               </h1>
 
               <p className="text-sm sm:text-base lg:text-lg text-[#4E5563] leading-relaxed max-w-2xl">
-                {t.home.heroLead}
+                {homeHeroLeadOverride?.trim() || t.home.heroLead}
               </p>
             </div>
 
@@ -245,10 +264,23 @@ export const JoinPage: React.FC<JoinPageProps> = ({
             </div>
           </div>
 
-          {/* Desktop-only Animated Official CSPU ASCII Emblem */}
-          <div className="hidden lg:flex lg:col-span-5 items-center justify-center">
-            <CspuAsciiLogo ariaLabel={t.app.title} />
-          </div>
+          {/* Desktop ASCII Emblem OR Admin-Configured Department Poster */}
+          {normalizedPosterUrl && !posterFailed ? (
+            <div className="lg:col-span-5 flex items-center justify-center">
+              <div className="w-full max-w-[440px] rounded-2xl overflow-hidden bg-[#EFEDE6] shadow-sm">
+                <img
+                  src={normalizedPosterUrl}
+                  alt={homeHeroTitleOverride?.trim() || t.app.title}
+                  onError={() => setPosterFailed(true)}
+                  className="w-full h-auto max-h-[320px] object-cover block"
+                />
+              </div>
+            </div>
+          ) : (
+            <div className="hidden lg:flex lg:col-span-5 items-center justify-center">
+              <CspuAsciiLogo ariaLabel={t.app.title} />
+            </div>
+          )}
         </div>
       </section>
 

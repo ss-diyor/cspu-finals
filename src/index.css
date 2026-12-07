@@ -1743,5 +1743,50 @@ html.dark .lg-sidebar-icon-btn:hover {
     page-break-inside: avoid;
     break-inside: avoid;
   }
+
+  html[data-print-mode="certificate"],
+  html[data-print-mode="certificate"] body {
+    background: #ffffff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  html[data-print-mode="certificate"] main {
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  html[data-print-mode="certificate"] .cert-print-stack {
+    display: block !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  html[data-print-mode="certificate"] .cert-print-page {
+    page: cert-landscape;
+    width: 297mm !important;
+    height: 210mm !important;
+    overflow: hidden !important;
+    break-after: page;
+    page-break-after: always;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  html[data-print-mode="certificate"] .cert-print-page > div {
+    width: 297mm !important;
+    height: 210mm !important;
+  }
+
+  html[data-print-mode="certificate"] .cert-print-page:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
+}
+
+@page cert-landscape {
+  size: A4 landscape;
+  margin: 0;
 }
 

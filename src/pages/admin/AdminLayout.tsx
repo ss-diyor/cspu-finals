@@ -15,6 +15,8 @@ import { QuizEditorView } from './QuizEditorView';
 import { SessionsTab } from './SessionsTab';
 import { SessionMonitorView } from './SessionMonitorView';
 import { OpenPracticeAnalyticsTab } from './OpenPracticeAnalyticsTab';
+import { ItemAnalyticsTab } from './ItemAnalyticsTab';
+import { CertificatesTab } from './CertificatesTab';
 import { ExamCalendarTab } from './ExamCalendarTab';
 import { LiveArenaTab } from './LiveArenaTab';
 import { ClassroomToolsTab } from './ClassroomToolsTab';
@@ -41,6 +43,8 @@ type AdminView =
   | { tab: 'sessions' }
   | { tab: 'session_monitor'; sessionId: string; returnGroup?: Group }
   | { tab: 'practice_stats' }
+  | { tab: 'item_lab' }
+  | { tab: 'certificates' }
   | { tab: 'calendar' }
   | { tab: 'live' }
   | { tab: 'classroom' }
@@ -196,7 +200,11 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
           ? 'quizzes'
           : view.tab === 'practice_stats'
             ? 'practice_stats'
-            : view.tab === 'calendar'
+            : view.tab === 'item_lab'
+              ? 'item_lab'
+              : view.tab === 'certificates'
+                ? 'certificates'
+                : view.tab === 'calendar'
               ? 'calendar'
               : view.tab === 'live'
                 ? 'live'
@@ -216,6 +224,8 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     { id: 'quizzes', label: t.admin.navQuizzes },
     { id: 'sessions', label: t.admin.navSessions },
     { id: 'practice_stats', label: t.admin.navPracticeStats },
+    { id: 'item_lab', label: t.admin.navItemLab },
+    { id: 'certificates', label: t.admin.navCertificates },
     { id: 'calendar', label: t.admin.navCalendar },
     { id: 'live', label: t.admin.navLive },
     { id: 'classroom', label: t.admin.navClassroom },
@@ -316,6 +326,12 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       )}
 
       {view.tab === 'practice_stats' && <OpenPracticeAnalyticsTab />}
+
+      {view.tab === 'item_lab' && (
+        <ItemAnalyticsTab onEditQuiz={(quizId) => setView({ tab: 'quiz_editor', quizId })} />
+      )}
+
+      {view.tab === 'certificates' && <CertificatesTab />}
 
       {view.tab === 'calendar' && (
         <ExamCalendarTab

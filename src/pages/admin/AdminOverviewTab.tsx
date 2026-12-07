@@ -18,6 +18,8 @@ export type AdminNavSection =
   | 'quizzes'
   | 'sessions'
   | 'practice_stats'
+  | 'item_lab'
+  | 'certificates'
   | 'calendar'
   | 'live'
   | 'classroom'

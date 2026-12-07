@@ -16,6 +16,9 @@ export const DEFAULT_SITE_APPEARANCE: SiteAppearanceConfig = {
   countdown_label: '',
   countdown_target_at: null,
   home_badge_override: '',
+  home_hero_title_override: '',
+  home_hero_lead_override: '',
+  home_poster_url: '',
   department_subtitle: '',
   footer_note_override: '',
   hide_open_tests: false,
@@ -133,6 +136,16 @@ export function normalizeSiteAppearance(raw: unknown): SiteAppearanceConfig {
     countdown_target_at: targetRaw,
     home_badge_override:
       typeof obj.home_badge_override === 'string' ? obj.home_badge_override.slice(0, 90) : '',
+    home_hero_title_override:
+      typeof obj.home_hero_title_override === 'string'
+        ? obj.home_hero_title_override.slice(0, 140)
+        : '',
+    home_hero_lead_override:
+      typeof obj.home_hero_lead_override === 'string'
+        ? obj.home_hero_lead_override.slice(0, 320)
+        : '',
+    home_poster_url:
+      typeof obj.home_poster_url === 'string' ? obj.home_poster_url.trim().slice(0, 500) : '',
     department_subtitle:
       typeof obj.department_subtitle === 'string' ? obj.department_subtitle.slice(0, 90) : '',
     footer_note_override:

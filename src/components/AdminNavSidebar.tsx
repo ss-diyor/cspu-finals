@@ -105,6 +105,22 @@ export function AdminSectionIcon({
           <rect x="15.5" y="4" width="3" height="13.5" rx="0.8" />
         </svg>
       );
+    case 'item_lab':
+      return (
+        <svg {...shared}>
+          <path d="M9 3h6" />
+          <path d="M10 3v5.5L5.2 17a2.5 2.5 0 0 0 2.2 3.7h9.2a2.5 2.5 0 0 0 2.2-3.7L14 8.5V3" />
+          <path d="M7.5 14h9" />
+        </svg>
+      );
+    case 'certificates':
+      return (
+        <svg {...shared}>
+          <rect x="3" y="4" width="18" height="13" rx="2.5" />
+          <circle cx="12" cy="10.5" r="2.5" />
+          <path d="M10.5 13 9.5 20l2.5-1.5L14.5 20l-1-7" />
+        </svg>
+      );
     case 'calendar':
       return (
         <svg {...shared}>
@@ -194,7 +210,15 @@ interface AdminNavSidebarProps {
 }
 
 const CORE_IDS: AdminNavSection[] = ['overview', 'groups', 'quizzes'];
-const TEACHING_IDS: AdminNavSection[] = ['sessions', 'practice_stats', 'calendar', 'live', 'classroom'];
+const TEACHING_IDS: AdminNavSection[] = [
+  'sessions',
+  'practice_stats',
+  'item_lab',
+  'certificates',
+  'calendar',
+  'live',
+  'classroom',
+];
 const SYSTEM_IDS: AdminNavSection[] = ['appearance', 'messages', 'security'];
 
 export function AdminNavSidebar({
