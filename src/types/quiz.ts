@@ -805,3 +805,35 @@ export interface SiteAppearanceConfig {
   maintenance_eta: string;
   updated_at: string | null;
 }
+
+export type DiscordChannelKey = 'admin' | 'announcements';
+
+export interface DiscordIntegrationConfig {
+  enabled: boolean;
+  admin_webhook_url: string;
+  announcements_webhook_url: string;
+  notify_contact: boolean;
+  notify_security_auth: boolean;
+  notify_security_critical: boolean;
+  sync_banner_default: boolean;
+  sync_notice_modal_default: boolean;
+  portal_base_url: string;
+  updated_at: string | null;
+}
+
+export interface DiscordSendInput {
+  channel: DiscordChannelKey;
+  title: string;
+  description: string;
+  tone?: AnnouncementTone;
+  badge?: string;
+  link_label?: string;
+  link_url?: string;
+  footer?: string;
+}
+
+export interface DiscordSendResult {
+  ok: boolean;
+  mode: 'supabase' | 'demo';
+  request_id?: number | null;
+}

@@ -15,6 +15,9 @@ import type {
   CreateCalendarReminderInput,
   CreateLiveGameInput,
   CreateRosterStudentInput,
+  DiscordIntegrationConfig,
+  DiscordSendInput,
+  DiscordSendResult,
   FullBackupBundle,
   GenerateOtpInput,
   Group,
@@ -223,6 +226,13 @@ export interface QuizService {
     bundle: FullBackupBundle,
     options?: { skipExisting?: boolean }
   ): Promise<BackupRestoreReport>;
+
+  // Discord Webhook Integrations (D1 Contact, D2 Security & Audit, D4 Studio Announcements)
+  getDiscordIntegration(): Promise<{ config: DiscordIntegrationConfig; dbReady: boolean }>;
+  setDiscordIntegration(
+    config: Omit<DiscordIntegrationConfig, 'updated_at'>
+  ): Promise<{ config: DiscordIntegrationConfig; dbReady: boolean }>;
+  sendDiscordNotification(input: DiscordSendInput): Promise<DiscordSendResult>;
 }
 
 export const quizService: QuizService = isSupabaseConfigured ? supabaseService : demoService;

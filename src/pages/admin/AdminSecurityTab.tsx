@@ -5,8 +5,10 @@ import type {
   AdminMfaFactor,
   AdminSecurityStatus,
   AdminUser,
+  DiscordIntegrationConfig,
 } from '../../types/quiz';
 import { quizService } from '../../services/quizService';
+import { isValidDiscordWebhookUrl } from '../../lib/discord';
 import {
   ADMIN_IDLE_MINUTES,
   HAS_CUSTOM_ADMIN_PATH,
@@ -28,6 +30,7 @@ export const AdminSecurityTab: React.FC<AdminSecurityTabProps> = ({
   const { t, locale, errorText } = useI18n();
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState<AdminSecurityStatus | null>(null);
+  const [discordCfg, setDiscordCfg] = useState<DiscordIntegrationConfig | null>(null);
   const [factors, setFactors] = useState<AdminMfaFactor[]>([]);
   const [enrollment, setEnrollment] = useState<AdminMfaEnrollment | null>(null);
   const [totpCode, setTotpCode] = useState('');
@@ -39,12 +42,14 @@ export const AdminSecurityTab: React.FC<AdminSecurityTabProps> = ({
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [st, f] = await Promise.all([
+      const [st, f, d] = await Promise.all([
         quizService.getAdminSecurityStatus(),
         quizService.listAdminMfaFactors(),
+        quizService.getDiscordIntegration().catch(() => null),
       ]);
       setStatus(st);
       setFactors(f);
+      if (d) setDiscordCfg(d.config);
       setError(null);
     } catch (err) {
       setError(errorText(err));
@@ -60,6 +65,11 @@ export const AdminSecurityTab: React.FC<AdminSecurityTabProps> = ({
   const verifiedFactors = factors.filter((f) => f.status === 'verified');
   const mfaActive = verifiedFactors.length > 0;
   const ephemeral = isEphemeralAdminSession();
+  const discordSecurityReady = Boolean(
+    discordCfg?.enabled &&
+      isValidDiscordWebhookUrl(discordCfg.admin_webhook_url) &&
+      (discordCfg.notify_security_auth || discordCfg.notify_security_critical)
+  );
 
   const handleStartEnroll = async () => {
     setError(null);
@@ -417,6 +427,20 @@ export const AdminSecurityTab: React.FC<AdminSecurityTabProps> = ({
               {HAS_CUSTOM_ADMIN_PATH ? 'OK' : '3'}
             </span>
             <span>{t.admin.secChecklistPath}</span>
+          </div>
+          <div className="flex items-start gap-3">
+            <span
+              className={`px-2 py-0.5 rounded text-xs font-mono-tabular font-semibold shrink-0 ${
+                discordSecurityReady
+                  ? 'bg-[#E5F2EC] text-[#1F6B48]'
+                  : 'bg-[#E7EEF6] text-[#1D3557]'
+              }`}
+            >
+              {discordSecurityReady ? 'OK' : '4'}
+            </span>
+            <span>
+              {discordSecurityReady ? t.discord.secChecklistActive : t.discord.secChecklistPending}
+            </span>
           </div>
         </div>
       </div>

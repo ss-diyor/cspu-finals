@@ -13,6 +13,10 @@ import {
   DEFAULT_SITE_APPEARANCE,
   normalizeSiteAppearance,
 } from '../lib/siteAppearance';
+import {
+  DEFAULT_DISCORD_CONFIG,
+  normalizeDiscordConfig,
+} from '../lib/discord';
 import type {
   AdminAuditCategory,
   AdminAuditListResult,
@@ -31,6 +35,9 @@ import type {
   CreateCalendarReminderInput,
   CreateLiveGameInput,
   CreateRosterStudentInput,
+  DiscordIntegrationConfig,
+  DiscordSendInput,
+  DiscordSendResult,
   FullBackupBundle,
   GenerateOtpInput,
   Group,
@@ -2343,6 +2350,126 @@ export const supabaseService: QuizService = {
 
     return report;
   },
+
+  // Discord Webhook Integrations (Admin-only RLS table + pg_net RPC)
+  async getDiscordIntegration(): Promise<{ config: DiscordIntegrationConfig; dbReady: boolean }> {
+    const fallback = readLocalDiscordConfig();
+    try {
+      const client = requireClient();
+      const { data, error } = await client
+        .from('admin_integrations')
+        .select('config, updated_at')
+        .eq('key', 'discord')
+        .maybeSingle();
+
+      if (error) {
+        return { config: fallback, dbReady: false };
+      }
+
+      if (!data) {
+        return { config: fallback, dbReady: true };
+      }
+
+      const raw = (data.config && typeof data.config === 'object' ? data.config : {}) as Record<
+        string,
+        unknown
+      >;
+      const normalized = normalizeDiscordConfig({
+        ...raw,
+        updated_at: typeof data.updated_at === 'string' ? data.updated_at : raw.updated_at ?? null,
+      });
+      writeLocalDiscordConfig(normalized);
+      return { config: normalized, dbReady: true };
+    } catch {
+      return { config: fallback, dbReady: false };
+    }
+  },
+
+  async setDiscordIntegration(
+    input: Omit<DiscordIntegrationConfig, 'updated_at'>
+  ): Promise<{ config: DiscordIntegrationConfig; dbReady: boolean }> {
+    const nowIso = new Date().toISOString();
+    const normalized = normalizeDiscordConfig({
+      ...input,
+      updated_at: nowIso,
+    });
+    writeLocalDiscordConfig(normalized);
+
+    const { updated_at: _unused, ...storedConfig } = normalized;
+    void _unused;
+
+    try {
+      const client = requireClient();
+      const { error } = await client.from('admin_integrations').upsert(
+        {
+          key: 'discord',
+          config: storedConfig,
+          updated_at: nowIso,
+        },
+        { onConflict: 'key' }
+      );
+
+      if (error) {
+        return { config: normalized, dbReady: false };
+      }
+
+      void this.logAdminAction({
+        category: 'system',
+        action: 'discord_config_updated',
+        targetType: 'integration',
+        targetLabel: normalized.enabled ? 'Discord: Enabled' : 'Discord: Disabled',
+      });
+
+      return { config: normalized, dbReady: true };
+    } catch {
+      return { config: normalized, dbReady: false };
+    }
+  },
+
+  async sendDiscordNotification(input: DiscordSendInput): Promise<DiscordSendResult> {
+    const client = requireClient();
+    const { data, error } = await client.rpc('send_discord_notification', {
+      p_channel: input.channel,
+      p_title: input.title,
+      p_description: input.description,
+      p_tone: input.tone ?? 'info',
+      p_badge: input.badge ?? null,
+      p_link_label: input.link_label ?? null,
+      p_link_url: input.link_url ?? null,
+      p_footer: input.footer ?? null,
+    });
+
+    if (error) {
+      const msg = error.message ?? '';
+      if (
+        error.code === '42883' ||
+        error.code === 'PGRST202' ||
+        msg.includes('send_discord_notification')
+      ) {
+        throw new Error('DISCORD_MIGRATION_REQUIRED');
+      }
+      if (msg.includes('DISCORD_WEBHOOK_MISSING')) {
+        throw new Error('DISCORD_WEBHOOK_MISSING');
+      }
+      if (msg.includes('DISCORD_INVALID_WEBHOOK_URL')) {
+        throw new Error('DISCORD_INVALID_WEBHOOK_URL');
+      }
+      if (msg.includes('PG_NET_NOT_ENABLED')) {
+        throw new Error('PG_NET_NOT_ENABLED');
+      }
+      if (msg.includes('DISCORD_EMPTY_MESSAGE')) {
+        throw new Error('DISCORD_EMPTY_MESSAGE');
+      }
+      throw new Error(msg || 'DISCORD_SEND_FAILED');
+    }
+
+    const rec = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
+    return {
+      ok: rec.ok !== false,
+      mode: 'supabase',
+      request_id: typeof rec.request_id === 'number' ? rec.request_id : null,
+    };
+  },
 };
 
 const LOCAL_REMINDERS_KEY = 'cspu_finals_calendar_reminders_v1';
@@ -2356,6 +2483,25 @@ const LOCAL_APPEARANCE_KEY = 'cspu_finals_site_appearance_v1';
 const APPEARANCE_EVENT_NAME = 'cspu:site-appearance-change';
 const LOCAL_PRACTICE_RUNS_KEY = 'cspu_finals_open_practice_runs_v1';
 const LOCAL_ROSTER_KEY = 'cspu_finals_group_roster_v1';
+const LOCAL_DISCORD_KEY = 'cspu_finals_discord_integration_v1';
+
+function readLocalDiscordConfig(): DiscordIntegrationConfig {
+  try {
+    const raw = localStorage.getItem(LOCAL_DISCORD_KEY);
+    if (!raw) return { ...DEFAULT_DISCORD_CONFIG };
+    return normalizeDiscordConfig(JSON.parse(raw));
+  } catch {
+    return { ...DEFAULT_DISCORD_CONFIG };
+  }
+}
+
+function writeLocalDiscordConfig(config: DiscordIntegrationConfig): void {
+  try {
+    localStorage.setItem(LOCAL_DISCORD_KEY, JSON.stringify(config));
+  } catch {
+    // ignore storage errors
+  }
+}
 
 function readLocalAnnouncement(): AnnouncementBannerConfig {
   try {

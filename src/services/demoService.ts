@@ -15,6 +15,9 @@ import type {
   CreateCalendarReminderInput,
   CreateLiveGameInput,
   CreateRosterStudentInput,
+  DiscordIntegrationConfig,
+  DiscordSendInput,
+  DiscordSendResult,
   FullBackupBundle,
   GenerateOtpInput,
   Group,
@@ -60,6 +63,11 @@ import {
   DEFAULT_SITE_APPEARANCE,
   normalizeSiteAppearance,
 } from '../lib/siteAppearance';
+import {
+  DEFAULT_DISCORD_CONFIG,
+  isValidDiscordWebhookUrl,
+  normalizeDiscordConfig,
+} from '../lib/discord';
 
 const STORE_KEY = 'cspu_finals_demo_store_v1';
 const AUTH_KEY = 'cspu_finals_demo_admin';
@@ -3034,6 +3042,49 @@ export const demoService: QuizService = {
     }
 
     return report;
+  },
+
+  async getDiscordIntegration(): Promise<{ config: DiscordIntegrationConfig; dbReady: boolean }> {
+    try {
+      const raw = localStorage.getItem('cspu_finals_demo_discord_v1');
+      if (raw) {
+        return { config: normalizeDiscordConfig(JSON.parse(raw)), dbReady: true };
+      }
+    } catch {
+      // ignore
+    }
+    return { config: { ...DEFAULT_DISCORD_CONFIG }, dbReady: true };
+  },
+
+  async setDiscordIntegration(
+    input: Omit<DiscordIntegrationConfig, 'updated_at'>
+  ): Promise<{ config: DiscordIntegrationConfig; dbReady: boolean }> {
+    const normalized = normalizeDiscordConfig({
+      ...input,
+      updated_at: new Date().toISOString(),
+    });
+    try {
+      localStorage.setItem('cspu_finals_demo_discord_v1', JSON.stringify(normalized));
+    } catch {
+      // ignore
+    }
+    return { config: normalized, dbReady: true };
+  },
+
+  async sendDiscordNotification(input: DiscordSendInput): Promise<DiscordSendResult> {
+    const { config } = await this.getDiscordIntegration();
+    const url =
+      input.channel === 'admin' ? config.admin_webhook_url : config.announcements_webhook_url;
+    if (!url.trim()) {
+      throw new Error('DISCORD_WEBHOOK_MISSING');
+    }
+    if (!isValidDiscordWebhookUrl(url)) {
+      throw new Error('DISCORD_INVALID_WEBHOOK_URL');
+    }
+    if (!input.title.trim() && !input.description.trim()) {
+      throw new Error('DISCORD_EMPTY_MESSAGE');
+    }
+    return { ok: true, mode: 'demo', request_id: Date.now() };
   },
 };
 

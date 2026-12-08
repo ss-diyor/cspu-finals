@@ -6,11 +6,13 @@ import type {
   BrandAccentPreset,
   ButtonCapStyle,
   CampusQuickLink,
+  DiscordIntegrationConfig,
   SeasonalDensity,
   SeasonalEffectMode,
   SiteAppearanceConfig,
 } from '../../types/quiz';
 import { quizService } from '../../services/quizService';
+import { DEFAULT_DISCORD_CONFIG, isValidDiscordWebhookUrl } from '../../lib/discord';
 import {
   BRAND_ACCENT_META,
   normalizeCampusLinks,
@@ -18,6 +20,7 @@ import {
 } from '../../lib/siteAppearance';
 import { QuestionImage } from '../../components/QuestionImage';
 import { AnnouncementBanner } from '../../components/AnnouncementBanner';
+import { DiscordIntegrationCard } from '../../components/DiscordIntegrationCard';
 import { ExamCountdownBar } from '../../components/ExamCountdownBar';
 import {
   ImportantNoticeCard,
@@ -139,6 +142,56 @@ export const AdminAppearanceTab: React.FC<AdminAppearanceTabProps> = ({
   );
   const [noticeModalPreviewOpen, setNoticeModalPreviewOpen] = useState<boolean>(false);
   const [noticeModalStatus, setNoticeModalStatus] = useState<'' | 'saved' | 'rebroadcast'>('');
+
+  // Discord integration state (D1, D2, D4)
+  const [discordConfig, setDiscordConfig] = useState<DiscordIntegrationConfig>(
+    DEFAULT_DISCORD_CONFIG
+  );
+  const [discordDbReady, setDiscordDbReady] = useState<boolean>(false);
+  const [syncBannerToDiscord, setSyncBannerToDiscord] = useState<boolean>(false);
+  const [syncModalToDiscord, setSyncModalToDiscord] = useState<boolean>(false);
+  const [bannerDiscordBusy, setBannerDiscordBusy] = useState<boolean>(false);
+  const [bannerDiscordFeedback, setBannerDiscordFeedback] = useState<{
+    kind: 'success' | 'error';
+    text: string;
+  } | null>(null);
+  const [modalDiscordBusy, setModalDiscordBusy] = useState<boolean>(false);
+  const [modalDiscordFeedback, setModalDiscordFeedback] = useState<{
+    kind: 'success' | 'error';
+    text: string;
+  } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void quizService
+      .getDiscordIntegration()
+      .then((res) => {
+        if (!active) return;
+        setDiscordConfig(res.config);
+        setDiscordDbReady(res.dbReady);
+        setSyncBannerToDiscord(res.config.sync_banner_default);
+        setSyncModalToDiscord(res.config.sync_notice_modal_default);
+      })
+      .catch(() => {
+        // non-blocking
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const hasDiscordAnnouncements =
+    discordConfig.enabled && isValidDiscordWebhookUrl(discordConfig.announcements_webhook_url);
+
+  const resolveDiscordErr = (err: unknown): string => {
+    const code = err instanceof Error ? err.message : '';
+    if (code === 'DISCORD_MIGRATION_REQUIRED') return t.discord.errMigrationRequired;
+    if (code === 'DISCORD_WEBHOOK_MISSING') return t.discord.errWebhookMissing;
+    if (code === 'DISCORD_INVALID_WEBHOOK_URL') return t.discord.errInvalidUrl;
+    if (code === 'PG_NET_NOT_ENABLED') return t.discord.errPgNetDisabled;
+    if (code === 'DISCORD_EMPTY_MESSAGE') return t.discord.errEmptyMessage;
+    return code || t.discord.errSendFailed;
+  };
 
   // Maintenance draft state
   const [maintEnabled, setMaintEnabled] = useState<boolean>(appearance.maintenance_enabled);
@@ -300,6 +353,62 @@ export const AdminAppearanceTab: React.FC<AdminAppearanceTabProps> = ({
     }
   };
 
+  const pushBannerToDiscord = async () => {
+    const cleanTitle = bannerTitle.trim();
+    const cleanMsg = bannerMessage.trim();
+    if (!cleanTitle && !cleanMsg) return;
+    setBannerDiscordBusy(true);
+    setBannerDiscordFeedback(null);
+    try {
+      const res = await quizService.sendDiscordNotification({
+        channel: 'announcements',
+        tone: bannerTone,
+        badge: t.discord.bannerEmbedBadge,
+        title: cleanTitle || t.announcement.cardTitle,
+        description: cleanMsg || cleanTitle,
+        link_label: bannerLinkLabel.trim() || undefined,
+        link_url: bannerLinkUrl.trim() || undefined,
+        footer: t.discord.embedFooter,
+      });
+      setBannerDiscordFeedback({
+        kind: 'success',
+        text: res.mode === 'demo' ? t.discord.pushedDemo : t.discord.pushedSuccess,
+      });
+    } catch (err) {
+      setBannerDiscordFeedback({ kind: 'error', text: resolveDiscordErr(err) });
+    } finally {
+      setBannerDiscordBusy(false);
+    }
+  };
+
+  const pushNoticeModalToDiscord = async () => {
+    const cleanTitle = noticeModalTitle.trim();
+    const cleanBody = noticeModalBody.trim();
+    if (!cleanTitle && !cleanBody) return;
+    setModalDiscordBusy(true);
+    setModalDiscordFeedback(null);
+    try {
+      const res = await quizService.sendDiscordNotification({
+        channel: 'announcements',
+        tone: noticeModalTone,
+        badge: t.discord.modalEmbedBadge,
+        title: cleanTitle || t.appearance.noticeModalDefaultTitle,
+        description: cleanBody || cleanTitle,
+        link_label: noticeModalLinkLabel.trim() || undefined,
+        link_url: noticeModalLinkUrl.trim() || undefined,
+        footer: t.discord.embedFooter,
+      });
+      setModalDiscordFeedback({
+        kind: 'success',
+        text: res.mode === 'demo' ? t.discord.pushedDemo : t.discord.pushedSuccess,
+      });
+    } catch (err) {
+      setModalDiscordFeedback({ kind: 'error', text: resolveDiscordErr(err) });
+    } finally {
+      setModalDiscordBusy(false);
+    }
+  };
+
   const handleSubmitBanner = async (e: React.FormEvent) => {
     e.preventDefault();
     const expiresIso = bannerExpiresLocal ? new Date(bannerExpiresLocal).toISOString() : null;
@@ -315,6 +424,14 @@ export const AdminAppearanceTab: React.FC<AdminAppearanceTabProps> = ({
     });
     setBannerSavedNotice(true);
     window.setTimeout(() => setBannerSavedNotice(false), 2600);
+    if (
+      hasDiscordAnnouncements &&
+      syncBannerToDiscord &&
+      bannerEnabled &&
+      (bannerTitle.trim() || bannerMessage.trim())
+    ) {
+      await pushBannerToDiscord();
+    }
   };
 
   const handleSubmitCountdown = async (e: React.FormEvent) => {
@@ -370,6 +487,7 @@ export const AdminAppearanceTab: React.FC<AdminAppearanceTabProps> = ({
 
   const handleSubmitMaintenance = async (e: React.FormEvent) => {
     e.preventDefault();
+    const wasEnabled = appearance.maintenance_enabled;
     await onSaveAppearance({
       ...toBasePayload(),
       maintenance_enabled: maintEnabled,
@@ -377,6 +495,14 @@ export const AdminAppearanceTab: React.FC<AdminAppearanceTabProps> = ({
       maintenance_message: maintMessage.trim(),
       maintenance_eta: maintEta.trim(),
     });
+    if (wasEnabled !== maintEnabled) {
+      void quizService.logAdminAction({
+        category: 'security',
+        action: maintEnabled ? 'maintenance_enabled' : 'maintenance_disabled',
+        targetType: 'site_appearance',
+        targetLabel: maintTitle.trim() || t.appearance.maintDefaultTitle,
+      });
+    }
     setMaintSaved(true);
     window.setTimeout(() => setMaintSaved(false), 2600);
   };
@@ -422,6 +548,14 @@ export const AdminAppearanceTab: React.FC<AdminAppearanceTabProps> = ({
     });
     setNoticeModalStatus('saved');
     window.setTimeout(() => setNoticeModalStatus(''), 2800);
+    if (
+      hasDiscordAnnouncements &&
+      syncModalToDiscord &&
+      noticeModalEnabled &&
+      (cleanTitle || cleanBody)
+    ) {
+      await pushNoticeModalToDiscord();
+    }
   };
 
   const handleRebroadcastNoticeModal = async () => {
@@ -445,6 +579,13 @@ export const AdminAppearanceTab: React.FC<AdminAppearanceTabProps> = ({
     setNoticeModalEnabled(true);
     setNoticeModalStatus('rebroadcast');
     window.setTimeout(() => setNoticeModalStatus(''), 3000);
+    if (
+      hasDiscordAnnouncements &&
+      syncModalToDiscord &&
+      (noticeModalTitle.trim() || noticeModalBody.trim())
+    ) {
+      await pushNoticeModalToDiscord();
+    }
   };
 
   const updateFooterRow = (idx: number, field: 'label' | 'url', value: string) => {
@@ -567,12 +708,19 @@ export const AdminAppearanceTab: React.FC<AdminAppearanceTabProps> = ({
           <button
             type="button"
             disabled={appearanceBusy}
-            onClick={() =>
+            onClick={() => {
               void onSaveAppearance({
                 ...toBasePayload(),
                 maintenance_enabled: false,
-              })
-            }
+              }).then(() => {
+                void quizService.logAdminAction({
+                  category: 'security',
+                  action: 'maintenance_disabled',
+                  targetType: 'site_appearance',
+                  targetLabel: appearance.maintenance_title.trim() || t.appearance.maintDefaultTitle,
+                });
+              });
+            }}
             className="btn-secondary text-xs py-1.5 px-3 shrink-0"
           >
             {t.appearance.maintDisableNowBtn}
@@ -1096,13 +1244,50 @@ export const AdminAppearanceTab: React.FC<AdminAppearanceTabProps> = ({
           </div>
         )}
 
+        {hasDiscordAnnouncements && (
+          <div className="surface-subtle rounded-xl px-4 py-3">
+            <ToggleSwitch
+              checked={syncBannerToDiscord}
+              disabled={announcementBusy || bannerDiscordBusy}
+              onChange={setSyncBannerToDiscord}
+              label={t.discord.syncOnSaveLabel}
+              description={t.discord.syncOnSaveBannerDesc}
+            />
+          </div>
+        )}
+
+        {bannerDiscordFeedback && (
+          <div
+            role={bannerDiscordFeedback.kind === 'error' ? 'alert' : 'status'}
+            className={`rounded-xl px-4 py-2.5 text-xs font-medium ${
+              bannerDiscordFeedback.kind === 'error'
+                ? 'bg-[#F8E8E8] text-[#9E2A2B]'
+                : 'bg-[#E5F2EC] text-[#1F6B48]'
+            }`}
+          >
+            {bannerDiscordFeedback.text}
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
           <div className="text-xs text-[#1F6B48] font-medium">
             {bannerSavedNotice ? t.announcement.savedNotice : ''}
           </div>
-          <button type="submit" disabled={announcementBusy} className="btn-primary text-sm">
-            {announcementBusy ? t.app.saving : t.announcement.saveBtn}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {hasDiscordAnnouncements && (bannerTitle.trim() || bannerMessage.trim()) && (
+              <button
+                type="button"
+                disabled={announcementBusy || bannerDiscordBusy}
+                onClick={() => void pushBannerToDiscord()}
+                className="btn-secondary text-xs sm:text-sm py-2 px-3.5"
+              >
+                {bannerDiscordBusy ? t.discord.sendingBtn : t.discord.sendNowBtn}
+              </button>
+            )}
+            <button type="submit" disabled={announcementBusy} className="btn-primary text-sm">
+              {announcementBusy ? t.app.saving : t.announcement.saveBtn}
+            </button>
+          </div>
         </div>
       </form>
 
@@ -1282,6 +1467,31 @@ export const AdminAppearanceTab: React.FC<AdminAppearanceTabProps> = ({
           </div>
         )}
 
+        {hasDiscordAnnouncements && (
+          <div className="surface-subtle rounded-xl px-4 py-3">
+            <ToggleSwitch
+              checked={syncModalToDiscord}
+              disabled={appearanceBusy || modalDiscordBusy}
+              onChange={setSyncModalToDiscord}
+              label={t.discord.syncOnSaveLabel}
+              description={t.discord.syncOnSaveModalDesc}
+            />
+          </div>
+        )}
+
+        {modalDiscordFeedback && (
+          <div
+            role={modalDiscordFeedback.kind === 'error' ? 'alert' : 'status'}
+            className={`rounded-xl px-4 py-2.5 text-xs font-medium ${
+              modalDiscordFeedback.kind === 'error'
+                ? 'bg-[#F8E8E8] text-[#9E2A2B]'
+                : 'bg-[#E5F2EC] text-[#1F6B48]'
+            }`}
+          >
+            {modalDiscordFeedback.text}
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
           <div className="text-xs text-[#1F6B48] font-medium">
             {noticeModalStatus === 'rebroadcast'
@@ -1291,6 +1501,16 @@ export const AdminAppearanceTab: React.FC<AdminAppearanceTabProps> = ({
                 : ''}
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {hasDiscordAnnouncements && (noticeModalTitle.trim() || noticeModalBody.trim()) && (
+              <button
+                type="button"
+                disabled={appearanceBusy || modalDiscordBusy}
+                onClick={() => void pushNoticeModalToDiscord()}
+                className="btn-secondary text-xs sm:text-sm py-2 px-3.5"
+              >
+                {modalDiscordBusy ? t.discord.sendingBtn : t.discord.sendNowBtn}
+              </button>
+            )}
             {(noticeModalTitle.trim() || noticeModalBody.trim()) && (
               <button
                 type="button"
@@ -1315,6 +1535,18 @@ export const AdminAppearanceTab: React.FC<AdminAppearanceTabProps> = ({
           onPreviewClose={() => setNoticeModalPreviewOpen(false)}
         />
       )}
+
+      {/* 4c. Discord Webhook Integration (D1 Contact, D2 Security & Audit, D4 Announcements) */}
+      <DiscordIntegrationCard
+        config={discordConfig}
+        dbReady={discordDbReady}
+        onConfigUpdated={(next, ready) => {
+          setDiscordConfig(next);
+          setDiscordDbReady(ready);
+          setSyncBannerToDiscord(next.sync_banner_default);
+          setSyncModalToDiscord(next.sync_notice_modal_default);
+        }}
+      />
 
       {/* 5. Exam Week Countdown Ribbon */}
       <form onSubmit={handleSubmitCountdown} className="sheet rounded-xl p-6 sm:p-8 space-y-5">
