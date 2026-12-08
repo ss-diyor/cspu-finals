@@ -1219,9 +1219,19 @@ export const demoService: QuizService = {
     const store = loadStore();
     const grp = store.groups.find((g) => g.id === id);
     if (!grp) throw new Error('GROUP_NOT_FOUND');
-    Object.assign(grp, input, { updated_at: new Date().toISOString() });
+    const nextCode = input.code !== undefined ? input.code.trim().toUpperCase() : grp.code;
+    if (store.groups.some((g) => g.id !== id && g.code.toUpperCase() === nextCode)) {
+      throw new Error('duplicate key value violates unique constraint "groups_code_key"');
+    }
+    const patch: Partial<Group> = { updated_at: new Date().toISOString() };
+    if (input.name !== undefined) patch.name = input.name.trim();
+    if (input.code !== undefined) patch.code = nextCode;
+    if (input.subject !== undefined) patch.subject = input.subject.trim();
+    if (input.description !== undefined) patch.description = input.description.trim();
+    if (input.is_archived !== undefined) patch.is_archived = Boolean(input.is_archived);
+    Object.assign(grp, patch);
     saveStore(store);
-    return grp;
+    return { ...grp };
   },
 
   async deleteGroup(id): Promise<void> {

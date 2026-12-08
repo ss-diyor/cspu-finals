@@ -15,6 +15,7 @@ import { formatDateTime } from '../../lib/format';
 import { exportOtpsCsv } from '../../lib/csvExport';
 import { exportGroupRosterCsv, parseRosterLines } from '../../lib/backupAndRoster';
 import { Modal } from '../../components/Modal';
+import { GroupFormModal, type GroupFormValues } from '../../components/GroupFormModal';
 import { ToggleSwitch } from '../../components/ToggleSwitch';
 import { QuestionRangePicker } from '../../components/QuestionRangePicker';
 import { BrandLoader } from '../../components/BrandLoader';
@@ -24,12 +25,14 @@ interface GroupDetailViewProps {
   group: Group;
   onBack: () => void;
   onOpenMonitor: (sessionId: string) => void;
+  onGroupUpdated?: (group: Group) => void;
 }
 
 export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
   group,
   onBack,
   onOpenMonitor,
+  onGroupUpdated,
 }) => {
   const { t, locale, errorText } = useI18n();
   const [sessions, setSessions] = useState<QuizSession[]>([]);
@@ -38,6 +41,12 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  // Edit Group modal state
+  const [editGroupModal, setEditGroupModal] = useState(false);
+  const [savingGroup, setSavingGroup] = useState(false);
+  const [editGroupError, setEditGroupError] = useState<string | null>(null);
+  const [groupSavedNotice, setGroupSavedNotice] = useState(false);
 
   // Launch Session modal state
   const [sessionModal, setSessionModal] = useState(false);
@@ -345,6 +354,28 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
     }
   };
 
+  const handleUpdateGroup = async (values: GroupFormValues) => {
+    setSavingGroup(true);
+    setEditGroupError(null);
+    try {
+      const updated = await quizService.updateGroup(group.id, {
+        name: values.name,
+        code: values.code,
+        subject: values.subject,
+        description: values.description,
+        is_archived: values.is_archived,
+      });
+      onGroupUpdated?.(updated);
+      setEditGroupModal(false);
+      setGroupSavedNotice(true);
+      window.setTimeout(() => setGroupSavedNotice(false), 2600);
+    } catch (err) {
+      setEditGroupError(errorText(err));
+    } finally {
+      setSavingGroup(false);
+    }
+  };
+
   return (
     <div className="space-y-8">
       {/* Header */}
@@ -357,6 +388,11 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
             <span className="font-mono-tabular text-xs font-semibold px-2.5 py-1 rounded bg-[#E7EEF6] text-[#1D3557]">
               {group.code}
             </span>
+            {group.is_archived && (
+              <span className="text-xs font-medium px-2.5 py-1 rounded bg-[#EFEDE6] text-[#767D8A]">
+                {t.admin.groupArchivedBadge}
+              </span>
+            )}
             {group.subject && <span className="text-sm text-[#4E5563]">{group.subject}</span>}
           </div>
           <h1 className="font-academic text-2xl sm:text-3xl font-semibold text-[#181A1F] mt-1.5">
@@ -368,6 +404,29 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => {
+              setEditGroupError(null);
+              setEditGroupModal(true);
+            }}
+            className="btn-secondary"
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              className="w-4 h-4 shrink-0"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.9"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M12 20h9" />
+              <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" />
+            </svg>
+            <span>{t.app.edit}</span>
+          </button>
           <button type="button" onClick={() => setOtpModal(true)} className="btn-secondary">
             {t.admin.generateOtp}
           </button>
@@ -391,6 +450,12 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
           </button>
         </div>
       </div>
+
+      {groupSavedNotice && (
+        <div role="status" className="rounded-xl bg-[#E5F2EC] text-[#1F6B48] px-4 py-3 text-sm font-medium">
+          {t.admin.groupUpdatedNotice}
+        </div>
+      )}
 
       {error && (
         <div role="alert" className="rounded-md bg-[#F8E8E8] text-[#9E2A2B] px-4 py-3 text-sm">
@@ -1214,6 +1279,19 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
           </div>
         </form>
       </Modal>
+
+      <GroupFormModal
+        open={editGroupModal}
+        mode="edit"
+        initialGroup={group}
+        saving={savingGroup}
+        error={editGroupError}
+        onClose={() => {
+          setEditGroupModal(false);
+          setEditGroupError(null);
+        }}
+        onSubmit={handleUpdateGroup}
+      />
     </div>
   );
 };

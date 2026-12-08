@@ -3,7 +3,7 @@ import { useI18n } from '../../i18n';
 import type { Group, QuizSession } from '../../types/quiz';
 import { quizService } from '../../services/quizService';
 import { formatDateTime } from '../../lib/format';
-import { Modal } from '../../components/Modal';
+import { GroupFormModal, type GroupFormValues } from '../../components/GroupFormModal';
 import { BrandLoader } from '../../components/BrandLoader';
 import { LiquidSegmentedControl } from '../../components/LiquidSegmentedControl';
 
@@ -18,17 +18,14 @@ export const GroupsTab: React.FC<GroupsTabProps> = ({ onSelectGroup }) => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
+  const [editingGroup, setEditingGroup] = useState<Group | null>(null);
+  const [modalError, setModalError] = useState<string | null>(null);
 
   const [listFilter, setListFilter] = useState<'all' | 'active' | 'archived'>('all');
   const [listQuery, setListQuery] = useState('');
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
   const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null);
   const [archivingId, setArchivingId] = useState<string | null>(null);
-
-  const [name, setName] = useState('');
-  const [code, setCode] = useState('');
-  const [subject, setSubject] = useState('');
-  const [description, setDescription] = useState('');
   const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
@@ -112,21 +109,51 @@ export const GroupsTab: React.FC<GroupsTabProps> = ({ onSelectGroup }) => {
     }
   };
 
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!name.trim() || !code.trim()) return;
+  const openCreateModal = () => {
+    setEditingGroup(null);
+    setModalError(null);
+    setModalOpen(true);
+  };
+
+  const openEditModal = (grp: Group) => {
+    setEditingGroup(grp);
+    setModalError(null);
+    setModalOpen(true);
+  };
+
+  const closeFormModal = () => {
+    setModalOpen(false);
+    setEditingGroup(null);
+    setModalError(null);
+  };
+
+  const handleSubmitGroupForm = async (values: GroupFormValues) => {
     setSaving(true);
+    setModalError(null);
     setError(null);
     try {
-      const created = await quizService.createGroup({ name, code, subject, description });
-      setModalOpen(false);
-      setName('');
-      setCode('');
-      setSubject('');
-      setDescription('');
-      onSelectGroup(created);
+      if (editingGroup) {
+        const updated = await quizService.updateGroup(editingGroup.id, {
+          name: values.name,
+          code: values.code,
+          subject: values.subject,
+          description: values.description,
+          is_archived: values.is_archived,
+        });
+        setGroups((prev) => prev.map((item) => (item.id === editingGroup.id ? updated : item)));
+        closeFormModal();
+      } else {
+        const created = await quizService.createGroup({
+          name: values.name,
+          code: values.code,
+          subject: values.subject,
+          description: values.description,
+        });
+        closeFormModal();
+        onSelectGroup(created);
+      }
     } catch (err) {
-      setError(errorText(err));
+      setModalError(errorText(err));
     } finally {
       setSaving(false);
     }
@@ -151,7 +178,7 @@ export const GroupsTab: React.FC<GroupsTabProps> = ({ onSelectGroup }) => {
           </h1>
           <p className="text-sm text-[#4E5563] mt-1 max-w-2xl">{t.admin.groupsLead}</p>
         </div>
-        <button type="button" onClick={() => setModalOpen(true)} className="btn-primary">
+        <button type="button" onClick={openCreateModal} className="btn-primary">
           {t.admin.newGroup}
         </button>
       </div>
@@ -169,7 +196,7 @@ export const GroupsTab: React.FC<GroupsTabProps> = ({ onSelectGroup }) => {
       ) : groups.length === 0 ? (
         <div className="sheet rounded-lg p-12 text-center space-y-4">
           <p className="text-sm text-[#4E5563]">{t.app.noData}</p>
-          <button type="button" onClick={() => setModalOpen(true)} className="btn-primary text-sm">
+          <button type="button" onClick={openCreateModal} className="btn-primary text-sm">
             {t.admin.newGroup}
           </button>
         </div>
@@ -288,28 +315,52 @@ export const GroupsTab: React.FC<GroupsTabProps> = ({ onSelectGroup }) => {
                         {t.admin.manageGroup}
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={() => void handleDelete(grp)}
-                        title={t.app.delete}
-                        aria-label={t.app.delete}
-                        className="w-8 h-8 rounded-lg inline-flex items-center justify-center shrink-0 text-[#767D8A] hover:text-[#9E2A2B] hover:bg-[#F8E8E8] cursor-pointer transition-colors"
-                      >
-                        <svg
-                          aria-hidden="true"
-                          viewBox="0 0 24 24"
-                          className="w-4 h-4"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.9"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(grp)}
+                          title={t.admin.editGroupTitle}
+                          aria-label={t.admin.editGroupTitle}
+                          className="w-8 h-8 rounded-lg inline-flex items-center justify-center shrink-0 text-[#4E5563] hover:text-[#1D3557] hover:bg-[#E7EEF6] cursor-pointer transition-colors"
                         >
-                          <path d="M3 6h18" />
-                          <path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2" />
-                          <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
-                        </svg>
-                      </button>
+                          <svg
+                            aria-hidden="true"
+                            viewBox="0 0 24 24"
+                            className="w-4 h-4"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.9"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          >
+                            <path d="M12 20h9" />
+                            <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                          </svg>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => void handleDelete(grp)}
+                          title={t.app.delete}
+                          aria-label={t.app.delete}
+                          className="w-8 h-8 rounded-lg inline-flex items-center justify-center shrink-0 text-[#767D8A] hover:text-[#9E2A2B] hover:bg-[#F8E8E8] cursor-pointer transition-colors"
+                        >
+                          <svg
+                            aria-hidden="true"
+                            viewBox="0 0 24 24"
+                            className="w-4 h-4"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.9"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          >
+                            <path d="M3 6h18" />
+                            <path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2" />
+                            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                          </svg>
+                        </button>
+                      </div>
                     </div>
 
                     {/* Smooth Expandable Details Accordion Drawer */}
@@ -397,71 +448,15 @@ export const GroupsTab: React.FC<GroupsTabProps> = ({ onSelectGroup }) => {
         </div>
       )}
 
-      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={t.admin.newGroup}>
-        <form onSubmit={handleCreate} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-medium uppercase tracking-wider text-[#4E5563] mb-1.5">
-                {t.admin.groupName}
-              </label>
-              <input
-                type="text"
-                required
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Pedagogy 301 — Final Seminar"
-                className="field-input"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium uppercase tracking-wider text-[#4E5563] mb-1.5">
-                {t.admin.groupCode}
-              </label>
-              <input
-                type="text"
-                required
-                value={code}
-                onChange={(e) => setCode(e.target.value.toUpperCase())}
-                placeholder="PED-301"
-                className="field-input font-mono-tabular uppercase"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium uppercase tracking-wider text-[#4E5563] mb-1.5">
-              {t.admin.groupSubject}
-            </label>
-            <input
-              type="text"
-              value={subject}
-              onChange={(e) => setSubject(e.target.value)}
-              className="field-input"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium uppercase tracking-wider text-[#4E5563] mb-1.5">
-              {t.admin.groupDescription}
-            </label>
-            <textarea
-              rows={3}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              className="field-input resize-y"
-            />
-          </div>
-
-          <div className="flex items-center justify-end gap-3 pt-2">
-            <button type="button" onClick={() => setModalOpen(false)} className="btn-secondary">
-              {t.app.cancel}
-            </button>
-            <button type="submit" disabled={saving} className="btn-primary">
-              {saving ? t.app.saving : t.app.create}
-            </button>
-          </div>
-        </form>
-      </Modal>
+      <GroupFormModal
+        open={modalOpen}
+        mode={editingGroup ? 'edit' : 'create'}
+        initialGroup={editingGroup}
+        saving={saving}
+        error={modalError}
+        onClose={closeFormModal}
+        onSubmit={handleSubmitGroupForm}
+      />
     </div>
   );
 };

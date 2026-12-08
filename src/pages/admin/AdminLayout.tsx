@@ -297,6 +297,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
           onOpenMonitor={(sessionId) =>
             setView({ tab: 'session_monitor', sessionId, returnGroup: view.group })
           }
+          onGroupUpdated={(updated) => setView({ tab: 'group_detail', group: updated })}
         />
       )}
 

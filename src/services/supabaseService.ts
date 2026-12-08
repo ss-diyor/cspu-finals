@@ -481,22 +481,29 @@ export const supabaseService: QuizService = {
 
   async updateGroup(id, input): Promise<Group> {
     const client = requireClient();
+    const payload: Partial<Pick<Group, 'name' | 'code' | 'subject' | 'description' | 'is_archived'>> = {};
+    if (input.name !== undefined) payload.name = input.name.trim();
+    if (input.code !== undefined) payload.code = input.code.trim().toUpperCase();
+    if (input.subject !== undefined) payload.subject = input.subject.trim();
+    if (input.description !== undefined) payload.description = input.description.trim();
+    if (input.is_archived !== undefined) payload.is_archived = Boolean(input.is_archived);
+
     const { data, error } = await client
       .from('groups')
-      .update(input)
+      .update(payload)
       .eq('id', id)
       .select()
       .single();
     if (error) throw new Error(error.message);
-    const created = data as Group;
+    const updated = data as Group;
     void this.logAdminAction({
       category: 'group',
-      action: 'group_created',
+      action: 'group_updated',
       targetType: 'group',
-      targetId: created.id,
-      targetLabel: `${created.name} (${created.code})`,
+      targetId: updated.id,
+      targetLabel: `${updated.name} (${updated.code})`,
     });
-    return created;
+    return updated;
   },
 
   async deleteGroup(id): Promise<void> {
