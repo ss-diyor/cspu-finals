@@ -10,6 +10,7 @@ import type {
   AnnouncementBannerConfig,
   BackupRestoreReport,
   CalendarReminder,
+  CertificateStatus,
   ContactMessage,
   ContactMessageStatus,
   CreateCalendarReminderInput,
@@ -22,6 +23,8 @@ import type {
   GenerateOtpInput,
   Group,
   GroupRosterStudent,
+  IssueCertificateInput,
+  IssuedCertificate,
   JoinSessionResult,
   LiveGameAnalytics,
   LiveGameSettingsCheck,
@@ -44,6 +47,7 @@ import type {
   StudentSessionState,
   SubmitContactInput,
   SubmitContactResult,
+  VerifyCertificateResult,
 } from '../types/quiz';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { supabaseService } from './supabaseService';
@@ -233,6 +237,19 @@ export interface QuizService {
     config: Omit<DiscordIntegrationConfig, 'updated_at'>
   ): Promise<{ config: DiscordIntegrationConfig; dbReady: boolean }>;
   sendDiscordNotification(input: DiscordSendInput): Promise<DiscordSendResult>;
+
+  // Official Certificate Registry & Public QR Verification
+  listIssuedCertificates(limit?: number): Promise<{ items: IssuedCertificate[]; dbReady: boolean }>;
+  registerIssuedCertificates(
+    items: IssueCertificateInput[]
+  ): Promise<{ items: IssuedCertificate[]; dbReady: boolean }>;
+  setCertificateStatus(
+    id: string,
+    status: CertificateStatus,
+    reason?: string | null
+  ): Promise<IssuedCertificate>;
+  deleteIssuedCertificate(id: string): Promise<void>;
+  verifyCertificate(serial: string): Promise<VerifyCertificateResult>;
 }
 
 export const quizService: QuizService = isSupabaseConfigured ? supabaseService : demoService;

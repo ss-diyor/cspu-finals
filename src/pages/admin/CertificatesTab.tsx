@@ -1,6 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '../../i18n';
 import type {
+  CertificateSourceType,
+  IssueCertificateInput,
+  IssuedCertificate,
   LiveGameAnalytics,
   LiveGameSummary,
   Locale,
@@ -8,6 +11,13 @@ import type {
   SessionStatistics,
 } from '../../types/quiz';
 import { quizService } from '../../services/quizService';
+import {
+  buildCertificateVerifyUrl,
+  normalizeCertificateSerial,
+  readStoredVerifyBaseUrl,
+  writeStoredVerifyBaseUrl,
+} from '../../lib/certificateVerify';
+import { formatDateTime } from '../../lib/format';
 import { BrandLoader } from '../../components/BrandLoader';
 import { LiquidSegmentedControl } from '../../components/LiquidSegmentedControl';
 import {
@@ -16,7 +26,7 @@ import {
   type CertificateTemplate,
 } from '../../components/CertificateSheet';
 
-type CertSourceMode = 'session' | 'live' | 'manual';
+type CertSourceMode = 'session' | 'live' | 'manual' | 'registry';
 
 interface RecipientRecord {
   id: string;
@@ -124,6 +134,16 @@ export const CertificatesTab: React.FC = () => {
   // Batch print state
   const [printBatch, setPrintBatch] = useState<CertificateData[]>([]);
 
+  // Official Registry & QR Verification state
+  const [registryItems, setRegistryItems] = useState<IssuedCertificate[]>([]);
+  const [registryDbReady, setRegistryDbReady] = useState<boolean>(true);
+  const [registryBusy, setRegistryBusy] = useState<boolean>(false);
+  const [registryNotice, setRegistryNotice] = useState<string | null>(null);
+  const [registrySearch, setRegistrySearch] = useState<string>('');
+  const [registryFilter, setRegistryFilter] = useState<'all' | 'valid' | 'revoked'>('all');
+  const [copiedSerial, setCopiedSerial] = useState<string | null>(null);
+  const [verifyBaseUrl, setVerifyBaseUrl] = useState<string>(readStoredVerifyBaseUrl);
+
   // Preview auto-scaling
   const stageRef = useRef<HTMLDivElement | null>(null);
   const [scale, setScale] = useState<number>(0.72);
@@ -152,19 +172,35 @@ export const CertificatesTab: React.FC = () => {
     const ro = new ResizeObserver(update);
     ro.observe(el);
     return () => ro.disconnect();
+  }, [sourceMode]);
+
+  const loadRegistry = useCallback(async () => {
+    try {
+      const res = await quizService.listIssuedCertificates(300);
+      setRegistryItems(res.items);
+      setRegistryDbReady(res.dbReady);
+    } catch {
+      // non-blocking
+    }
   }, []);
 
-  // Load sessions & Live Arena lists
+  // Load sessions, Live Arena lists, and issued certificate registry
   const loadSources = useCallback(async () => {
     setLoadingLists(true);
     setError(null);
     try {
-      const [sList, lList] = await Promise.all([
+      const [sList, lList, regRes] = await Promise.all([
         quizService.listSessions(),
         quizService.listLiveGames(),
+        quizService.listIssuedCertificates(300).catch(() => ({
+          items: [] as IssuedCertificate[],
+          dbReady: false,
+        })),
       ]);
       setSessions(sList);
       setLiveGames(lList);
+      setRegistryItems(regRes.items);
+      setRegistryDbReady(regRes.dbReady);
       if (sList.length > 0 && !selectedSessionId) {
         setSelectedSessionId(sList[0].id);
       }
@@ -293,12 +329,13 @@ export const CertificatesTab: React.FC = () => {
       sig2Name: signatories.sig2Name,
       sig2Role: signatories.sig2Role,
       serial: rec.serial,
+      verifyBaseUrl,
     }),
-    [template, certLang, certDate, signatories]
+    [template, certLang, certDate, signatories, verifyBaseUrl]
   );
 
   const activePreviewData: CertificateData = useMemo(() => {
-    if (sourceMode !== 'manual') {
+    if (sourceMode === 'session' || sourceMode === 'live') {
       const picked = recipients.find((r) => r.id === previewId) ?? recipients[0];
       if (picked) return toCertData(picked);
     }
@@ -317,6 +354,7 @@ export const CertificatesTab: React.FC = () => {
       sig2Name: signatories.sig2Name,
       sig2Role: signatories.sig2Role,
       serial: manualSerial,
+      verifyBaseUrl,
     };
   }, [
     sourceMode,
@@ -334,10 +372,71 @@ export const CertificatesTab: React.FC = () => {
     certDate,
     signatories,
     manualSerial,
+    verifyBaseUrl,
   ]);
 
-  const triggerCertificatePrint = (items: CertificateData[]) => {
+  const toIssueInput = useCallback(
+    (item: CertificateData, srcType: CertificateSourceType, srcRef: string | null): IssueCertificateInput => ({
+      serial: normalizeCertificateSerial(item.serial),
+      template: item.template,
+      lang: item.lang,
+      place: item.place,
+      recipient_name: item.name,
+      group_name: item.group,
+      subject: item.subject,
+      score: item.score,
+      grade: item.grade,
+      issue_date: item.date,
+      sig1_name: item.sig1Name,
+      sig1_role: item.sig1Role,
+      sig2_name: item.sig2Name,
+      sig2_role: item.sig2Role,
+      source_type: srcType,
+      source_ref: srcRef,
+    }),
+    []
+  );
+
+  const registerCertificatesNow = useCallback(
+    async (items: CertificateData[], srcType: CertificateSourceType, srcRef: string | null) => {
+      if (items.length === 0) return;
+      setRegistryBusy(true);
+      try {
+        const payload = items.map((item) => toIssueInput(item, srcType, srcRef));
+        const res = await quizService.registerIssuedCertificates(payload);
+        setRegistryDbReady(res.dbReady);
+        await loadRegistry();
+        setRegistryNotice(
+          t.certificates.registrySavedNotice.replace('{count}', String(res.items.length || items.length))
+        );
+        window.setTimeout(() => setRegistryNotice(null), 3200);
+      } catch (err) {
+        setError(errorText(err));
+      } finally {
+        setRegistryBusy(false);
+      }
+    },
+    [toIssueInput, loadRegistry, t.certificates.registrySavedNotice, errorText]
+  );
+
+  const triggerCertificatePrint = async (
+    items: CertificateData[],
+    options?: { skipRegister?: boolean }
+  ) => {
     if (items.length === 0) return;
+
+    if (!options?.skipRegister) {
+      const srcType: CertificateSourceType =
+        sourceMode === 'session' ? 'session' : sourceMode === 'live' ? 'live' : 'manual';
+      const srcRef =
+        sourceMode === 'session'
+          ? selectedSessionId || null
+          : sourceMode === 'live'
+            ? selectedLivePin || null
+            : null;
+      await registerCertificatesNow(items, srcType, srcRef);
+    }
+
     setPrintBatch(items);
     document.documentElement.setAttribute('data-print-mode', 'certificate');
 
@@ -350,17 +449,122 @@ export const CertificatesTab: React.FC = () => {
     window.setTimeout(() => {
       window.print();
       window.setTimeout(cleanup, 1500);
-    }, 120);
+    }, 140);
   };
 
   const handlePrintCurrent = () => {
-    triggerCertificatePrint([activePreviewData]);
+    void triggerCertificatePrint([activePreviewData]);
   };
 
   const handlePrintSelectedBatch = () => {
     const selected = recipients.filter((r) => checkedIds.has(r.id)).map(toCertData);
-    triggerCertificatePrint(selected);
+    void triggerCertificatePrint(selected);
   };
+
+  const handleRegisterCurrentOnly = () => {
+    const srcType: CertificateSourceType =
+      sourceMode === 'session' ? 'session' : sourceMode === 'live' ? 'live' : 'manual';
+    const srcRef =
+      sourceMode === 'session'
+        ? selectedSessionId || null
+        : sourceMode === 'live'
+          ? selectedLivePin || null
+          : null;
+    void registerCertificatesNow([activePreviewData], srcType, srcRef);
+  };
+
+  const handleCopyVerifyUrl = (serial: string) => {
+    const url = buildCertificateVerifyUrl(serial, verifyBaseUrl);
+    void navigator.clipboard?.writeText(url);
+    setCopiedSerial(serial);
+    window.setTimeout(() => setCopiedSerial((curr) => (curr === serial ? null : curr)), 1800);
+  };
+
+  const handleToggleRevoke = async (item: IssuedCertificate) => {
+    setRegistryBusy(true);
+    setError(null);
+    try {
+      if (item.status === 'valid') {
+        const reason = window.prompt(t.certificates.registryRevokePrompt, '');
+        if (reason === null) {
+          setRegistryBusy(false);
+          return;
+        }
+        await quizService.setCertificateStatus(item.id, 'revoked', reason);
+      } else {
+        await quizService.setCertificateStatus(item.id, 'valid', null);
+      }
+      await loadRegistry();
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setRegistryBusy(false);
+    }
+  };
+
+  const handleDeleteRegistered = async (item: IssuedCertificate) => {
+    if (!window.confirm(`${t.app.confirmDelete}\n${item.serial} · ${item.recipient_name}`)) return;
+    setRegistryBusy(true);
+    setError(null);
+    try {
+      await quizService.deleteIssuedCertificate(item.id);
+      await loadRegistry();
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setRegistryBusy(false);
+    }
+  };
+
+  const handleReprintFromRegistry = (item: IssuedCertificate) => {
+    const certData: CertificateData = {
+      template: item.template,
+      lang: item.lang,
+      place: item.place,
+      name: item.recipient_name,
+      group: item.group_name,
+      subject: item.subject,
+      score: item.score,
+      grade: item.grade,
+      date: item.issue_date,
+      sig1Name: item.sig1_name,
+      sig1Role: item.sig1_role,
+      sig2Name: item.sig2_name,
+      sig2Role: item.sig2_role,
+      serial: item.serial,
+      verifyBaseUrl,
+    };
+    void triggerCertificatePrint([certData], { skipRegister: true });
+  };
+
+  const activeRegisteredRecord = useMemo(() => {
+    const clean = normalizeCertificateSerial(activePreviewData.serial);
+    return registryItems.find((c) => c.serial.toUpperCase() === clean) ?? null;
+  }, [registryItems, activePreviewData.serial]);
+
+  const activeVerifyUrl = useMemo(
+    () => buildCertificateVerifyUrl(activePreviewData.serial, verifyBaseUrl),
+    [activePreviewData.serial, verifyBaseUrl]
+  );
+
+  const registryValidCount = useMemo(
+    () => registryItems.filter((c) => c.status === 'valid').length,
+    [registryItems]
+  );
+  const registryRevokedCount = registryItems.length - registryValidCount;
+
+  const filteredRegistry = useMemo(() => {
+    const q = registrySearch.trim().toLowerCase();
+    return registryItems.filter((item) => {
+      if (registryFilter === 'valid' && item.status !== 'valid') return false;
+      if (registryFilter === 'revoked' && item.status !== 'revoked') return false;
+      if (!q) return true;
+      const hay = [item.serial, item.recipient_name, item.group_name, item.subject]
+        .join(' ')
+        .toLowerCase();
+      return hay.includes(q);
+    });
+  }, [registryItems, registryFilter, registrySearch]);
 
   const toggleChecked = (id: string) => {
     setCheckedIds((prev) => {
@@ -428,42 +632,67 @@ export const CertificatesTab: React.FC = () => {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <LiquidSegmentedControl<Locale>
-              value={certLang}
-              onChange={setCertLang}
-              options={[
-                { value: 'uz', label: 'UZ' },
-                { value: 'en', label: 'EN' },
-                { value: 'ru', label: 'RU' },
-              ]}
-              className="inline-flex gap-0.5"
-              itemClassName="px-2.5 py-1.5 text-xs font-mono-tabular font-semibold"
-            />
+          {sourceMode !== 'registry' && (
+            <div className="flex flex-wrap items-center gap-2">
+              <LiquidSegmentedControl<Locale>
+                value={certLang}
+                onChange={setCertLang}
+                options={[
+                  { value: 'uz', label: 'UZ' },
+                  { value: 'en', label: 'EN' },
+                  { value: 'ru', label: 'RU' },
+                ]}
+                className="inline-flex gap-0.5"
+                itemClassName="px-2.5 py-1.5 text-xs font-mono-tabular font-semibold"
+              />
 
-            <button
-              type="button"
-              onClick={handlePrintCurrent}
-              className="btn-secondary text-xs sm:text-sm py-2 px-3.5"
-            >
-              {t.certificates.printSingleBtn}
-            </button>
-
-            {sourceMode !== 'manual' && selectedBatchCount > 0 && (
               <button
                 type="button"
-                onClick={handlePrintSelectedBatch}
-                className="btn-primary text-xs sm:text-sm py-2 px-4"
+                disabled={registryBusy}
+                onClick={handleRegisterCurrentOnly}
+                className="btn-secondary text-xs sm:text-sm py-2 px-3.5"
               >
-                {t.certificates.printBatchBtn.replace('{count}', String(selectedBatchCount))}
+                {registryBusy ? t.app.saving : t.certificates.registerOnlyBtn}
               </button>
-            )}
-          </div>
+
+              <button
+                type="button"
+                disabled={registryBusy}
+                onClick={handlePrintCurrent}
+                className="btn-secondary text-xs sm:text-sm py-2 px-3.5"
+              >
+                {t.certificates.printSingleBtn}
+              </button>
+
+              {(sourceMode === 'session' || sourceMode === 'live') && selectedBatchCount > 0 && (
+                <button
+                  type="button"
+                  disabled={registryBusy}
+                  onClick={handlePrintSelectedBatch}
+                  className="btn-primary text-xs sm:text-sm py-2 px-4"
+                >
+                  {t.certificates.printBatchBtn.replace('{count}', String(selectedBatchCount))}
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         {error && (
           <div role="alert" className="rounded-xl bg-[#F8E8E8] text-[#9E2A2B] px-4 py-3 text-sm">
             {error}
+          </div>
+        )}
+
+        {registryNotice && (
+          <div role="status" className="rounded-xl bg-[#E5F2EC] text-[#1F6B48] px-4 py-3 text-sm font-medium">
+            {registryNotice}
+          </div>
+        )}
+
+        {!registryDbReady && !quizService.isDemo && (
+          <div className="rounded-xl bg-[#F7EFE1] text-[#9A6316] px-4 py-3 text-xs leading-relaxed">
+            {t.certificates.registryDbLocalNote}
           </div>
         )}
 
@@ -475,18 +704,206 @@ export const CertificatesTab: React.FC = () => {
               setSourceMode(next);
               if (next === 'live') setTemplate('arena');
               else if (next === 'session' && template === 'arena') setTemplate('academic');
+              else if (next === 'registry') void loadRegistry();
             }}
             options={[
               { value: 'session', label: t.certificates.srcSession },
               { value: 'live', label: t.certificates.srcLive },
               { value: 'manual', label: t.certificates.srcManual },
+              {
+                value: 'registry',
+                label: `${t.certificates.srcRegistry} (${registryItems.length})`,
+              },
             ]}
             className="inline-flex gap-1"
             itemClassName="px-3.5 py-2 text-xs sm:text-sm font-semibold"
           />
         </div>
 
-        {/* Studio Main 2-Column Layout */}
+        {sourceMode === 'registry' ? (
+          <div className="space-y-4">
+            {/* Registry KPI Strip */}
+            <div className="grid grid-cols-3 gap-2.5 sm:gap-3.5">
+              <div className="sheet rounded-xl px-4 py-3 sm:px-5 sm:py-3.5">
+                <div className="text-[11px] font-medium text-[#767D8A] truncate">
+                  {t.certificates.registryStatTotal}
+                </div>
+                <div className="font-mono-tabular text-xl sm:text-2xl font-bold text-[#181A1F] mt-0.5">
+                  {registryItems.length}
+                </div>
+              </div>
+              <div className="sheet rounded-xl px-4 py-3 sm:px-5 sm:py-3.5">
+                <div className="text-[11px] font-medium text-[#767D8A] truncate">
+                  {t.certificates.registryStatValid}
+                </div>
+                <div className="font-mono-tabular text-xl sm:text-2xl font-bold text-[#1F6B48] mt-0.5">
+                  {registryValidCount}
+                </div>
+              </div>
+              <div className="sheet rounded-xl px-4 py-3 sm:px-5 sm:py-3.5">
+                <div className="text-[11px] font-medium text-[#767D8A] truncate">
+                  {t.certificates.registryStatRevoked}
+                </div>
+                <div
+                  className={`font-mono-tabular text-xl sm:text-2xl font-bold mt-0.5 ${
+                    registryRevokedCount > 0 ? 'text-[#9E2A2B]' : 'text-[#181A1F]'
+                  }`}
+                >
+                  {registryRevokedCount}
+                </div>
+              </div>
+            </div>
+
+            {/* Registry Filter & Search Toolbar */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <LiquidSegmentedControl<'all' | 'valid' | 'revoked'>
+                value={registryFilter}
+                onChange={setRegistryFilter}
+                options={[
+                  { value: 'all', label: `${t.app.all} (${registryItems.length})` },
+                  { value: 'valid', label: `${t.certificates.registryStatValid} (${registryValidCount})` },
+                  {
+                    value: 'revoked',
+                    label: `${t.certificates.registryStatRevoked} (${registryRevokedCount})`,
+                  },
+                ]}
+                className="inline-flex gap-1 self-start"
+                itemClassName="px-3 py-1.5 text-xs font-semibold"
+              />
+
+              <div className="flex items-center gap-2 w-full sm:w-auto">
+                <input
+                  type="search"
+                  value={registrySearch}
+                  onChange={(e) => setRegistrySearch(e.target.value)}
+                  placeholder={t.certificates.registrySearchPlaceholder}
+                  className="field-input text-xs sm:text-sm py-2 sm:w-64"
+                />
+                <button
+                  type="button"
+                  onClick={() => void loadRegistry()}
+                  className="btn-secondary text-xs py-2 px-3 shrink-0"
+                >
+                  {t.adminPro.refreshBtn}
+                </button>
+              </div>
+            </div>
+
+            {filteredRegistry.length === 0 ? (
+              <div className="sheet rounded-xl p-10 text-center text-sm text-[#767D8A]">
+                {t.certificates.registryEmpty}
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {filteredRegistry.map((item) => {
+                  const isRevoked = item.status === 'revoked';
+                  const verifyHref = buildCertificateVerifyUrl(item.serial, verifyBaseUrl);
+                  return (
+                    <article
+                      key={item.id}
+                      className="sheet rounded-xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                    >
+                      <div className="flex-1 min-w-0 space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11.5px]">
+                          <span
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md font-semibold ${
+                              isRevoked
+                                ? 'bg-[#F8E8E8] text-[#9E2A2B]'
+                                : 'bg-[#E5F2EC] text-[#1F6B48]'
+                            }`}
+                          >
+                            {isRevoked
+                              ? t.certificates.registryStatRevoked
+                              : t.certificates.registryStatValid}
+                          </span>
+                          <span className="font-mono-tabular font-bold px-2.5 py-0.5 rounded-md bg-[#E7EEF6] text-[#1D3557]">
+                            {item.serial}
+                          </span>
+                          {item.group_name && (
+                            <span className="font-mono-tabular px-2 py-0.5 rounded-md bg-[#EFEDE6] text-[#4E5563]">
+                              {item.group_name}
+                            </span>
+                          )}
+                          <span className="font-mono-tabular text-[#767D8A]">
+                            {item.issue_date || formatDateTime(item.created_at, locale)}
+                          </span>
+                        </div>
+
+                        <h3 className="font-academic text-base sm:text-lg font-semibold text-[#181A1F] leading-snug break-words">
+                          {item.recipient_name}
+                        </h3>
+
+                        <div className="text-xs text-[#4E5563] flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                          <span>{item.subject}</span>
+                          {item.score && (
+                            <>
+                              <span className="text-[#767D8A]">·</span>
+                              <span className="font-mono-tabular font-semibold text-[#181A1F]">
+                                {item.score}
+                              </span>
+                            </>
+                          )}
+                        </div>
+
+                        {isRevoked && item.revoked_reason && (
+                          <div className="text-xs text-[#9E2A2B] pt-0.5">
+                            {t.certificates.verifyRevokedReason}: {item.revoked_reason}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
+                        <a
+                          href={verifyHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="btn-secondary text-xs py-1.5 px-3 no-underline"
+                        >
+                          {t.certificates.registryOpenVerifyBtn}
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyVerifyUrl(item.serial)}
+                          className="btn-ghost text-xs py-1.5 px-2.5 text-[#1D3557]"
+                        >
+                          {copiedSerial === item.serial ? t.app.copied : t.app.copy}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleReprintFromRegistry(item)}
+                          className="btn-ghost text-xs py-1.5 px-2.5 text-[#4E5563]"
+                        >
+                          A4 PDF
+                        </button>
+                        <button
+                          type="button"
+                          disabled={registryBusy}
+                          onClick={() => void handleToggleRevoke(item)}
+                          className={`btn-ghost text-xs py-1.5 px-2.5 ${
+                            isRevoked ? 'text-[#1F6B48]' : 'text-[#9A6316]'
+                          }`}
+                        >
+                          {isRevoked
+                            ? t.certificates.registryReinstateBtn
+                            : t.certificates.registryRevokeBtn}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={registryBusy}
+                          onClick={() => void handleDeleteRegistered(item)}
+                          className="btn-ghost text-xs py-1.5 px-2.5 text-[#9E2A2B] hover:bg-[#F8E8E8]"
+                        >
+                          {t.app.delete}
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        ) : (
+        /* Studio Main 2-Column Layout */
         <div className="grid grid-cols-1 xl:grid-cols-[380px_1fr] gap-5 items-start">
           {/* Left Control Column */}
           <div className="sheet rounded-xl p-5 space-y-5">
@@ -927,6 +1344,25 @@ export const CertificatesTab: React.FC = () => {
                   className="field-input bg-[#FFFFFF] font-mono-tabular text-xs py-1.5"
                 />
               </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-[#4E5563] mb-1">
+                  {t.certificates.verifyDomainLabel}
+                </label>
+                <input
+                  type="url"
+                  value={verifyBaseUrl}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setVerifyBaseUrl(next);
+                    if (/^https?:\/\//i.test(next.trim())) {
+                      writeStoredVerifyBaseUrl(next);
+                    }
+                  }}
+                  placeholder="https://cspu-finals.vercel.app"
+                  className="field-input bg-[#FFFFFF] font-mono-tabular text-xs py-1.5"
+                />
+              </div>
             </div>
           </div>
 
@@ -956,8 +1392,51 @@ export const CertificatesTab: React.FC = () => {
                 <CertificateSheet data={activePreviewData} />
               </div>
             </div>
+
+            {/* Live QR Verification Link & Registry Status Strip */}
+            <div className="surface-subtle rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2 min-w-0">
+                <span
+                  className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-md shrink-0 ${
+                    activeRegisteredRecord
+                      ? activeRegisteredRecord.status === 'revoked'
+                        ? 'bg-[#F8E8E8] text-[#9E2A2B]'
+                        : 'bg-[#E5F2EC] text-[#1F6B48]'
+                      : 'bg-[#EFEDE6] text-[#4E5563]'
+                  }`}
+                >
+                  {activeRegisteredRecord
+                    ? activeRegisteredRecord.status === 'revoked'
+                      ? t.certificates.registryStatRevoked
+                      : t.certificates.qrRegisteredBadge
+                    : t.certificates.qrUnregisteredBadge}
+                </span>
+                <span className="font-mono-tabular text-xs text-[#4E5563] truncate">
+                  {activeVerifyUrl}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => handleCopyVerifyUrl(activePreviewData.serial)}
+                  className="btn-ghost text-xs py-1 px-2.5 text-[#1D3557]"
+                >
+                  {copiedSerial === activePreviewData.serial ? t.app.copied : t.app.copy}
+                </button>
+                <a
+                  href={activeVerifyUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn-secondary text-xs py-1 px-3 no-underline"
+                >
+                  {t.certificates.registryOpenVerifyBtn}
+                </a>
+              </div>
+            </div>
           </div>
         </div>
+        )}
       </div>
     </>
   );

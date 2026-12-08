@@ -1,5 +1,7 @@
-import React from 'react';
+import React, { useMemo } from 'react';
+import QRCode from 'qrcode';
 import type { Locale } from '../types/quiz';
+import { buildCertificateVerifyUrl } from '../lib/certificateVerify';
 
 export type CertificateTemplate = 'academic' | 'arena' | 'swiss';
 
@@ -18,6 +20,7 @@ export interface CertificateData {
   sig2Name: string;
   sig2Role: string;
   serial: string;
+  verifyBaseUrl?: string;
 }
 
 const CERT_DICT = {
@@ -140,64 +143,47 @@ const CERT_DICT = {
   },
 } as const;
 
-const CertQrSvg: React.FC<{ seed: string; size?: number; fg?: string; bg?: string }> = ({
-  seed,
-  size = 62,
-  fg = '#1D3557',
+const CertQrSvg: React.FC<{ value: string; size?: number; fg?: string; bg?: string }> = ({
+  value,
+  size = 72,
+  fg = '#13253F',
   bg = '#FFFFFF',
 }) => {
-  const n = 15;
-  let hash = 2166136261;
-  const text = seed || 'CSPU-2026';
-  for (let i = 0; i < text.length; i++) {
-    hash ^= text.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  const nextBit = () => {
-    hash ^= hash << 13;
-    hash ^= hash >>> 17;
-    hash ^= hash << 5;
-    return (hash >>> 0) % 2 === 0;
-  };
-  const grid = Array.from({ length: n }, () => Array<boolean>(n).fill(false));
-  const drawFinder = (ox: number, oy: number) => {
-    for (let r = 0; r < 5; r++) {
-      for (let c = 0; c < 5; c++) {
-        const border = r === 0 || r === 4 || c === 0 || c === 4;
-        const center = r === 2 && c === 2;
-        grid[oy + r][ox + c] = border || center;
+  const qr = useMemo(() => {
+    try {
+      const model = QRCode.create(value || 'https://cspu-finals.vercel.app/verify', {
+        errorCorrectionLevel: 'M',
+      });
+      const count = model.modules.size;
+      const quiet = 2;
+      const total = count + quiet * 2;
+      const parts: string[] = [];
+      for (let r = 0; r < count; r++) {
+        for (let c = 0; c < count; c++) {
+          if (model.modules.get(r, c)) {
+            parts.push(`M${c + quiet},${r + quiet}h1v1h-1z`);
+          }
+        }
       }
+      return { total, pathData: parts.join('') };
+    } catch {
+      return null;
     }
-  };
-  drawFinder(0, 0);
-  drawFinder(n - 5, 0);
-  drawFinder(0, n - 5);
+  }, [value]);
 
-  for (let r = 0; r < n; r++) {
-    for (let c = 0; c < n; c++) {
-      const inTL = r < 6 && c < 6;
-      const inTR = r < 6 && c >= n - 6;
-      const inBL = r >= n - 6 && c < 6;
-      if (!inTL && !inTR && !inBL) {
-        grid[r][c] = nextBit();
-      }
-    }
-  }
+  if (!qr) return null;
 
   return (
     <svg
       width={size}
       height={size}
-      viewBox={`0 0 ${n} ${n}`}
+      viewBox={`0 0 ${qr.total} ${qr.total}`}
       shapeRendering="crispEdges"
-      aria-hidden="true"
+      role="img"
+      aria-label={value}
     >
-      <rect width={n} height={n} fill={bg} />
-      {grid.map((row, r) =>
-        row.map((on, c) =>
-          on ? <rect key={`${r}-${c}`} x={c} y={r} width="1" height="1" fill={fg} /> : null
-        )
-      )}
+      <rect width={qr.total} height={qr.total} fill={bg} />
+      <path d={qr.pathData} fill={fg} />
     </svg>
   );
 };
@@ -558,7 +544,12 @@ export const CertificateSheet: React.FC<{ data: CertificateData }> = ({ data }) 
                     boxShadow: '0 2px 8px rgba(24, 26, 31, 0.08)',
                   }}
                 >
-                  <CertQrSvg seed={data.serial} size={62} />
+                  <CertQrSvg
+                    value={buildCertificateVerifyUrl(data.serial, data.verifyBaseUrl)}
+                    size={74}
+                    fg="#13253F"
+                    bg="#FFFFFF"
+                  />
                 </div>
                 <div
                   style={{
@@ -882,7 +873,12 @@ export const CertificateSheet: React.FC<{ data: CertificateData }> = ({ data }) 
                   boxShadow: '0 2px 8px rgba(24, 26, 31, 0.08)',
                 }}
               >
-                <CertQrSvg seed={data.serial} size={58} fg="#13253F" bg="#FFFFFF" />
+                <CertQrSvg
+                  value={buildCertificateVerifyUrl(data.serial, data.verifyBaseUrl)}
+                  size={70}
+                  fg="#13253F"
+                  bg="#FFFFFF"
+                />
               </div>
             </div>
           </div>
@@ -991,7 +987,12 @@ export const CertificateSheet: React.FC<{ data: CertificateData }> = ({ data }) 
           }}
         >
           <div style={{ backgroundColor: '#FFFFFF', padding: 5, borderRadius: 6 }}>
-            <CertQrSvg seed={data.serial} size={64} fg="#1D3557" bg="#FFFFFF" />
+            <CertQrSvg
+              value={buildCertificateVerifyUrl(data.serial, data.verifyBaseUrl)}
+              size={76}
+              fg="#13253F"
+              bg="#FFFFFF"
+            />
           </div>
           <div>
             <div style={{ fontSize: 10, letterSpacing: '0.12em', textTransform: 'uppercase', color: '#9BB3D1' }}>

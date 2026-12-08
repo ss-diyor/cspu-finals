@@ -36,6 +36,7 @@ import { PracticePage } from './pages/PracticePage';
 import { LivePlayPage } from './pages/LivePlayPage';
 import { LiveDisplayPage } from './pages/LiveDisplayPage';
 import { ContactPage } from './pages/ContactPage';
+import { VerifyCertificatePage } from './pages/VerifyCertificatePage';
 import { SessionRoomPage } from './pages/SessionRoomPage';
 import { AdminLoginPage } from './pages/AdminLoginPage';
 import { AdminLayout } from './pages/admin/AdminLayout';
@@ -47,12 +48,29 @@ function readDisplayPinFromPath(pathname: string): string | null {
   return m ? m[1] : null;
 }
 
+function readVerifySerialFromLocation(): string | null {
+  const m = window.location.pathname.match(/^\/verify\/([^/]+)\/?$/);
+  if (m) {
+    try {
+      return decodeURIComponent(m[1]);
+    } catch {
+      return m[1];
+    }
+  }
+  if (window.location.pathname.startsWith('/verify')) {
+    const qp = new URLSearchParams(window.location.search).get('serial');
+    return qp ? qp.trim() : null;
+  }
+  return null;
+}
+
 function readInitialRoute(): AppRoute {
   const p = window.location.pathname;
   if (isAdminRoutePath(p)) return 'admin';
   if (p.startsWith('/practice')) return 'practice';
   if (p.startsWith('/live')) return 'live';
   if (p.startsWith('/contact')) return 'contact';
+  if (p.startsWith('/verify')) return 'verify';
   return 'student';
 }
 
@@ -69,6 +87,9 @@ const AppShell: React.FC = () => {
   const [route, setRoute] = useState<AppRoute>(readInitialRoute);
   const [displayPin, setDisplayPin] = useState<string | null>(() =>
     readDisplayPinFromPath(window.location.pathname)
+  );
+  const [verifySerial, setVerifySerial] = useState<string | null>(() =>
+    readVerifySerialFromLocation()
   );
   const [adminUser, setAdminUser] = useState<AdminUser | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
@@ -283,6 +304,7 @@ const AppShell: React.FC = () => {
         window.history.replaceState({}, '', '/');
       }
       setDisplayPin(readDisplayPinFromPath(window.location.pathname));
+      setVerifySerial(readVerifySerialFromLocation());
       setRoute(readInitialRoute());
     };
     window.addEventListener('popstate', onPop);
@@ -368,7 +390,9 @@ const AppShell: React.FC = () => {
             ? '/live'
             : target === 'contact'
               ? '/contact'
-              : '/';
+              : target === 'verify'
+                ? '/verify'
+                : '/';
     if (window.location.pathname !== nextPath) {
       window.history.pushState({}, '', nextPath);
     }
@@ -544,6 +568,11 @@ const AppShell: React.FC = () => {
           />
         ) : route === 'contact' ? (
           <ContactPage />
+        ) : route === 'verify' ? (
+          <VerifyCertificatePage
+            initialSerial={verifySerial}
+            onBackHome={() => navigate('student')}
+          />
         ) : !authChecked ? (
           <div className="max-w-md mx-auto py-20">
             <BrandLoader size="md" />

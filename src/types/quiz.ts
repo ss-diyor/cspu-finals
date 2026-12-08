@@ -837,3 +837,57 @@ export interface DiscordSendResult {
   mode: 'supabase' | 'demo';
   request_id?: number | null;
 }
+
+export type CertificateTemplateKind = 'academic' | 'arena' | 'swiss';
+export type CertificateSourceType = 'session' | 'live' | 'manual';
+export type CertificateStatus = 'valid' | 'revoked';
+
+export interface IssuedCertificate {
+  id: string;
+  serial: string;
+  template: CertificateTemplateKind;
+  lang: Locale;
+  place: 1 | 2 | 3;
+  recipient_name: string;
+  group_name: string;
+  subject: string;
+  score: string;
+  grade: string;
+  issue_date: string;
+  sig1_name: string;
+  sig1_role: string;
+  sig2_name: string;
+  sig2_role: string;
+  source_type: CertificateSourceType;
+  source_ref: string | null;
+  status: CertificateStatus;
+  revoked_reason: string | null;
+  revoked_at: string | null;
+  issued_by_email?: string | null;
+  created_at: string;
+}
+
+export interface IssueCertificateInput {
+  serial: string;
+  template: CertificateTemplateKind;
+  lang: Locale;
+  place: 1 | 2 | 3;
+  recipient_name: string;
+  group_name: string;
+  subject: string;
+  score: string;
+  grade: string;
+  issue_date: string;
+  sig1_name: string;
+  sig1_role: string;
+  sig2_name: string;
+  sig2_role: string;
+  source_type: CertificateSourceType;
+  source_ref?: string | null;
+}
+
+export interface VerifyCertificateResult {
+  found: boolean;
+  dbReady: boolean;
+  certificate: Omit<IssuedCertificate, 'id' | 'source_ref' | 'issued_by_email'> | null;
+}

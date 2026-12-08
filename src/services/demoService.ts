@@ -10,6 +10,7 @@ import type {
   AnnouncementBannerConfig,
   BackupRestoreReport,
   CalendarReminder,
+  CertificateStatus,
   ContactMessage,
   ContactMessageStatus,
   CreateCalendarReminderInput,
@@ -22,6 +23,8 @@ import type {
   GenerateOtpInput,
   Group,
   GroupRosterStudent,
+  IssueCertificateInput,
+  IssuedCertificate,
   JoinSessionResult,
   LiveGameAnalytics,
   LiveGamePhase,
@@ -46,6 +49,7 @@ import type {
   StudentSessionState,
   SubmitContactInput,
   SubmitContactResult,
+  VerifyCertificateResult,
 } from '../types/quiz';
 import type { QuizService } from './quizService';
 import { selectQuestionIds } from '../lib/questionSelection';
@@ -68,6 +72,7 @@ import {
   isValidDiscordWebhookUrl,
   normalizeDiscordConfig,
 } from '../lib/discord';
+import { normalizeCertificateSerial } from '../lib/certificateVerify';
 
 const STORE_KEY = 'cspu_finals_demo_store_v1';
 const AUTH_KEY = 'cspu_finals_demo_admin';
@@ -3096,7 +3101,110 @@ export const demoService: QuizService = {
     }
     return { ok: true, mode: 'demo', request_id: Date.now() };
   },
+
+  async listIssuedCertificates(
+    limit = 200
+  ): Promise<{ items: IssuedCertificate[]; dbReady: boolean }> {
+    const list = loadDemoCertificates().slice(0, limit);
+    return { items: list, dbReady: true };
+  },
+
+  async registerIssuedCertificates(
+    items: IssueCertificateInput[]
+  ): Promise<{ items: IssuedCertificate[]; dbReady: boolean }> {
+    const nowIso = new Date().toISOString();
+    const existing = loadDemoCertificates();
+    const bySerial = new Map(existing.map((c) => [c.serial.toUpperCase(), c]));
+    const saved: IssuedCertificate[] = [];
+
+    for (const item of items) {
+      const serial = normalizeCertificateSerial(item.serial);
+      if (serial.length < 3 || !item.recipient_name.trim()) continue;
+      const prev = bySerial.get(serial);
+      const next: IssuedCertificate = {
+        id: prev?.id ?? uid(),
+        serial,
+        template: item.template,
+        lang: item.lang,
+        place: item.place,
+        recipient_name: item.recipient_name.trim(),
+        group_name: item.group_name.trim(),
+        subject: item.subject.trim(),
+        score: item.score.trim(),
+        grade: item.grade.trim(),
+        issue_date: item.issue_date.trim(),
+        sig1_name: item.sig1_name.trim(),
+        sig1_role: item.sig1_role.trim(),
+        sig2_name: item.sig2_name.trim(),
+        sig2_role: item.sig2_role.trim(),
+        source_type: item.source_type,
+        source_ref: item.source_ref?.trim() || null,
+        status: 'valid',
+        revoked_reason: null,
+        revoked_at: null,
+        created_at: prev?.created_at ?? nowIso,
+      };
+      bySerial.set(serial, next);
+      saved.push(next);
+    }
+
+    const merged = Array.from(bySerial.values()).sort((a, b) =>
+      b.created_at.localeCompare(a.created_at)
+    );
+    saveDemoCertificates(merged);
+    return { items: saved, dbReady: true };
+  },
+
+  async setCertificateStatus(
+    id: string,
+    status: CertificateStatus,
+    reason?: string | null
+  ): Promise<IssuedCertificate> {
+    const list = loadDemoCertificates();
+    const target = list.find((c) => c.id === id);
+    if (!target) throw new Error('CERTIFICATE_NOT_FOUND');
+    const updated: IssuedCertificate = {
+      ...target,
+      status,
+      revoked_reason: status === 'revoked' ? reason?.trim() || null : null,
+      revoked_at: status === 'revoked' ? new Date().toISOString() : null,
+    };
+    saveDemoCertificates(list.map((c) => (c.id === id ? updated : c)));
+    return updated;
+  },
+
+  async deleteIssuedCertificate(id: string): Promise<void> {
+    saveDemoCertificates(loadDemoCertificates().filter((c) => c.id !== id));
+  },
+
+  async verifyCertificate(serial: string): Promise<VerifyCertificateResult> {
+    const clean = normalizeCertificateSerial(serial);
+    if (!clean) return { found: false, dbReady: true, certificate: null };
+    const hit = loadDemoCertificates().find((c) => c.serial.toUpperCase() === clean) ?? null;
+    return { found: Boolean(hit), dbReady: true, certificate: hit };
+  },
 };
+
+const DEMO_CERTS_KEY = 'cspu_finals_demo_certificates_v1';
+
+function loadDemoCertificates(): IssuedCertificate[] {
+  try {
+    const raw = localStorage.getItem(DEMO_CERTS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as IssuedCertificate[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveDemoCertificates(items: IssuedCertificate[]): void {
+  try {
+    localStorage.setItem(DEMO_CERTS_KEY, JSON.stringify(items.slice(0, 500)));
+  } catch {
+    // ignore
+  }
+}
 
 const demoLiveListeners = new Map<string, Set<(event?: string) => void>>();
 

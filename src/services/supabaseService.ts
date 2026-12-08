@@ -17,6 +17,7 @@ import {
   DEFAULT_DISCORD_CONFIG,
   normalizeDiscordConfig,
 } from '../lib/discord';
+import { normalizeCertificateSerial } from '../lib/certificateVerify';
 import type {
   AdminAuditCategory,
   AdminAuditListResult,
@@ -30,6 +31,7 @@ import type {
   AnnouncementBannerConfig,
   BackupRestoreReport,
   CalendarReminder,
+  CertificateStatus,
   ContactMessage,
   ContactMessageStatus,
   CreateCalendarReminderInput,
@@ -42,6 +44,8 @@ import type {
   GenerateOtpInput,
   Group,
   GroupRosterStudent,
+  IssueCertificateInput,
+  IssuedCertificate,
   JoinSessionResult,
   LiveGameAnalytics,
   LiveGameSettingsCheck,
@@ -65,6 +69,7 @@ import type {
   StudentSessionState,
   SubmitContactInput,
   SubmitContactResult,
+  VerifyCertificateResult,
 } from '../types/quiz';
 import type { QuizService } from './quizService';
 
@@ -2477,6 +2482,210 @@ export const supabaseService: QuizService = {
       request_id: typeof rec.request_id === 'number' ? rec.request_id : null,
     };
   },
+
+  // Official Certificate Registry & Public QR Verification (migration_027)
+  async listIssuedCertificates(
+    limit = 200
+  ): Promise<{ items: IssuedCertificate[]; dbReady: boolean }> {
+    const localItems = loadLocalCertificates();
+    try {
+      const client = requireClient();
+      const { data, error } = await client
+        .from('issued_certificates')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(limit);
+
+      if (error) {
+        return { items: localItems, dbReady: false };
+      }
+      const rows = (data ?? []) as IssuedCertificate[];
+      saveLocalCertificates(rows);
+      return { items: rows, dbReady: true };
+    } catch {
+      return { items: localItems, dbReady: false };
+    }
+  },
+
+  async registerIssuedCertificates(
+    items: IssueCertificateInput[]
+  ): Promise<{ items: IssuedCertificate[]; dbReady: boolean }> {
+    const nowIso = new Date().toISOString();
+    const cleaned = items
+      .map((item) => ({
+        serial: normalizeCertificateSerial(item.serial),
+        template: item.template,
+        lang: item.lang,
+        place: item.place,
+        recipient_name: item.recipient_name.trim().slice(0, 140),
+        group_name: item.group_name.trim().slice(0, 80),
+        subject: item.subject.trim().slice(0, 180),
+        score: item.score.trim().slice(0, 80),
+        grade: item.grade.trim().slice(0, 80),
+        issue_date: item.issue_date.trim().slice(0, 40),
+        sig1_name: item.sig1_name.trim().slice(0, 100),
+        sig1_role: item.sig1_role.trim().slice(0, 100),
+        sig2_name: item.sig2_name.trim().slice(0, 100),
+        sig2_role: item.sig2_role.trim().slice(0, 100),
+        source_type: item.source_type,
+        source_ref: item.source_ref?.trim().slice(0, 120) || null,
+      }))
+      .filter((item) => item.serial.length >= 3 && item.recipient_name.length > 0);
+
+    if (cleaned.length === 0) {
+      return { items: [], dbReady: true };
+    }
+
+    // Deduplicate by serial within the batch
+    const dedupMap = new Map<string, (typeof cleaned)[number]>();
+    for (const row of cleaned) {
+      dedupMap.set(row.serial, row);
+    }
+    const batch = Array.from(dedupMap.values());
+
+    try {
+      const client = requireClient();
+      const { data: userData } = await client.auth.getUser().catch(() => ({ data: { user: null } }));
+      const issuerEmail = userData.user?.email ?? null;
+
+      const upsertRows = batch.map((row) => ({
+        ...row,
+        status: 'valid' as const,
+        revoked_reason: null,
+        revoked_at: null,
+        issued_by_email: issuerEmail,
+      }));
+
+      const { data, error } = await client
+        .from('issued_certificates')
+        .upsert(upsertRows, { onConflict: 'serial' })
+        .select('*');
+
+      if (error) {
+        const localSaved = upsertLocalCertificates(batch, nowIso);
+        return { items: localSaved, dbReady: false };
+      }
+
+      const savedRows = (data ?? []) as IssuedCertificate[];
+      void this.logAdminAction({
+        category: 'system',
+        action: 'certificates_issued',
+        targetType: 'certificate',
+        targetLabel:
+          savedRows.length === 1
+            ? `${savedRows[0].serial} · ${savedRows[0].recipient_name}`
+            : `${savedRows.length} certificates`,
+      });
+      return { items: savedRows, dbReady: true };
+    } catch {
+      const localSaved = upsertLocalCertificates(batch, nowIso);
+      return { items: localSaved, dbReady: false };
+    }
+  },
+
+  async setCertificateStatus(
+    id: string,
+    status: CertificateStatus,
+    reason?: string | null
+  ): Promise<IssuedCertificate> {
+    const cleanReason = status === 'revoked' ? reason?.trim().slice(0, 240) || null : null;
+    const revokedAt = status === 'revoked' ? new Date().toISOString() : null;
+
+    const client = requireClient();
+    const { data, error } = await client
+      .from('issued_certificates')
+      .update({
+        status,
+        revoked_reason: cleanReason,
+        revoked_at: revokedAt,
+      })
+      .eq('id', id)
+      .select('*')
+      .single();
+
+    if (error) {
+      const local = loadLocalCertificates();
+      const target = local.find((c) => c.id === id);
+      if (!target) throw new Error(error.message);
+      const updated: IssuedCertificate = {
+        ...target,
+        status,
+        revoked_reason: cleanReason,
+        revoked_at: revokedAt,
+      };
+      saveLocalCertificates(local.map((c) => (c.id === id ? updated : c)));
+      return updated;
+    }
+
+    const updated = data as IssuedCertificate;
+    void this.logAdminAction({
+      category: 'security',
+      action: status === 'revoked' ? 'certificate_revoked' : 'certificate_reinstated',
+      targetType: 'certificate',
+      targetId: updated.id,
+      targetLabel: `${updated.serial} · ${updated.recipient_name}`,
+      reason: cleanReason ?? undefined,
+    });
+    return updated;
+  },
+
+  async deleteIssuedCertificate(id: string): Promise<void> {
+    const client = requireClient();
+    const { error } = await client.from('issued_certificates').delete().eq('id', id);
+    const local = loadLocalCertificates().filter((c) => c.id !== id);
+    saveLocalCertificates(local);
+    if (error) {
+      if (error.code !== '42P01' && error.code !== 'PGRST205') {
+        throw new Error(error.message);
+      }
+      return;
+    }
+    void this.logAdminAction({
+      category: 'system',
+      action: 'certificate_deleted',
+      targetType: 'certificate',
+      targetId: id,
+    });
+  },
+
+  async verifyCertificate(serial: string): Promise<VerifyCertificateResult> {
+    const clean = normalizeCertificateSerial(serial);
+    if (!clean) return { found: false, dbReady: true, certificate: null };
+    try {
+      const client = requireClient();
+      const { data, error } = await client.rpc('verify_certificate', { p_serial: clean });
+      if (error) {
+        if (error.code === '42883' || error.code === 'PGRST202') {
+          const localHit = loadLocalCertificates().find((c) => c.serial.toUpperCase() === clean);
+          return {
+            found: Boolean(localHit),
+            dbReady: false,
+            certificate: localHit ?? null,
+          };
+        }
+        throw new Error(error.message);
+      }
+      const rec = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
+      if (!rec.found || !rec.certificate || typeof rec.certificate !== 'object') {
+        return { found: false, dbReady: true, certificate: null };
+      }
+      return {
+        found: true,
+        dbReady: true,
+        certificate: rec.certificate as VerifyCertificateResult['certificate'],
+      };
+    } catch (err) {
+      if (err instanceof Error && err.message.includes('RATE_LIMIT')) {
+        throw err;
+      }
+      const localHit = loadLocalCertificates().find((c) => c.serial.toUpperCase() === clean);
+      return {
+        found: Boolean(localHit),
+        dbReady: false,
+        certificate: localHit ?? null,
+      };
+    }
+  },
 };
 
 const LOCAL_REMINDERS_KEY = 'cspu_finals_calendar_reminders_v1';
@@ -2491,6 +2700,55 @@ const APPEARANCE_EVENT_NAME = 'cspu:site-appearance-change';
 const LOCAL_PRACTICE_RUNS_KEY = 'cspu_finals_open_practice_runs_v1';
 const LOCAL_ROSTER_KEY = 'cspu_finals_group_roster_v1';
 const LOCAL_DISCORD_KEY = 'cspu_finals_discord_integration_v1';
+const LOCAL_CERTIFICATES_KEY = 'cspu_finals_issued_certificates_v1';
+
+function loadLocalCertificates(): IssuedCertificate[] {
+  try {
+    const raw = localStorage.getItem(LOCAL_CERTIFICATES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as IssuedCertificate[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveLocalCertificates(items: IssuedCertificate[]): void {
+  try {
+    localStorage.setItem(LOCAL_CERTIFICATES_KEY, JSON.stringify(items.slice(0, 500)));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function upsertLocalCertificates(
+  batch: Array<Omit<IssueCertificateInput, 'source_ref'> & { source_ref: string | null }>,
+  nowIso: string
+): IssuedCertificate[] {
+  const existing = loadLocalCertificates();
+  const bySerial = new Map(existing.map((c) => [c.serial.toUpperCase(), c]));
+  const updatedRows: IssuedCertificate[] = [];
+
+  for (const row of batch) {
+    const prev = bySerial.get(row.serial.toUpperCase());
+    const next: IssuedCertificate = {
+      id: prev?.id ?? `local-cert-${row.serial}-${Date.now()}`,
+      ...row,
+      status: 'valid',
+      revoked_reason: null,
+      revoked_at: null,
+      created_at: prev?.created_at ?? nowIso,
+    };
+    bySerial.set(row.serial.toUpperCase(), next);
+    updatedRows.push(next);
+  }
+
+  const merged = Array.from(bySerial.values()).sort((a, b) =>
+    b.created_at.localeCompare(a.created_at)
+  );
+  saveLocalCertificates(merged);
+  return updatedRows;
+}
 
 function readLocalDiscordConfig(): DiscordIntegrationConfig {
   try {
