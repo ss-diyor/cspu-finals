@@ -4,8 +4,10 @@ import type {
   AdminAuditOutcome,
   AdminMfaEnrollment,
   AdminMfaFactor,
+  AdminSecurityGatesState,
   AdminSecurityStatus,
   AdminSessionMonitorData,
+  AdminTrustedDevice,
   AdminUser,
   AnnouncementBannerConfig,
   BackupRestoreReport,
@@ -16,7 +18,11 @@ import type {
   CreateCalendarReminderInput,
   CreateLiveGameInput,
   CreateRosterStudentInput,
+  DiscordApprovalStatus,
   DiscordIntegrationConfig,
+  DiscordLoginApprovalCheck,
+  DiscordLoginApprovalDecision,
+  DiscordLoginApprovalRequest,
   DiscordSendInput,
   DiscordSendResult,
   FullBackupBundle,
@@ -49,6 +55,7 @@ import type {
   StudentSessionState,
   SubmitContactInput,
   SubmitContactResult,
+  TrustedDeviceRegistration,
   VerifyCertificateResult,
 } from '../types/quiz';
 import type { QuizService } from './quizService';
@@ -73,6 +80,13 @@ import {
   normalizeDiscordConfig,
 } from '../lib/discord';
 import { normalizeCertificateSerial } from '../lib/certificateVerify';
+import {
+  clearDiscordApprovalPassedInSession,
+  clearTrustedDeviceToken,
+  isDiscordApprovalPassedInSession,
+  readTrustedDeviceToken,
+  writeTrustedDeviceToken,
+} from '../lib/adminSecurity';
 
 const STORE_KEY = 'cspu_finals_demo_store_v1';
 const AUTH_KEY = 'cspu_finals_demo_admin';
@@ -548,11 +562,46 @@ export const demoService: QuizService = {
 
   async getAdminUser(): Promise<AdminUser | null> {
     const raw = sessionStorage.getItem(AUTH_KEY) ?? localStorage.getItem(AUTH_KEY);
-    return raw ? (JSON.parse(raw) as AdminUser) : null;
+    if (!raw) return null;
+    const base = JSON.parse(raw) as AdminUser;
+    const st = loadDemoGates();
+    const token = readTrustedDeviceToken();
+    const trustedDevice = st.devices.some(
+      (d) => d.token === token && Date.parse(d.expires_at) > Date.now()
+    );
+    const discordApprovalRequired =
+      !trustedDevice &&
+      st.discord_approval_required &&
+      !isDiscordApprovalPassedInSession(base.id);
+    return {
+      ...base,
+      trustedDevice,
+      discordApprovalRequired,
+      pinEnabled: Boolean(st.pin),
+      idleLockMinutes: st.idle_lock_minutes,
+    };
   },
 
   async signInAdmin(email: string, _password: string, options?: { ephemeral?: boolean }): Promise<AdminUser> {
-    const user: AdminUser = { id: 'demo-admin', email: email.trim() || 'admin@cspu.uz', aal: 'aal1' };
+    const st = loadDemoGates();
+    const token = readTrustedDeviceToken();
+    const trustedDevice = st.devices.some(
+      (d) => d.token === token && Date.parse(d.expires_at) > Date.now()
+    );
+    const id = 'demo-admin';
+    const discordApprovalRequired =
+      !trustedDevice &&
+      st.discord_approval_required &&
+      !isDiscordApprovalPassedInSession(id);
+    const user: AdminUser = {
+      id,
+      email: email.trim() || 'admin@cspu.uz',
+      aal: 'aal1',
+      trustedDevice,
+      discordApprovalRequired,
+      pinEnabled: Boolean(st.pin),
+      idleLockMinutes: st.idle_lock_minutes,
+    };
     if (options?.ephemeral) {
       sessionStorage.setItem(AUTH_KEY, JSON.stringify(user));
       localStorage.removeItem(AUTH_KEY);
@@ -578,6 +627,7 @@ export const demoService: QuizService = {
       outcome: 'info',
       details: { scope, demo: true },
     });
+    clearDiscordApprovalPassedInSession();
     localStorage.removeItem(AUTH_KEY);
     sessionStorage.removeItem(AUTH_KEY);
     authListeners.forEach((cb) => cb(null));
@@ -3183,7 +3233,241 @@ export const demoService: QuizService = {
     const hit = loadDemoCertificates().find((c) => c.serial.toUpperCase() === clean) ?? null;
     return { found: Boolean(hit), dbReady: true, certificate: hit };
   },
+
+  async getAdminSecurityGates(): Promise<AdminSecurityGatesState> {
+    const st = loadDemoGates();
+    const token = readTrustedDeviceToken();
+    const matched = st.devices.find((d) => d.token === token && Date.parse(d.expires_at) > Date.now());
+    const discordRes = await this.getDiscordIntegration();
+    const discordReady =
+      discordRes.config.enabled && isValidDiscordWebhookUrl(discordRes.config.admin_webhook_url);
+    return {
+      dbReady: true,
+      pin_enabled: Boolean(st.pin),
+      idle_lock_minutes: st.idle_lock_minutes,
+      gate_enabled: Boolean(st.gate_enabled && st.gate_key),
+      discord_approval_required: Boolean(st.discord_approval_required),
+      discord_admin_ready: discordReady,
+      trusted_devices: st.devices
+        .filter((d) => Date.parse(d.expires_at) > Date.now())
+        .map(({ token: _t, ...rest }) => rest),
+      current_device_trusted: Boolean(matched),
+      current_device_id: matched?.id ?? null,
+    };
+  },
+
+  async registerTrustedDevice(
+    deviceLabel?: string,
+    ttlDays = 30
+  ): Promise<TrustedDeviceRegistration> {
+    const st = loadDemoGates();
+    const nowIso = new Date().toISOString();
+    const expiresAt = new Date(Date.now() + ttlDays * 86400 * 1000).toISOString();
+    const id = uid();
+    const token = `demo-td-${uid()}-${Math.random().toString(36).slice(2)}`;
+    const label = deviceLabel?.trim() || detectDeviceSummary().userAgentShort;
+    st.devices = [
+      {
+        id,
+        token,
+        device_label: label,
+        ip_address: '127.0.0.1',
+        created_at: nowIso,
+        last_used_at: nowIso,
+        expires_at: expiresAt,
+      },
+      ...st.devices,
+    ];
+    saveDemoGates(st);
+    writeTrustedDeviceToken(token, id);
+    return { id, token, device_label: label, expires_at: expiresAt };
+  },
+
+  async revokeTrustedDevice(deviceId: string): Promise<void> {
+    const st = loadDemoGates();
+    const removed = st.devices.find((d) => d.id === deviceId);
+    st.devices = st.devices.filter((d) => d.id !== deviceId);
+    saveDemoGates(st);
+    if (removed && removed.token === readTrustedDeviceToken()) {
+      clearTrustedDeviceToken();
+    }
+  },
+
+  async setAdminQuickPin(
+    pin: string | null,
+    idleLockMinutes = 10
+  ): Promise<{ pin_enabled: boolean; idle_lock_minutes: number }> {
+    const st = loadDemoGates();
+    const clean = (pin ?? '').trim();
+    if (clean && !/^[0-9]{4,6}$/.test(clean)) {
+      throw new Error('INVALID_QUICK_PIN');
+    }
+    st.pin = clean || null;
+    st.idle_lock_minutes = idleLockMinutes;
+    saveDemoGates(st);
+    return { pin_enabled: Boolean(st.pin), idle_lock_minutes: st.idle_lock_minutes };
+  },
+
+  async verifyAdminQuickPin(pin: string): Promise<boolean> {
+    const st = loadDemoGates();
+    if (!st.pin) return true;
+    return st.pin === pin.trim();
+  },
+
+  async getAdminGateStatus(): Promise<{ required: boolean; dbReady: boolean }> {
+    const st = loadDemoGates();
+    return { required: Boolean(st.gate_enabled && st.gate_key), dbReady: true };
+  },
+
+  async verifyAdminGateKey(key: string): Promise<boolean> {
+    const st = loadDemoGates();
+    if (!st.gate_enabled || !st.gate_key) return true;
+    return st.gate_key === key.trim();
+  },
+
+  async setAdminGateKey(
+    enabled: boolean,
+    key?: string | null
+  ): Promise<{ gate_enabled: boolean }> {
+    const st = loadDemoGates();
+    const clean = (key ?? '').trim();
+    if (!enabled) {
+      st.gate_enabled = false;
+      st.gate_key = null;
+      saveDemoGates(st);
+      return { gate_enabled: false };
+    }
+    if (clean) {
+      if (clean.length < 4) throw new Error('INVALID_GATE_KEY');
+      st.gate_key = clean;
+    } else if (!st.gate_key) {
+      throw new Error('INVALID_GATE_KEY');
+    }
+    st.gate_enabled = true;
+    saveDemoGates(st);
+    return { gate_enabled: true };
+  },
+
+  async setAdminDiscordApproval(enabled: boolean): Promise<{ discord_approval_required: boolean }> {
+    const st = loadDemoGates();
+    st.discord_approval_required = enabled;
+    saveDemoGates(st);
+    return { discord_approval_required: enabled };
+  },
+
+  async requestDiscordLoginApproval(deviceLabel?: string): Promise<DiscordLoginApprovalRequest> {
+    const st = loadDemoGates();
+    const id = uid();
+    const approveToken = `demo-ap-${uid()}`;
+    const denyToken = `demo-dn-${uid()}`;
+    const expiresAt = new Date(Date.now() + 5 * 60 * 1000).toISOString();
+    st.approvals = [
+      {
+        id,
+        approve_token: approveToken,
+        deny_token: denyToken,
+        status: 'pending' as DiscordApprovalStatus,
+        device_label: deviceLabel?.trim() || detectDeviceSummary().userAgentShort,
+        expires_at: expiresAt,
+      },
+      ...st.approvals.slice(0, 15),
+    ];
+    saveDemoGates(st);
+    return {
+      approval_id: id,
+      expires_at: expiresAt,
+      status: 'pending',
+      demo_approve_token: approveToken,
+      demo_deny_token: denyToken,
+    };
+  },
+
+  async checkDiscordLoginApproval(approvalId: string): Promise<DiscordLoginApprovalCheck> {
+    const st = loadDemoGates();
+    const item = st.approvals.find((a) => a.id === approvalId);
+    if (!item) return { status: 'expired' };
+    if (item.status === 'pending' && Date.parse(item.expires_at) <= Date.now()) {
+      item.status = 'expired';
+      saveDemoGates(st);
+    }
+    return { status: item.status, expires_at: item.expires_at };
+  },
+
+  async decideDiscordLoginApproval(
+    token: string,
+    action: 'approve' | 'deny'
+  ): Promise<DiscordLoginApprovalDecision> {
+    const st = loadDemoGates();
+    const item = st.approvals.find((a) =>
+      action === 'approve' ? a.approve_token === token : a.deny_token === token
+    );
+    if (!item) return { ok: false, reason: 'NOT_FOUND' };
+    item.status = action === 'approve' ? 'approved' : 'denied';
+    saveDemoGates(st);
+    return {
+      ok: true,
+      status: item.status,
+      email: 'admin@cspu.uz',
+      device_label: item.device_label,
+    };
+  },
 };
+
+interface DemoGatesStore {
+  pin: string | null;
+  idle_lock_minutes: number;
+  gate_enabled: boolean;
+  gate_key: string | null;
+  discord_approval_required: boolean;
+  devices: Array<AdminTrustedDevice & { token: string }>;
+  approvals: Array<{
+    id: string;
+    approve_token: string;
+    deny_token: string;
+    status: DiscordApprovalStatus;
+    device_label: string;
+    expires_at: string;
+  }>;
+}
+
+const DEMO_GATES_KEY = 'cspu_finals_demo_security_gates_v1';
+
+function loadDemoGates(): DemoGatesStore {
+  try {
+    const raw = localStorage.getItem(DEMO_GATES_KEY);
+    if (raw) {
+      const p = JSON.parse(raw) as Partial<DemoGatesStore>;
+      return {
+        pin: typeof p.pin === 'string' ? p.pin : null,
+        idle_lock_minutes: typeof p.idle_lock_minutes === 'number' ? p.idle_lock_minutes : 10,
+        gate_enabled: Boolean(p.gate_enabled),
+        gate_key: typeof p.gate_key === 'string' ? p.gate_key : null,
+        discord_approval_required: Boolean(p.discord_approval_required),
+        devices: Array.isArray(p.devices) ? p.devices : [],
+        approvals: Array.isArray(p.approvals) ? p.approvals : [],
+      };
+    }
+  } catch {
+    // ignore
+  }
+  return {
+    pin: null,
+    idle_lock_minutes: 10,
+    gate_enabled: false,
+    gate_key: null,
+    discord_approval_required: false,
+    devices: [],
+    approvals: [],
+  };
+}
+
+function saveDemoGates(st: DemoGatesStore): void {
+  try {
+    localStorage.setItem(DEMO_GATES_KEY, JSON.stringify(st));
+  } catch {
+    // ignore
+  }
+}
 
 const DEMO_CERTS_KEY = 'cspu_finals_demo_certificates_v1';
 

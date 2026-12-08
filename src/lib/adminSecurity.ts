@@ -24,14 +24,14 @@ export const ADMIN_IDLE_MINUTES =
 export const ADMIN_IDLE_TIMEOUT_MS = ADMIN_IDLE_MINUTES * 60 * 1000;
 
 export function isAdminRoutePath(pathname: string): boolean {
-  const clean = pathname.replace(/\/+$/, '') || '/';
-  const target = ADMIN_PORTAL_PATH.replace(/\/+$/, '');
+  const clean = (pathname.replace(/\/+$/, '') || '/').toLowerCase();
+  const target = ADMIN_PORTAL_PATH.replace(/\/+$/, '').toLowerCase();
   return clean === target || clean.startsWith(`${target}/`);
 }
 
 export function isDecoyAdminPath(pathname: string): boolean {
   if (!HAS_CUSTOM_ADMIN_PATH) return false;
-  const clean = pathname.replace(/\/+$/, '') || '/';
+  const clean = (pathname.replace(/\/+$/, '') || '/').toLowerCase();
   return clean === '/admin' || clean.startsWith('/admin/');
 }
 
@@ -178,4 +178,117 @@ export function setAdminNoIndexMeta(active: boolean): void {
   } else if (existing) {
     existing.remove();
   }
+}
+
+// ============================================================================
+// Fast Security Gates Client Helpers (S1 Trusted Device, S4 Gate, S5 Session)
+// ============================================================================
+const TRUSTED_DEVICE_TOKEN_KEY = 'cspu_finals_trusted_device_token_v1';
+const TRUSTED_DEVICE_ID_KEY = 'cspu_finals_trusted_device_id_v1';
+const GATE_PASSED_SESSION_KEY = 'cspu_finals_access_gate_passed_v1';
+const DISCORD_APPROVED_SESSION_KEY = 'cspu_finals_discord_approved_uid_v1';
+
+export function readTrustedDeviceToken(): string {
+  try {
+    return window.localStorage.getItem(TRUSTED_DEVICE_TOKEN_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export function readTrustedDeviceId(): string | null {
+  try {
+    return window.localStorage.getItem(TRUSTED_DEVICE_ID_KEY) || null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeTrustedDeviceToken(token: string, deviceId?: string | null): void {
+  try {
+    window.localStorage.setItem(TRUSTED_DEVICE_TOKEN_KEY, token);
+    if (deviceId) {
+      window.localStorage.setItem(TRUSTED_DEVICE_ID_KEY, deviceId);
+    }
+  } catch {
+    // ignore
+  }
+}
+
+export function clearTrustedDeviceToken(): void {
+  try {
+    window.localStorage.removeItem(TRUSTED_DEVICE_TOKEN_KEY);
+    window.localStorage.removeItem(TRUSTED_DEVICE_ID_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+export function hasPassedAccessGateInSession(): boolean {
+  try {
+    return window.sessionStorage.getItem(GATE_PASSED_SESSION_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function markAccessGatePassedInSession(): void {
+  try {
+    window.sessionStorage.setItem(GATE_PASSED_SESSION_KEY, '1');
+  } catch {
+    // ignore
+  }
+}
+
+/**
+ * Reads an optional `?key=...` bookmark parameter from the current URL and
+ * immediately strips it from the address bar so the key is never left visible.
+ */
+export function consumeBookmarkGateKeyFromUrl(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const url = new URL(window.location.href);
+    const key = url.searchParams.get('key')?.trim() ?? '';
+    if (!key) return null;
+    url.searchParams.delete('key');
+    const cleanUrl = `${url.pathname}${url.search}${url.hash}`;
+    window.history.replaceState({}, '', cleanUrl);
+    return key;
+  } catch {
+    return null;
+  }
+}
+
+export function isDiscordApprovalPassedInSession(userId: string): boolean {
+  try {
+    return window.sessionStorage.getItem(DISCORD_APPROVED_SESSION_KEY) === userId;
+  } catch {
+    return false;
+  }
+}
+
+export function markDiscordApprovalPassedInSession(userId: string): void {
+  try {
+    window.sessionStorage.setItem(DISCORD_APPROVED_SESSION_KEY, userId);
+  } catch {
+    // ignore
+  }
+}
+
+export function clearDiscordApprovalPassedInSession(): void {
+  try {
+    window.sessionStorage.removeItem(DISCORD_APPROVED_SESSION_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+export function buildAdminGateBookmarkUrl(rawKey: string): string {
+  const origin =
+    typeof window !== 'undefined' && /^https?:\/\//i.test(window.location.origin)
+      ? window.location.origin.replace(/\/+$/, '')
+      : 'https://cspu-finals.vercel.app';
+  const cleanKey = rawKey.trim();
+  if (!cleanKey) return `${origin}${ADMIN_PORTAL_PATH}`;
+  return `${origin}${ADMIN_PORTAL_PATH}?key=${encodeURIComponent(cleanKey)}`;
 }

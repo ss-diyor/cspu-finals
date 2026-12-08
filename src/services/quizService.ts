@@ -4,6 +4,7 @@ import type {
   AdminAuditOutcome,
   AdminMfaEnrollment,
   AdminMfaFactor,
+  AdminSecurityGatesState,
   AdminSecurityStatus,
   AdminSessionMonitorData,
   AdminUser,
@@ -17,6 +18,9 @@ import type {
   CreateLiveGameInput,
   CreateRosterStudentInput,
   DiscordIntegrationConfig,
+  DiscordLoginApprovalCheck,
+  DiscordLoginApprovalDecision,
+  DiscordLoginApprovalRequest,
   DiscordSendInput,
   DiscordSendResult,
   FullBackupBundle,
@@ -47,6 +51,7 @@ import type {
   StudentSessionState,
   SubmitContactInput,
   SubmitContactResult,
+  TrustedDeviceRegistration,
   VerifyCertificateResult,
 } from '../types/quiz';
 import { isSupabaseConfigured } from '../lib/supabase';
@@ -250,6 +255,29 @@ export interface QuizService {
   ): Promise<IssuedCertificate>;
   deleteIssuedCertificate(id: string): Promise<void>;
   verifyCertificate(serial: string): Promise<VerifyCertificateResult>;
+
+  // Fast Admin Security Gates (S1 Trusted Device, S2 Quick PIN, S4 Pre-Login Gate, S5 Discord Approval)
+  getAdminSecurityGates(): Promise<AdminSecurityGatesState>;
+  registerTrustedDevice(
+    deviceLabel?: string,
+    ttlDays?: number
+  ): Promise<TrustedDeviceRegistration>;
+  revokeTrustedDevice(deviceId: string): Promise<void>;
+  setAdminQuickPin(
+    pin: string | null,
+    idleLockMinutes?: number
+  ): Promise<{ pin_enabled: boolean; idle_lock_minutes: number }>;
+  verifyAdminQuickPin(pin: string): Promise<boolean>;
+  getAdminGateStatus(): Promise<{ required: boolean; dbReady: boolean }>;
+  verifyAdminGateKey(key: string): Promise<boolean>;
+  setAdminGateKey(enabled: boolean, key?: string | null): Promise<{ gate_enabled: boolean }>;
+  setAdminDiscordApproval(enabled: boolean): Promise<{ discord_approval_required: boolean }>;
+  requestDiscordLoginApproval(deviceLabel?: string): Promise<DiscordLoginApprovalRequest>;
+  checkDiscordLoginApproval(approvalId: string): Promise<DiscordLoginApprovalCheck>;
+  decideDiscordLoginApproval(
+    token: string,
+    action: 'approve' | 'deny'
+  ): Promise<DiscordLoginApprovalDecision>;
 }
 
 export const quizService: QuizService = isSupabaseConfigured ? supabaseService : demoService;

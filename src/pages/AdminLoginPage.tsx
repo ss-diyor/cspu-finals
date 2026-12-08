@@ -1,37 +1,71 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
-import type { AdminUser } from '../types/quiz';
+import type { AdminUser, DiscordLoginApprovalRequest } from '../types/quiz';
 import { quizService } from '../services/quizService';
 import { ToggleSwitch } from '../components/ToggleSwitch';
+import { BrandLoader } from '../components/BrandLoader';
 import {
   ADMIN_IDLE_MINUTES,
+  consumeBookmarkGateKeyFromUrl,
   getLoginCooldownRemainingSec,
+  hasPassedAccessGateInSession,
   isEphemeralAdminSession,
+  markAccessGatePassedInSession,
+  markDiscordApprovalPassedInSession,
   recordFailedAdminLogin,
   resetAdminLoginGuard,
 } from '../lib/adminSecurity';
 
 interface AdminLoginPageProps {
-  pendingMfaUser?: AdminUser | null;
+  pendingUser?: AdminUser | null;
   idleLogoutNotice?: boolean;
   onSignedIn: (user: AdminUser) => void;
-  onCancelMfa?: () => void;
+  onCancelPending?: () => void;
 }
 
 export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
-  pendingMfaUser = null,
+  pendingUser = null,
   idleLogoutNotice = false,
   onSignedIn,
-  onCancelMfa,
+  onCancelPending,
 }) => {
   const { t, errorText } = useI18n();
+
+  // S4 Pre-Login Access Key Gate state
+  const [gateChecked, setGateChecked] = useState<boolean>(() =>
+    Boolean(pendingUser) || hasPassedAccessGateInSession()
+  );
+  const [gateRequired, setGateRequired] = useState<boolean>(false);
+  const [gatePassed, setGatePassed] = useState<boolean>(() =>
+    Boolean(pendingUser) || hasPassedAccessGateInSession()
+  );
+  const [gateInput, setGateInput] = useState('');
+  const [gateBusy, setGateBusy] = useState(false);
+  const [gateError, setGateError] = useState<string | null>(null);
+
+  // Primary login state
   const [email, setEmail] = useState(quizService.isDemo ? 'admin@cspu.uz' : '');
   const [password, setPassword] = useState(quizService.isDemo ? 'demo-access' : '');
   const [ephemeralMode, setEphemeralMode] = useState<boolean>(isEphemeralAdminSession);
+  const [trustDevice, setTrustDevice] = useState<boolean>(() => !isEphemeralAdminSession());
   const [mfaCode, setMfaCode] = useState('');
+  const [useTotpFallback, setUseTotpFallback] = useState(false);
+
+  // S5 Discord 1-Click Approval state
+  const [approvalReq, setApprovalReq] = useState<DiscordLoginApprovalRequest | null>(null);
+  const [approvalStatus, setApprovalStatus] = useState<'idle' | 'sending' | 'pending' | 'denied' | 'expired'>('idle');
+  const [approvalError, setApprovalError] = useState<string | null>(null);
+  const requestedApprovalForUserRef = useRef<string | null>(null);
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cooldownSec, setCooldownSec] = useState<number>(getLoginCooldownRemainingSec);
+
+  useEffect(() => {
+    if (ephemeralMode) {
+      setTrustDevice(false);
+    }
+  }, [ephemeralMode]);
 
   useEffect(() => {
     if (cooldownSec <= 0) return;
@@ -41,7 +75,150 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
     return () => window.clearInterval(timer);
   }, [cooldownSec]);
 
-  const isMfaStep = Boolean(pendingMfaUser?.mfaRequired && pendingMfaUser.mfaFactorId);
+  // S4 Gate check + 0-second `?key=...` Bookmark auto-pass
+  useEffect(() => {
+    if (pendingUser || hasPassedAccessGateInSession()) {
+      setGatePassed(true);
+      setGateRequired(false);
+      setGateChecked(true);
+      return;
+    }
+
+    let active = true;
+    const bookmarkKey = consumeBookmarkGateKeyFromUrl();
+
+    void (async () => {
+      try {
+        const status = await quizService.getAdminGateStatus();
+        if (!active) return;
+        if (!status.required) {
+          setGateRequired(false);
+          setGatePassed(true);
+          setGateChecked(true);
+          return;
+        }
+        setGateRequired(true);
+        if (bookmarkKey) {
+          const ok = await quizService.verifyAdminGateKey(bookmarkKey);
+          if (!active) return;
+          if (ok) {
+            markAccessGatePassedInSession();
+            setGatePassed(true);
+          } else {
+            setGateError(t.securityGates.gateInvalidKey);
+          }
+        }
+      } catch {
+        if (active) {
+          setGateRequired(false);
+          setGatePassed(true);
+        }
+      } finally {
+        if (active) setGateChecked(true);
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [pendingUser, t.securityGates.gateInvalidKey]);
+
+  const handleGateSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = gateInput.trim();
+    if (!clean) return;
+    setGateBusy(true);
+    setGateError(null);
+    try {
+      const ok = await quizService.verifyAdminGateKey(clean);
+      if (ok) {
+        markAccessGatePassedInSession();
+        setGatePassed(true);
+        setGateInput('');
+      } else {
+        setGateError(t.securityGates.gateInvalidKey);
+      }
+    } catch (err) {
+      setGateError(errorText(err));
+    } finally {
+      setGateBusy(false);
+    }
+  };
+
+  const isDiscordStep = Boolean(pendingUser?.discordApprovalRequired && !useTotpFallback);
+  const isMfaStep = Boolean(pendingUser?.mfaRequired && pendingUser.mfaFactorId && !isDiscordStep);
+
+  const sendDiscordApprovalRequest = useCallback(async () => {
+    setApprovalStatus('sending');
+    setApprovalError(null);
+    try {
+      const req = await quizService.requestDiscordLoginApproval();
+      setApprovalReq(req);
+      setApprovalStatus('pending');
+    } catch (err) {
+      setApprovalStatus('idle');
+      setApprovalError(errorText(err));
+    }
+  }, [errorText]);
+
+  // Auto-send Discord approval push when entering S5 step
+  useEffect(() => {
+    if (!isDiscordStep || !pendingUser) {
+      requestedApprovalForUserRef.current = null;
+      return;
+    }
+    if (requestedApprovalForUserRef.current === pendingUser.id) return;
+    requestedApprovalForUserRef.current = pendingUser.id;
+    void sendDiscordApprovalRequest();
+  }, [isDiscordStep, pendingUser, sendDiscordApprovalRequest]);
+
+  // Poll S5 approval status every 2 seconds while pending
+  useEffect(() => {
+    if (!isDiscordStep || !pendingUser || !approvalReq || approvalStatus !== 'pending') {
+      return;
+    }
+
+    let active = true;
+    const poll = async () => {
+      try {
+        const res = await quizService.checkDiscordLoginApproval(approvalReq.approval_id);
+        if (!active) return;
+        if (res.status === 'approved') {
+          markDiscordApprovalPassedInSession(pendingUser.id);
+          let trustedNow = false;
+          if (trustDevice && !ephemeralMode) {
+            try {
+              await quizService.registerTrustedDevice();
+              trustedNow = true;
+            } catch {
+              // non-blocking
+            }
+          }
+          onSignedIn({
+            ...pendingUser,
+            discordApprovalRequired: false,
+            mfaRequired: false,
+            trustedDevice: trustedNow || pendingUser.trustedDevice,
+          });
+        } else if (res.status === 'denied') {
+          setApprovalStatus('denied');
+          window.setTimeout(() => {
+            onCancelPending?.();
+          }, 1600);
+        } else if (res.status === 'expired') {
+          setApprovalStatus('expired');
+        }
+      } catch {
+        // transient network error; retry on next tick
+      }
+    };
+
+    const tid = window.setInterval(() => void poll(), 2000);
+    return () => {
+      active = false;
+      window.clearInterval(tid);
+    };
+  }, [isDiscordStep, pendingUser, approvalReq, approvalStatus, trustDevice, ephemeralMode, onSignedIn, onCancelPending]);
 
   const handlePasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -49,10 +226,10 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
     if (rem > 0) {
       setCooldownSec(rem);
       void quizService.logAdminSignInAttempt({
-        email: pendingMfaUser?.email || email.trim() || null,
+        email: pendingUser?.email || email.trim() || null,
         action: 'signin_rate_limited',
         outcome: 'blocked',
-        reason: `MFA_COOLDOWN_${rem}S`,
+        reason: `LOGIN_COOLDOWN_${rem}S`,
       });
       return;
     }
@@ -66,6 +243,7 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
       resetAdminLoginGuard();
       setCooldownSec(0);
       setMfaCode('');
+      setUseTotpFallback(false);
       onSignedIn(user);
     } catch (err) {
       const guard = recordFailedAdminLogin();
@@ -80,12 +258,12 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
 
   const handleMfaSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!pendingMfaUser?.mfaFactorId) return;
+    if (!pendingUser?.mfaFactorId) return;
     const rem = getLoginCooldownRemainingSec();
     if (rem > 0) {
       setCooldownSec(rem);
       void quizService.logAdminSignInAttempt({
-        email: pendingMfaUser?.email || email.trim() || null,
+        email: pendingUser.email || email.trim() || null,
         action: 'signin_rate_limited',
         outcome: 'blocked',
         reason: `MFA_COOLDOWN_${rem}S`,
@@ -96,10 +274,25 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
     setError(null);
     setLoading(true);
     try {
-      const verified = await quizService.verifyAdminMfa(pendingMfaUser.mfaFactorId, mfaCode);
+      const verified = await quizService.verifyAdminMfa(pendingUser.mfaFactorId, mfaCode);
+      let trustedNow = false;
+      if (trustDevice && !ephemeralMode) {
+        try {
+          await quizService.registerTrustedDevice();
+          trustedNow = true;
+        } catch {
+          // non-blocking if migration_028 not installed yet
+        }
+      }
       resetAdminLoginGuard();
       setCooldownSec(0);
-      onSignedIn(verified);
+      onSignedIn({
+        ...verified,
+        discordApprovalRequired: false,
+        trustedDevice: trustedNow || verified.trustedDevice,
+        pinEnabled: pendingUser.pinEnabled,
+        idleLockMinutes: pendingUser.idleLockMinutes,
+      });
     } catch (err) {
       const guard = recordFailedAdminLogin();
       if (guard.cooldownSec > 0) {
@@ -111,10 +304,215 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
     }
   };
 
-  if (isMfaStep) {
+  if (!gateChecked) {
+    return (
+      <main className="max-w-md mx-auto px-4 sm:px-6 pt-12 pb-16">
+        <div className="sheet rounded-xl p-10">
+          <BrandLoader size="sm" />
+        </div>
+      </main>
+    );
+  }
+
+  // Stage 0: S4 Pre-Login Access Gate
+  if (gateRequired && !gatePassed && !pendingUser) {
     return (
       <main className="max-w-md mx-auto px-4 sm:px-6 pt-8 pb-16">
-        <div className="sheet rounded-lg p-6 sm:p-9">
+        <div className="sheet rounded-2xl p-6 sm:p-9 space-y-5">
+          <div className="space-y-2">
+            <span className="w-11 h-11 rounded-xl bg-[#E7EEF6] text-[#1D3557] inline-flex items-center justify-center">
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                className="w-5 h-5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777Zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4" />
+              </svg>
+            </span>
+            <h1 className="font-academic text-2xl sm:text-3xl font-semibold text-[#181A1F]">
+              {t.securityGates.gateLoginTitle}
+            </h1>
+            <p className="text-sm text-[#4E5563] leading-relaxed">
+              {t.securityGates.gateLoginLead}
+            </p>
+          </div>
+
+          <form onSubmit={handleGateSubmit} className="space-y-4">
+            <div>
+              <label
+                htmlFor="admin-gate-key"
+                className="block text-xs font-medium uppercase tracking-wider text-[#4E5563] mb-2"
+              >
+                {t.securityGates.gateKeyLabel}
+              </label>
+              <input
+                id="admin-gate-key"
+                type="password"
+                required
+                autoFocus
+                autoComplete="off"
+                value={gateInput}
+                onChange={(e) => setGateInput(e.target.value)}
+                placeholder={t.securityGates.gateKeyPlaceholder}
+                className="field-input font-mono-tabular"
+              />
+            </div>
+
+            {gateError && (
+              <div role="alert" className="rounded-xl bg-[#F8E8E8] text-[#9E2A2B] px-4 py-3 text-sm">
+                {gateError}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={gateBusy || !gateInput.trim()}
+              className="btn-primary w-full py-3"
+            >
+              {gateBusy ? t.app.loading : t.securityGates.gateUnlockBtn}
+            </button>
+          </form>
+        </div>
+      </main>
+    );
+  }
+
+  // Stage 2A: S5 Discord 1-Click Approval Wait Screen
+  if (isDiscordStep && pendingUser) {
+    return (
+      <main className="max-w-md mx-auto px-4 sm:px-6 pt-8 pb-16">
+        <div className="sheet rounded-2xl p-6 sm:p-9 space-y-5">
+          <div className="space-y-2">
+            <span className="w-11 h-11 rounded-xl bg-[#E7EEF6] text-[#1D3557] inline-flex items-center justify-center">
+              <svg aria-hidden="true" viewBox="0 0 24 24" className="w-5 h-5" fill="currentColor">
+                <path d="M19.27 5.33A16.9 16.9 0 0 0 15.11 4c-.18.32-.39.75-.53 1.09a15.7 15.7 0 0 0-5.16 0C9.28 4.75 9.06 4.32 8.88 4a16.8 16.8 0 0 0-4.16 1.33C2.09 9.29 1.37 13.15 1.73 16.96a17 17 0 0 0 5.1 2.59c.41-.56.78-1.16 1.09-1.79-.6-.23-1.17-.51-1.72-.84.14-.11.29-.22.42-.33 3.31 1.54 6.91 1.54 10.18 0 .14.12.28.23.42.33-.55.33-1.12.61-1.72.84.31.63.68 1.23 1.09 1.79a16.9 16.9 0 0 0 5.1-2.59c.42-4.42-.72-8.25-2.42-11.63ZM8.68 14.62c-1 0-1.82-.92-1.82-2.05s.8-2.06 1.82-2.06c1.02 0 1.83.93 1.82 2.06 0 1.13-.81 2.05-1.82 2.05Zm6.64 0c-1 0-1.82-.92-1.82-2.05s.8-2.06 1.82-2.06c1.02 0 1.83.93 1.82 2.06 0 1.13-.8 2.05-1.82 2.05Z" />
+              </svg>
+            </span>
+            <h1 className="font-academic text-2xl font-semibold text-[#181A1F]">
+              {t.securityGates.discordWaitTitle}
+            </h1>
+            <p className="text-sm text-[#4E5563] leading-relaxed">
+              {t.securityGates.discordWaitLead}
+            </p>
+          </div>
+
+          {approvalStatus === 'pending' && (
+            <div className="surface-subtle rounded-xl p-4 flex items-center gap-3 text-xs sm:text-sm text-[#181A1F]">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#1D3557] animate-pulse shrink-0" />
+              <span>{t.securityGates.discordWaitingStatus}</span>
+            </div>
+          )}
+
+          {approvalStatus === 'denied' && (
+            <div role="alert" className="rounded-xl bg-[#F8E8E8] text-[#9E2A2B] px-4 py-3 text-sm font-medium">
+              {t.securityGates.discordDeniedTitle}
+            </div>
+          )}
+
+          {approvalStatus === 'expired' && (
+            <div className="rounded-xl bg-[#F7EFE1] text-[#9A6316] px-4 py-3 text-sm">
+              {t.securityGates.discordExpiredDesc}
+            </div>
+          )}
+
+          {approvalError && (
+            <div role="alert" className="rounded-xl bg-[#F8E8E8] text-[#9E2A2B] px-4 py-3 text-sm">
+              {approvalError}
+            </div>
+          )}
+
+          {!ephemeralMode && (
+            <div className="surface-subtle rounded-xl px-4 py-3">
+              <ToggleSwitch
+                checked={trustDevice}
+                onChange={setTrustDevice}
+                label={t.securityGates.trustDeviceCheckboxLabel}
+                description={t.securityGates.trustDeviceCheckboxDesc}
+              />
+            </div>
+          )}
+
+          {/* Demo-only inline Approve/Deny simulation helpers */}
+          {approvalReq?.demo_approve_token && approvalStatus === 'pending' && (
+            <div className="rounded-xl bg-[#F7EFE1] p-3.5 space-y-2">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#9A6316]">
+                Demo Mode · Discord Simulation
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    void quizService.decideDiscordLoginApproval(
+                      approvalReq.demo_approve_token!,
+                      'approve'
+                    )
+                  }
+                  className="btn-primary text-xs py-1.5 px-3 flex-1"
+                >
+                  Approve (Demo)
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    void quizService.decideDiscordLoginApproval(
+                      approvalReq.demo_deny_token!,
+                      'deny'
+                    )
+                  }
+                  className="btn-danger text-xs py-1.5 px-3 flex-1"
+                >
+                  Deny (Demo)
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div className="space-y-2 pt-1">
+            {(approvalStatus === 'expired' || approvalStatus === 'idle') && (
+              <button
+                type="button"
+                onClick={() => void sendDiscordApprovalRequest()}
+                className="btn-primary w-full py-2.5 text-sm"
+              >
+                {t.securityGates.discordResendBtn}
+              </button>
+            )}
+
+            {pendingUser.mfaRequired && pendingUser.mfaFactorId && (
+              <button
+                type="button"
+                onClick={() => setUseTotpFallback(true)}
+                className="btn-secondary w-full py-2.5 text-xs sm:text-sm"
+              >
+                {t.securityGates.discordUseTotpInstead}
+              </button>
+            )}
+
+            {onCancelPending && (
+              <button
+                type="button"
+                onClick={() => onCancelPending()}
+                className="btn-ghost w-full text-sm"
+              >
+                {t.admin.mfaCancelButton}
+              </button>
+            )}
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  // Stage 2B: Standard TOTP 2FA Verification + S1 Trust Device Checkbox
+  if (isMfaStep && pendingUser) {
+    return (
+      <main className="max-w-md mx-auto px-4 sm:px-6 pt-8 pb-16">
+        <div className="sheet rounded-2xl p-6 sm:p-9">
           <h1 className="font-academic text-2xl sm:text-3xl font-semibold text-[#181A1F]">
             {t.admin.mfaHeading}
           </h1>
@@ -143,6 +541,17 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
               />
             </div>
 
+            {!ephemeralMode && (
+              <div className="surface-subtle rounded-xl px-4 py-3">
+                <ToggleSwitch
+                  checked={trustDevice}
+                  onChange={setTrustDevice}
+                  label={t.securityGates.trustDeviceCheckboxLabel}
+                  description={t.securityGates.trustDeviceCheckboxDesc}
+                />
+              </div>
+            )}
+
             {error && (
               <div role="alert" className="rounded-md bg-[#F8E8E8] text-[#9E2A2B] px-4 py-3 text-sm">
                 {error}
@@ -161,14 +570,25 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
                   : t.admin.mfaVerifyButton}
             </button>
 
-            {onCancelMfa && (
+            {pendingUser.discordApprovalRequired && (
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => setUseTotpFallback(false)}
+                className="btn-secondary w-full py-2.5 text-xs sm:text-sm"
+              >
+                {t.securityGates.discordUsePushInstead}
+              </button>
+            )}
+
+            {onCancelPending && (
               <button
                 type="button"
                 disabled={loading}
                 onClick={() => {
                   setError(null);
                   setMfaCode('');
-                  onCancelMfa();
+                  onCancelPending();
                 }}
                 className="btn-ghost w-full"
               >
@@ -181,9 +601,10 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
     );
   }
 
+  // Stage 1: Primary Email + Password Login
   return (
     <main className="max-w-md mx-auto px-4 sm:px-6 pt-8 pb-16">
-      <div className="sheet rounded-lg p-6 sm:p-9">
+      <div className="sheet rounded-2xl p-6 sm:p-9">
         <h1 className="font-academic text-2xl sm:text-3xl font-semibold text-[#181A1F]">
           {t.admin.loginHeading}
         </h1>

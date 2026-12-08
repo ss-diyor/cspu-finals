@@ -6,7 +6,7 @@ import { quizService } from '../services/quizService';
 import { BrandLogo } from './BrandLogo';
 import { SnowCapWrap } from './SnowCap';
 
-export type AppRoute = 'student' | 'practice' | 'live' | 'contact' | 'verify' | 'admin';
+export type AppRoute = 'student' | 'practice' | 'live' | 'contact' | 'verify' | 'approve_login' | 'admin';
 
 interface AppHeaderProps {
   route: AppRoute;

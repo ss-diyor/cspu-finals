@@ -529,6 +529,10 @@ export interface AdminUser {
   mfaRequired?: boolean;
   mfaFactorId?: string | null;
   aal?: 'aal1' | 'aal2' | null;
+  trustedDevice?: boolean;
+  discordApprovalRequired?: boolean;
+  pinEnabled?: boolean;
+  idleLockMinutes?: number;
 }
 
 export interface AdminMfaFactor {
@@ -890,4 +894,57 @@ export interface VerifyCertificateResult {
   found: boolean;
   dbReady: boolean;
   certificate: Omit<IssuedCertificate, 'id' | 'source_ref' | 'issued_by_email'> | null;
+}
+
+export interface AdminTrustedDevice {
+  id: string;
+  device_label: string;
+  ip_address: string | null;
+  created_at: string;
+  last_used_at: string;
+  expires_at: string;
+}
+
+export interface AdminSecurityGatesState {
+  dbReady: boolean;
+  pin_enabled: boolean;
+  idle_lock_minutes: number;
+  gate_enabled: boolean;
+  discord_approval_required: boolean;
+  discord_admin_ready: boolean;
+  trusted_devices: AdminTrustedDevice[];
+  current_device_trusted: boolean;
+  current_device_id: string | null;
+}
+
+export interface TrustedDeviceRegistration {
+  id: string;
+  token: string;
+  device_label: string;
+  expires_at: string;
+}
+
+export type DiscordApprovalStatus = 'pending' | 'approved' | 'denied' | 'expired';
+
+export interface DiscordLoginApprovalRequest {
+  approval_id: string;
+  expires_at: string;
+  status: DiscordApprovalStatus;
+  demo_approve_token?: string;
+  demo_deny_token?: string;
+}
+
+export interface DiscordLoginApprovalCheck {
+  status: DiscordApprovalStatus;
+  expires_at?: string | null;
+  decided_at?: string | null;
+}
+
+export interface DiscordLoginApprovalDecision {
+  ok: boolean;
+  status?: DiscordApprovalStatus;
+  reason?: string;
+  already_decided?: boolean;
+  email?: string;
+  device_label?: string;
 }

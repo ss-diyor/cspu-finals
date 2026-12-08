@@ -17,15 +17,20 @@ import {
 import { formatDateTime } from '../../lib/format';
 import { BrandLoader } from '../../components/BrandLoader';
 import { AdminAuditLogPanel } from '../../components/AdminAuditLogPanel';
+import { AdminSecurityGatesPanel } from '../../components/AdminSecurityGatesPanel';
 
 interface AdminSecurityTabProps {
   adminUser: AdminUser;
   onSignedOut: () => void;
+  onQuickLockNow?: () => void;
+  onPinConfigChanged?: (pinEnabled: boolean, idleLockMinutes: number) => void;
 }
 
 export const AdminSecurityTab: React.FC<AdminSecurityTabProps> = ({
   adminUser,
   onSignedOut,
+  onQuickLockNow,
+  onPinConfigChanged,
 }) => {
   const { t, locale, errorText } = useI18n();
   const [loading, setLoading] = useState(true);
@@ -373,6 +378,12 @@ export const AdminSecurityTab: React.FC<AdminSecurityTabProps> = ({
           </form>
         )}
       </div>
+
+      {/* Fast Security Gates Suite (S1 Trusted Device, S2 Quick PIN, S4 Access Gate, S5 Discord Approval) */}
+      <AdminSecurityGatesPanel
+        onQuickLockNow={onQuickLockNow}
+        onPinConfigChanged={onPinConfigChanged}
+      />
 
       {/* Global Sign-Out (Classroom PC Safety) */}
       <div className="sheet rounded-lg p-6 sm:p-8 flex flex-wrap items-center justify-between gap-4">

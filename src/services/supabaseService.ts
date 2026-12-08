@@ -1,5 +1,12 @@
 import { supabase } from '../lib/supabase';
-import { setEphemeralAdminSession } from '../lib/adminSecurity';
+import {
+  clearDiscordApprovalPassedInSession,
+  clearTrustedDeviceToken,
+  isDiscordApprovalPassedInSession,
+  readTrustedDeviceToken,
+  setEphemeralAdminSession,
+  writeTrustedDeviceToken,
+} from '../lib/adminSecurity';
 import {
   appendLocalAuditLog,
   detectDeviceSummary,
@@ -25,8 +32,10 @@ import type {
   AdminAuditOutcome,
   AdminMfaEnrollment,
   AdminMfaFactor,
+  AdminSecurityGatesState,
   AdminSecurityStatus,
   AdminSessionMonitorData,
+  AdminTrustedDevice,
   AdminUser,
   AnnouncementBannerConfig,
   BackupRestoreReport,
@@ -37,7 +46,11 @@ import type {
   CreateCalendarReminderInput,
   CreateLiveGameInput,
   CreateRosterStudentInput,
+  DiscordApprovalStatus,
   DiscordIntegrationConfig,
+  DiscordLoginApprovalCheck,
+  DiscordLoginApprovalDecision,
+  DiscordLoginApprovalRequest,
   DiscordSendInput,
   DiscordSendResult,
   FullBackupBundle,
@@ -69,6 +82,7 @@ import type {
   StudentSessionState,
   SubmitContactInput,
   SubmitContactResult,
+  TrustedDeviceRegistration,
   VerifyCertificateResult,
 } from '../types/quiz';
 import type { QuizService } from './quizService';
@@ -106,25 +120,76 @@ async function resolveVerifiedAdminUser(
     return null;
   }
 
+  let trustedDevice = false;
+  const savedDeviceToken = readTrustedDeviceToken();
+  if (savedDeviceToken) {
+    try {
+      const { data: tdData, error: tdErr } = await client.rpc('verify_trusted_device', {
+        p_token: savedDeviceToken,
+      });
+      if (!tdErr && tdData && typeof tdData === 'object') {
+        const tdRec = tdData as { trusted?: boolean; id?: string };
+        if (tdRec.trusted === true) {
+          trustedDevice = true;
+          if (tdRec.id) writeTrustedDeviceToken(savedDeviceToken, tdRec.id);
+        } else {
+          clearTrustedDeviceToken();
+        }
+      }
+    } catch {
+      // migration_028 not installed yet; ignore gracefully
+    }
+  }
+
+  let pinEnabled = false;
+  let idleLockMinutes = 10;
+  let discordApprovalSetting = false;
+  try {
+    const { data: gatesData, error: gatesErr } = await client.rpc('get_admin_security_gates');
+    if (!gatesErr && gatesData && typeof gatesData === 'object') {
+      const g = gatesData as {
+        pin_enabled?: boolean;
+        idle_lock_minutes?: number;
+        discord_approval_required?: boolean;
+        discord_admin_ready?: boolean;
+      };
+      pinEnabled = Boolean(g.pin_enabled);
+      idleLockMinutes = typeof g.idle_lock_minutes === 'number' ? g.idle_lock_minutes : 10;
+      discordApprovalSetting = Boolean(g.discord_approval_required && g.discord_admin_ready);
+    }
+  } catch {
+    // migration_028 not installed yet
+  }
+
+  const discordApprovedInSession = isDiscordApprovalPassedInSession(rawUser.id);
+
   let aal: 'aal1' | 'aal2' | null = 'aal1';
   let mfaRequired = false;
   let mfaFactorId: string | null = null;
 
-  try {
-    const { data: aalData } = await client.auth.mfa.getAuthenticatorAssuranceLevel();
-    if (aalData?.currentLevel === 'aal2') {
-      aal = 'aal2';
-    } else if (aalData?.nextLevel === 'aal2') {
-      const { data: factorsData } = await client.auth.mfa.listFactors();
-      const verifiedTotp = factorsData?.totp?.find((f) => f.status === 'verified');
-      if (verifiedTotp) {
-        mfaRequired = true;
-        mfaFactorId = verifiedTotp.id;
+  if (!trustedDevice && !discordApprovedInSession) {
+    try {
+      const { data: aalData } = await client.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (aalData?.currentLevel === 'aal2') {
+        aal = 'aal2';
+      } else if (aalData?.nextLevel === 'aal2') {
+        const { data: factorsData } = await client.auth.mfa.listFactors();
+        const verifiedTotp = factorsData?.totp?.find((f) => f.status === 'verified');
+        if (verifiedTotp) {
+          mfaRequired = true;
+          mfaFactorId = verifiedTotp.id;
+        }
       }
+    } catch {
+      // MFA API unavailable or not enabled on project; keep aal1 gracefully
     }
-  } catch {
-    // MFA API unavailable or not enabled on project; keep aal1 gracefully
   }
+
+  const discordApprovalRequired =
+    !trustedDevice &&
+    aal !== 'aal2' &&
+    discordApprovalSetting &&
+    !discordApprovedInSession;
 
   return {
     id: rawUser.id,
@@ -132,6 +197,10 @@ async function resolveVerifiedAdminUser(
     mfaRequired,
     mfaFactorId,
     aal,
+    trustedDevice,
+    discordApprovalRequired,
+    pinEnabled,
+    idleLockMinutes,
   };
 }
 
@@ -209,6 +278,7 @@ export const supabaseService: QuizService = {
     });
     await client.auth.signOut({ scope });
     setEphemeralAdminSession(false);
+    clearDiscordApprovalPassedInSession();
   },
 
   onAuthChange(cb: (user: AdminUser | null) => void): () => void {
@@ -2685,6 +2755,243 @@ export const supabaseService: QuizService = {
         certificate: localHit ?? null,
       };
     }
+  },
+
+  // Fast Admin Security Gates (S1 Trusted Device, S2 Quick PIN, S4 Pre-Login Gate, S5 Discord Approval)
+  async getAdminSecurityGates(): Promise<AdminSecurityGatesState> {
+    const savedToken = readTrustedDeviceToken();
+    try {
+      const client = requireClient();
+      const { data, error } = await client.rpc('get_admin_security_gates');
+      if (error || !data || typeof data !== 'object') {
+        return {
+          dbReady: false,
+          pin_enabled: false,
+          idle_lock_minutes: 10,
+          gate_enabled: false,
+          discord_approval_required: false,
+          discord_admin_ready: false,
+          trusted_devices: [],
+          current_device_trusted: false,
+          current_device_id: null,
+        };
+      }
+      const rec = data as {
+        pin_enabled?: boolean;
+        idle_lock_minutes?: number;
+        gate_enabled?: boolean;
+        discord_approval_required?: boolean;
+        discord_admin_ready?: boolean;
+        trusted_devices?: AdminTrustedDevice[];
+      };
+
+      let currentTrusted = false;
+      let currentDeviceId: string | null = null;
+      if (savedToken) {
+        const { data: verifyData } = await client.rpc('verify_trusted_device', {
+          p_token: savedToken,
+        });
+        if (verifyData && typeof verifyData === 'object') {
+          const v = verifyData as { trusted?: boolean; id?: string };
+          if (v.trusted === true) {
+            currentTrusted = true;
+            currentDeviceId = v.id ?? null;
+          }
+        }
+      }
+
+      return {
+        dbReady: true,
+        pin_enabled: Boolean(rec.pin_enabled),
+        idle_lock_minutes: typeof rec.idle_lock_minutes === 'number' ? rec.idle_lock_minutes : 10,
+        gate_enabled: Boolean(rec.gate_enabled),
+        discord_approval_required: Boolean(rec.discord_approval_required),
+        discord_admin_ready: Boolean(rec.discord_admin_ready),
+        trusted_devices: Array.isArray(rec.trusted_devices) ? rec.trusted_devices : [],
+        current_device_trusted: currentTrusted,
+        current_device_id: currentDeviceId,
+      };
+    } catch {
+      return {
+        dbReady: false,
+        pin_enabled: false,
+        idle_lock_minutes: 10,
+        gate_enabled: false,
+        discord_approval_required: false,
+        discord_admin_ready: false,
+        trusted_devices: [],
+        current_device_trusted: false,
+        current_device_id: null,
+      };
+    }
+  },
+
+  async registerTrustedDevice(
+    deviceLabel?: string,
+    ttlDays = 30
+  ): Promise<TrustedDeviceRegistration> {
+    const client = requireClient();
+    const label = deviceLabel?.trim() || detectDeviceSummary().userAgentShort;
+    const { data, error } = await client.rpc('register_trusted_device', {
+      p_device_label: label,
+      p_ttl_days: ttlDays,
+    });
+    if (error) {
+      if (error.code === '42883' || error.code === 'PGRST202') {
+        throw new Error('SECURITY_GATES_MIGRATION_REQUIRED');
+      }
+      throw new Error(error.message);
+    }
+    const res = data as TrustedDeviceRegistration;
+    writeTrustedDeviceToken(res.token, res.id);
+    return res;
+  },
+
+  async revokeTrustedDevice(deviceId: string): Promise<void> {
+    const client = requireClient();
+    const { error } = await client.rpc('revoke_trusted_device', {
+      p_device_id: deviceId,
+    });
+    if (error) throw new Error(error.message);
+    try {
+      if (window.localStorage.getItem('cspu_finals_trusted_device_id_v1') === deviceId) {
+        clearTrustedDeviceToken();
+      }
+    } catch {
+      // ignore
+    }
+  },
+
+  async setAdminQuickPin(
+    pin: string | null,
+    idleLockMinutes = 10
+  ): Promise<{ pin_enabled: boolean; idle_lock_minutes: number }> {
+    const client = requireClient();
+    const { data, error } = await client.rpc('set_admin_quick_pin', {
+      p_pin: pin ?? '',
+      p_idle_lock_minutes: idleLockMinutes,
+    });
+    if (error) {
+      if (error.code === '42883' || error.code === 'PGRST202') {
+        throw new Error('SECURITY_GATES_MIGRATION_REQUIRED');
+      }
+      throw new Error(error.message);
+    }
+    const rec = (data ?? {}) as { pin_enabled?: boolean; idle_lock_minutes?: number };
+    return {
+      pin_enabled: Boolean(rec.pin_enabled),
+      idle_lock_minutes: typeof rec.idle_lock_minutes === 'number' ? rec.idle_lock_minutes : 10,
+    };
+  },
+
+  async verifyAdminQuickPin(pin: string): Promise<boolean> {
+    const client = requireClient();
+    const { data, error } = await client.rpc('verify_admin_quick_pin', {
+      p_pin: pin.trim(),
+    });
+    if (error) throw new Error(error.message);
+    return Boolean((data as { ok?: boolean } | null)?.ok);
+  },
+
+  async getAdminGateStatus(): Promise<{ required: boolean; dbReady: boolean }> {
+    try {
+      const client = requireClient();
+      const { data, error } = await client.rpc('get_admin_gate_status');
+      if (error) return { required: false, dbReady: false };
+      return {
+        required: Boolean((data as { required?: boolean } | null)?.required),
+        dbReady: true,
+      };
+    } catch {
+      return { required: false, dbReady: false };
+    }
+  },
+
+  async verifyAdminGateKey(key: string): Promise<boolean> {
+    const client = requireClient();
+    const { data, error } = await client.rpc('verify_admin_gate_key', {
+      p_key: key.trim(),
+    });
+    if (error) throw new Error(error.message);
+    return Boolean((data as { ok?: boolean } | null)?.ok);
+  },
+
+  async setAdminGateKey(
+    enabled: boolean,
+    key?: string | null
+  ): Promise<{ gate_enabled: boolean }> {
+    const client = requireClient();
+    const { data, error } = await client.rpc('set_admin_gate_key', {
+      p_enabled: enabled,
+      p_key: key ?? null,
+    });
+    if (error) {
+      if (error.code === '42883' || error.code === 'PGRST202') {
+        throw new Error('SECURITY_GATES_MIGRATION_REQUIRED');
+      }
+      throw new Error(error.message);
+    }
+    return { gate_enabled: Boolean((data as { gate_enabled?: boolean } | null)?.gate_enabled) };
+  },
+
+  async setAdminDiscordApproval(enabled: boolean): Promise<{ discord_approval_required: boolean }> {
+    const client = requireClient();
+    const { data, error } = await client.rpc('set_admin_discord_approval', {
+      p_enabled: enabled,
+    });
+    if (error) {
+      if (error.code === '42883' || error.code === 'PGRST202') {
+        throw new Error('SECURITY_GATES_MIGRATION_REQUIRED');
+      }
+      throw new Error(error.message);
+    }
+    return {
+      discord_approval_required: Boolean(
+        (data as { discord_approval_required?: boolean } | null)?.discord_approval_required
+      ),
+    };
+  },
+
+  async requestDiscordLoginApproval(deviceLabel?: string): Promise<DiscordLoginApprovalRequest> {
+    const client = requireClient();
+    const label = deviceLabel?.trim() || detectDeviceSummary().userAgentShort;
+    const origin =
+      typeof window !== 'undefined' && /^https?:\/\//i.test(window.location.origin)
+        ? window.location.origin
+        : null;
+    const { data, error } = await client.rpc('request_discord_login_approval', {
+      p_device_label: label,
+      p_portal_base_url: origin,
+    });
+    if (error) throw new Error(error.message);
+    return data as DiscordLoginApprovalRequest;
+  },
+
+  async checkDiscordLoginApproval(approvalId: string): Promise<DiscordLoginApprovalCheck> {
+    const client = requireClient();
+    const { data, error } = await client.rpc('check_discord_login_approval', {
+      p_approval_id: approvalId,
+    });
+    if (error) throw new Error(error.message);
+    const rec = (data ?? {}) as DiscordLoginApprovalCheck;
+    return {
+      status: (rec.status ?? 'expired') as DiscordApprovalStatus,
+      expires_at: rec.expires_at ?? null,
+      decided_at: rec.decided_at ?? null,
+    };
+  },
+
+  async decideDiscordLoginApproval(
+    token: string,
+    action: 'approve' | 'deny'
+  ): Promise<DiscordLoginApprovalDecision> {
+    const client = requireClient();
+    const { data, error } = await client.rpc('decide_discord_login_approval', {
+      p_token: token.trim(),
+      p_action: action,
+    });
+    if (error) throw new Error(error.message);
+    return (data ?? { ok: false, reason: 'UNKNOWN' }) as DiscordLoginApprovalDecision;
   },
 };
 

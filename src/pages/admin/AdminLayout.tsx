@@ -24,6 +24,7 @@ import { AdminAppearanceTab } from './AdminAppearanceTab';
 import { AdminSecurityTab } from './AdminSecurityTab';
 import { MessagesTab } from './MessagesTab';
 import { AdminCommandPalette } from '../../components/AdminCommandPalette';
+import { AdminLockOverlay } from '../../components/AdminLockOverlay';
 import { SnowflakeIcon } from '../../components/SnowfallOverlay';
 import { SnowCapIcon, SnowCapWrap } from '../../components/SnowCap';
 import {
@@ -128,6 +129,52 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(readStoredCollapsed);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
 
+  // S2 Quick Lock Screen state
+  const [pinEnabled, setPinEnabled] = useState<boolean>(Boolean(adminUser.pinEnabled));
+  const [idleLockMinutes, setIdleLockMinutes] = useState<number>(adminUser.idleLockMinutes ?? 10);
+  const [screenLocked, setScreenLocked] = useState<boolean>(false);
+
+  useEffect(() => {
+    let active = true;
+    void quizService
+      .getAdminSecurityGates()
+      .then((res) => {
+        if (!active) return;
+        setPinEnabled(res.pin_enabled);
+        setIdleLockMinutes(res.idle_lock_minutes);
+      })
+      .catch(() => {
+        // non-blocking
+      });
+    return () => {
+      active = false;
+    };
+  }, [adminUser.id]);
+
+  // Auto-lock to PIN after idleLockMinutes of inactivity (when S2 Quick PIN is enabled)
+  useEffect(() => {
+    if (!pinEnabled || idleLockMinutes <= 0 || screenLocked) return;
+    let tid = 0;
+    let lastReset = 0;
+    const lockMs = idleLockMinutes * 60 * 1000;
+
+    const reset = () => {
+      const now = Date.now();
+      if (now - lastReset < 1000 && tid !== 0) return;
+      lastReset = now;
+      window.clearTimeout(tid);
+      tid = window.setTimeout(() => setScreenLocked(true), lockMs);
+    };
+
+    reset();
+    const events: Array<keyof WindowEventMap> = ['pointerdown', 'keydown', 'scroll', 'touchstart'];
+    events.forEach((ev) => window.addEventListener(ev, reset, { passive: true }));
+    return () => {
+      window.clearTimeout(tid);
+      events.forEach((ev) => window.removeEventListener(ev, reset));
+    };
+  }, [pinEnabled, idleLockMinutes, screenLocked]);
+
   // Liquid Glass gliding lens state for horizontally scrollable admin tabs
   const navTrackRef = useRef<HTMLElement | null>(null);
   const tabBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -167,15 +214,20 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     };
   }, []);
 
-  // Global Ctrl+K (Command Palette) & Ctrl+B (Sidebar toggle) shortcuts
+  // Global Ctrl+K (Command Palette), Ctrl+B (Sidebar toggle), & Ctrl+L (Quick Lock PIN) shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'l' && pinEnabled && !screenLocked) {
+        e.preventDefault();
+        setScreenLocked(true);
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && !screenLocked) {
         e.preventDefault();
         setPaletteOpen((prev) => !prev);
         return;
       }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b' && !isEditableTarget(e.target)) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b' && !isEditableTarget(e.target) && !screenLocked) {
         e.preventDefault();
         if (navLayout === 'sidebar') {
           setSidebarCollapsed((prev) => !prev);
@@ -189,7 +241,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [navLayout, mobileDrawerOpen]);
+  }, [navLayout, mobileDrawerOpen, pinEnabled, screenLocked]);
 
   const activeNav: AdminNavSection =
     view.tab === 'overview'
@@ -371,7 +423,15 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       {view.tab === 'messages' && <MessagesTab onUnreadCountChange={setUnreadMessages} />}
 
       {view.tab === 'security' && (
-        <AdminSecurityTab adminUser={adminUser} onSignedOut={onSignedOut} />
+        <AdminSecurityTab
+          adminUser={adminUser}
+          onSignedOut={onSignedOut}
+          onQuickLockNow={pinEnabled ? () => setScreenLocked(true) : undefined}
+          onPinConfigChanged={(enabled, idleMin) => {
+            setPinEnabled(enabled);
+            setIdleLockMinutes(idleMin);
+          }}
+        />
       )}
     </>
   );
@@ -448,6 +508,30 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
             </SnowCapWrap>
 
             <div className="flex items-center gap-2 shrink-0">
+              {pinEnabled && (
+                <button
+                  type="button"
+                  onClick={() => setScreenLocked(true)}
+                  title={`${t.securityGates.s2LockNowBtn} (Ctrl+L)`}
+                  aria-label={t.securityGates.s2LockNowBtn}
+                  className="lg-pill-btn inline-flex items-center justify-center min-h-[42px] w-[42px] cursor-pointer shrink-0"
+                >
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    className="w-[17px] h-[17px] shrink-0"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <rect x="4" y="11" width="16" height="10" rx="2.5" />
+                    <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                  </svg>
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() => setPaletteOpen(true)}
@@ -567,6 +651,30 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
               </svg>
             </button>
 
+            {pinEnabled && (
+              <button
+                type="button"
+                onClick={() => setScreenLocked(true)}
+                title={`${t.securityGates.s2LockNowBtn} (Ctrl+L)`}
+                aria-label={t.securityGates.s2LockNowBtn}
+                className="lg-pill-btn inline-flex items-center justify-center w-[42px] h-[42px] cursor-pointer shrink-0"
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  className="w-[17px] h-[17px]"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <rect x="4" y="11" width="16" height="10" rx="2.5" />
+                  <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                </svg>
+              </button>
+            )}
+
             <button
               type="button"
               role="switch"
@@ -656,6 +764,17 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
         onEditQuiz={(quizId) => setView({ tab: 'quiz_editor', quizId })}
         onOpenMonitor={(sessionId) => setView({ tab: 'session_monitor', sessionId })}
       />
+
+      {screenLocked && (
+        <AdminLockOverlay
+          adminEmail={adminUser.email}
+          onUnlocked={() => setScreenLocked(false)}
+          onForceSignOut={() => {
+            setScreenLocked(false);
+            void quizService.signOutAdmin('local').finally(() => onSignedOut());
+          }}
+        />
+      )}
     </main>
   );
 };

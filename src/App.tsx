@@ -37,6 +37,7 @@ import { LivePlayPage } from './pages/LivePlayPage';
 import { LiveDisplayPage } from './pages/LiveDisplayPage';
 import { ContactPage } from './pages/ContactPage';
 import { VerifyCertificatePage } from './pages/VerifyCertificatePage';
+import { ApproveLoginPage } from './pages/ApproveLoginPage';
 import { SessionRoomPage } from './pages/SessionRoomPage';
 import { AdminLoginPage } from './pages/AdminLoginPage';
 import { AdminLayout } from './pages/admin/AdminLayout';
@@ -71,6 +72,7 @@ function readInitialRoute(): AppRoute {
   if (p.startsWith('/live')) return 'live';
   if (p.startsWith('/contact')) return 'contact';
   if (p.startsWith('/verify')) return 'verify';
+  if (p.startsWith('/approve-login')) return 'approve_login';
   return 'student';
 }
 
@@ -353,12 +355,20 @@ const AppShell: React.FC = () => {
 
   useEffect(() => {
     let mounted = true;
-    void quizService.getAdminUser().then((user) => {
-      if (mounted) {
-        setAdminUser(user);
-        setAuthChecked(true);
-      }
-    });
+    void quizService
+      .getAdminUser()
+      .then((user) => {
+        if (mounted) {
+          setAdminUser(user);
+          setAuthChecked(true);
+        }
+      })
+      .catch(() => {
+        if (mounted) {
+          setAdminUser(null);
+          setAuthChecked(true);
+        }
+      });
     const unsub = quizService.onAuthChange((user) => {
       setAdminUser(user);
       setAuthChecked(true);
@@ -392,13 +402,17 @@ const AppShell: React.FC = () => {
               ? '/contact'
               : target === 'verify'
                 ? '/verify'
-                : '/';
+                : target === 'approve_login'
+                  ? '/approve-login'
+                  : '/';
     if (window.location.pathname !== nextPath) {
       window.history.pushState({}, '', nextPath);
     }
   };
 
-  const isFullyAuthenticatedAdmin = Boolean(adminUser && !adminUser.mfaRequired);
+  const isFullyAuthenticatedAdmin = Boolean(
+    adminUser && !adminUser.mfaRequired && !adminUser.discordApprovalRequired
+  );
 
   // Dedicated full-screen projector display route (/live/display/:pin)
   if (displayPin) {
@@ -573,6 +587,8 @@ const AppShell: React.FC = () => {
             initialSerial={verifySerial}
             onBackHome={() => navigate('student')}
           />
+        ) : route === 'approve_login' ? (
+          <ApproveLoginPage onBackHome={() => navigate('student')} />
         ) : !authChecked ? (
           <div className="max-w-md mx-auto py-20">
             <BrandLoader size="md" />
@@ -602,13 +618,17 @@ const AppShell: React.FC = () => {
           />
         ) : (
           <AdminLoginPage
-            pendingMfaUser={adminUser?.mfaRequired ? adminUser : null}
+            pendingUser={
+              adminUser && (adminUser.mfaRequired || adminUser.discordApprovalRequired)
+                ? adminUser
+                : null
+            }
             idleLogoutNotice={idleLogoutNotice}
             onSignedIn={(user) => {
               setIdleLogoutNotice(false);
               setAdminUser(user);
             }}
-            onCancelMfa={() => void handleAdminSignOut()}
+            onCancelPending={() => void handleAdminSignOut()}
           />
         )}
 
