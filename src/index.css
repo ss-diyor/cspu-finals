@@ -1783,6 +1783,99 @@ html.dark .lg-sidebar-icon-btn:hover {
     break-after: auto;
     page-break-after: auto;
   }
+
+  /* Compact / 2-Column A4 Exam Paper tighter page margins so 30 questions fit cleanly on 2 pages */
+  html[data-print-mode="exam-paper-compact"] .print-sheet {
+    page: exam-paper-compact;
+  }
+
+  .exam-paper-compact-root .exam-q-card {
+    padding: 4.5px 9px !important;
+    border-radius: 6px !important;
+    background-color: #f8f7f3 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .exam-paper-compact-root .exam-q-list {
+    display: flex;
+    flex-direction: column;
+    gap: 3.5px !important;
+    margin-top: 0 !important;
+  }
+
+  .exam-paper-compact-root .exam-q-prompt {
+    font-size: 11px !important;
+    line-height: 1.24 !important;
+  }
+
+  .exam-paper-compact-root .exam-q-options {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    column-gap: 12px !important;
+    row-gap: 1.5px !important;
+    margin-top: 2px !important;
+  }
+
+  .exam-paper-compact-root .exam-q-option {
+    font-size: 10.5px !important;
+    line-height: 1.22 !important;
+  }
+
+  .exam-paper-compact-root .exam-paper-header {
+    padding: 6px 10px !important;
+    margin-bottom: 5px !important;
+    border-radius: 8px !important;
+  }
+
+  .exam-paper-compact-root .exam-paper-title {
+    font-size: 16px !important;
+    line-height: 1.18 !important;
+  }
+
+  .exam-paper-two-col-root .exam-q-list {
+    display: block !important;
+    column-count: 2 !important;
+    column-gap: 12px !important;
+    margin-top: 0 !important;
+  }
+
+  .exam-paper-two-col-root .exam-q-card {
+    display: inline-block;
+    width: 100%;
+    margin-bottom: 4.5px !important;
+    padding: 4.5px 8px !important;
+    border-radius: 6px !important;
+  }
+
+  .exam-paper-two-col-root .exam-q-prompt {
+    font-size: 10px !important;
+    line-height: 1.22 !important;
+  }
+
+  .exam-paper-two-col-root .exam-q-options {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 1px !important;
+    margin-top: 2px !important;
+  }
+
+  .exam-paper-two-col-root .exam-q-option {
+    font-size: 9.5px !important;
+    line-height: 1.2 !important;
+  }
+
+  .exam-key-table th,
+  .exam-key-table td {
+    padding-top: 3px !important;
+    padding-bottom: 3px !important;
+    font-size: 11px !important;
+  }
+}
+
+@page exam-paper-compact {
+  size: A4 portrait;
+  margin: 7mm 9mm 8mm 9mm;
 }
 
 @page cert-landscape {
