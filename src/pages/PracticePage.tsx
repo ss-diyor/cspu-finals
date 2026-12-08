@@ -18,6 +18,7 @@ import { ToggleSwitch } from '../components/ToggleSwitch';
 import { QuestionRangePicker } from '../components/QuestionRangePicker';
 import { BrandLoader } from '../components/BrandLoader';
 import { QuestionImage } from '../components/QuestionImage';
+import { QuestionIndexLabel, QuestionWatermark } from '../components/QuestionWatermark';
 import { resolveQuestionMedia } from '../lib/imageUrl';
 
 interface PracticePageProps {
@@ -1012,20 +1013,23 @@ export const PracticePage: React.FC<PracticePageProps> = ({
           {/* 12-Column Responsive Exam Workspace */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* Main Question Sheet */}
-            <div className="lg:col-span-8 sheet rounded-lg p-5 sm:p-8 lg:p-9 space-y-6">
+            <div className="relative overflow-hidden lg:col-span-8 sheet rounded-xl p-5 sm:p-8 lg:p-9 space-y-6">
+              <QuestionWatermark number={currentIndex + 1} size="lg" />
               {/* Desktop Question Metadata Row */}
-              <div className="hidden lg:flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono-tabular text-sm font-semibold px-3 py-1 rounded bg-[#EFEDE6] text-[#181A1F]">
-                    {t.room.questionOf} {currentIndex + 1} {t.room.of} {items.length}
-                  </span>
+              <div className="relative z-10 hidden lg:flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <QuestionIndexLabel
+                    label={t.room.questionOf}
+                    number={currentIndex + 1}
+                    total={items.length}
+                  />
                   {q.variant && (
-                    <span className="font-mono-tabular text-xs font-medium px-2.5 py-1 rounded bg-[#E7EEF6] text-[#1D3557]">
+                    <span className="font-mono-tabular text-xs font-medium px-2.5 py-0.5 rounded bg-[#E7EEF6] text-[#1D3557]">
                       {t.admin.variantLabel} {q.variant}
                       {currentItem.variantNumber ? ` · ${q.variant}-${currentItem.variantNumber}` : ''}
                     </span>
                   )}
-                  <span className="font-mono-tabular text-xs px-2.5 py-1 rounded bg-[#F6F5F0] text-[#767D8A]">
+                  <span className="font-mono-tabular text-xs px-2.5 py-0.5 rounded bg-[#F6F5F0] text-[#767D8A]">
                     {t.admin.bankNumberTag.replace('{num}', String(currentItem.bankNumber))}
                   </span>
                 </div>
@@ -1040,7 +1044,7 @@ export const PracticePage: React.FC<PracticePageProps> = ({
               {(() => {
                 const media = resolveQuestionMedia(q.prompt, q.image_url);
                 return (
-                  <div className="space-y-4">
+                  <div className="relative z-10 space-y-4">
                     {media.promptText && (
                       <h2 className="font-academic text-xl sm:text-2xl font-semibold text-[#181A1F] leading-snug whitespace-pre-line">
                         {media.promptText}
@@ -1472,12 +1476,14 @@ export const PracticePage: React.FC<PracticePageProps> = ({
             .map((o) => o.text);
 
           return (
-            <div key={`${q.id}-${idx}`} className="sheet rounded-lg p-5 sm:p-6 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div
+              key={`${q.id}-${idx}`}
+              className="relative overflow-hidden sheet rounded-xl p-5 sm:p-6 space-y-3"
+            >
+              <QuestionWatermark number={idx + 1} size="md" />
+              <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono-tabular font-semibold px-2.5 py-0.5 rounded bg-[#EFEDE6] text-[#181A1F]">
-                    #{idx + 1}
-                  </span>
+                  <QuestionIndexLabel label={t.room.questionOf} number={idx + 1} size="sm" />
                   {q.variant && (
                     <span className="font-mono-tabular px-2 py-0.5 rounded bg-[#E7EEF6] text-[#1D3557]">
                       {t.admin.variantLabel} {q.variant}

@@ -8,6 +8,7 @@ import { TimerBar } from '../components/TimerBar';
 import { StatisticsView } from '../components/StatisticsView';
 import { BrandLoader } from '../components/BrandLoader';
 import { QuestionImage } from '../components/QuestionImage';
+import { QuestionIndexLabel, QuestionWatermark } from '../components/QuestionWatermark';
 import { resolveQuestionMedia } from '../lib/imageUrl';
 
 interface SessionRoomPageProps {
@@ -433,21 +434,24 @@ export const SessionRoomPage: React.FC<SessionRoomPageProps> = ({
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
               {/* Main Question Sheet */}
-              <div className="lg:col-span-8 sheet rounded-lg p-5 sm:p-8 lg:p-9 space-y-6">
+              <div className="relative overflow-hidden lg:col-span-8 sheet rounded-xl p-5 sm:p-8 lg:p-9 space-y-6">
+                <QuestionWatermark number={currentQuestion.index + 1} size="lg" />
                 {/* Mobile Progress & Timer Strip (hidden on lg+) */}
-                <div className="lg:hidden space-y-4">
+                <div className="relative z-10 lg:hidden space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono-tabular text-xs sm:text-sm font-semibold px-2.5 py-1 rounded bg-[#EFEDE6] text-[#181A1F]">
-                        {t.room.questionOf} {currentQuestion.index + 1} {t.room.of} {currentQuestion.total}
-                      </span>
+                      <QuestionIndexLabel
+                        label={t.room.questionOf}
+                        number={currentQuestion.index + 1}
+                        total={currentQuestion.total}
+                      />
                       {currentQuestion.variant && (
-                        <span className="font-mono-tabular text-xs font-medium px-2.5 py-1 rounded bg-[#E7EEF6] text-[#1D3557]">
+                        <span className="font-mono-tabular text-xs font-medium px-2.5 py-0.5 rounded bg-[#E7EEF6] text-[#1D3557]">
                           {t.admin.variantLabel} {currentQuestion.variant}
                         </span>
                       )}
                       {currentQuestion.bank_number && (
-                        <span className="font-mono-tabular text-xs px-2 py-1 rounded bg-[#F6F5F0] text-[#767D8A]">
+                        <span className="font-mono-tabular text-xs px-2 py-0.5 rounded bg-[#F6F5F0] text-[#767D8A]">
                           {t.admin.bankNumberTag.replace('{num}', String(currentQuestion.bank_number))}
                         </span>
                       )}
@@ -462,18 +466,20 @@ export const SessionRoomPage: React.FC<SessionRoomPageProps> = ({
                 </div>
 
                 {/* Desktop Question Metadata Row */}
-                <div className="hidden lg:flex flex-wrap items-center justify-between gap-4">
+                <div className="relative z-10 hidden lg:flex flex-wrap items-center justify-between gap-4">
                   <div className="flex flex-wrap items-center gap-2.5">
-                    <span className="font-mono-tabular text-sm font-semibold px-3 py-1 rounded bg-[#EFEDE6] text-[#181A1F]">
-                      {t.room.questionOf} {currentQuestion.index + 1} {t.room.of} {currentQuestion.total}
-                    </span>
+                    <QuestionIndexLabel
+                      label={t.room.questionOf}
+                      number={currentQuestion.index + 1}
+                      total={currentQuestion.total}
+                    />
                     {currentQuestion.variant && (
-                      <span className="font-mono-tabular text-xs font-medium px-2.5 py-1 rounded bg-[#E7EEF6] text-[#1D3557]">
+                      <span className="font-mono-tabular text-xs font-medium px-2.5 py-0.5 rounded bg-[#E7EEF6] text-[#1D3557]">
                         {t.admin.variantLabel} {currentQuestion.variant}
                       </span>
                     )}
                     {currentQuestion.bank_number && (
-                      <span className="font-mono-tabular text-xs px-2.5 py-1 rounded bg-[#F6F5F0] text-[#767D8A]">
+                      <span className="font-mono-tabular text-xs px-2.5 py-0.5 rounded bg-[#F6F5F0] text-[#767D8A]">
                         {t.admin.bankNumberTag.replace('{num}', String(currentQuestion.bank_number))}
                       </span>
                     )}
@@ -492,7 +498,7 @@ export const SessionRoomPage: React.FC<SessionRoomPageProps> = ({
                     currentQuestion.image_url
                   );
                   return (
-                    <div className="space-y-4">
+                    <div className="relative z-10 space-y-4">
                       {media.promptText && (
                         <h2 className="font-academic text-xl sm:text-2xl font-semibold text-[#181A1F] leading-snug whitespace-pre-line">
                           {media.promptText}

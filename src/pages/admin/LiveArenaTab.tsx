@@ -13,6 +13,7 @@ import { QuestionRangePicker } from '../../components/QuestionRangePicker';
 import { BrandLoader } from '../../components/BrandLoader';
 import { ToggleSwitch } from '../../components/ToggleSwitch';
 import { LiquidSegmentedControl } from '../../components/LiquidSegmentedControl';
+import { QuestionIndexLabel, QuestionWatermark } from '../../components/QuestionWatermark';
 import {
   LiveBoard,
   LiveCelebrateControls,
@@ -789,13 +790,16 @@ export const LiveArenaTab: React.FC = () => {
                           return (
                             <div
                               key={`ana-q-${item.index}`}
-                              className="rounded-xl bg-[#F6F5F0] p-4 space-y-2.5"
+                              className="relative overflow-hidden rounded-xl bg-[#F6F5F0] p-4 space-y-2.5"
                             >
-                              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                              <QuestionWatermark number={item.index + 1} size="sm" />
+                              <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 text-xs">
                                 <div className="flex flex-wrap items-center gap-2">
-                                  <span className="font-mono-tabular font-bold px-2 py-0.5 rounded bg-[#EFEDE6] text-[#181A1F]">
-                                    #{item.index + 1}
-                                  </span>
+                                  <QuestionIndexLabel
+                                    label={t.room.questionOf}
+                                    number={item.index + 1}
+                                    size="sm"
+                                  />
                                   {item.bank_number && (
                                     <span className="font-mono-tabular text-[#767D8A]">
                                       {t.admin.bankNumberTag.replace(
@@ -822,7 +826,7 @@ export const LiveArenaTab: React.FC = () => {
                                 </div>
                               </div>
 
-                              <p className="text-sm font-medium text-[#181A1F] leading-snug whitespace-pre-line">
+                              <p className="relative z-10 text-sm font-medium text-[#181A1F] leading-snug whitespace-pre-line">
                                 {item.prompt}
                               </p>
 

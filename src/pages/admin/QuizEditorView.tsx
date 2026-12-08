@@ -9,6 +9,7 @@ import { BulkImportModal } from '../../components/BulkImportModal';
 import { BrandLoader } from '../../components/BrandLoader';
 import { QuizPaperPrintView } from '../../components/QuizPaperPrintView';
 import { QuestionImage } from '../../components/QuestionImage';
+import { QuestionIndexLabel, QuestionWatermark } from '../../components/QuestionWatermark';
 import {
   isLikelyImageUrl,
   normalizeImageUrl,
@@ -999,20 +1000,16 @@ export const QuizEditorView: React.FC<QuizEditorViewProps> = ({ quizId, onBack }
                 <div
                   key={q.id ?? `draft-${qIdx}`}
                   id={`editor-question-${qIdx}`}
-                  className={`relative sheet rounded-lg p-6 space-y-5 overflow-hidden transition-colors ${
+                  className={`relative sheet rounded-xl p-6 space-y-5 overflow-hidden transition-colors ${
                     isHighlighted ? 'bg-[#F3F7FC]' : ''
                   }`}
                 >
-                  {isHighlighted && (
-                    <span className="absolute left-0 top-0 bottom-0 w-1.5 bg-[#1D3557]" />
-                  )}
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono-tabular text-xs font-semibold px-2.5 py-1 rounded bg-[#E7EEF6] text-[#1D3557]">
-                        {t.room.questionOf} {qIdx + 1}
-                      </span>
+                  <QuestionWatermark number={qIdx + 1} size="md" />
+                  <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <QuestionIndexLabel label={t.room.questionOf} number={qIdx + 1} />
                       {q.variant && (
-                        <span className="font-mono-tabular text-xs font-medium px-2.5 py-1 rounded bg-[#EFEDE6] text-[#181A1F]">
+                        <span className="font-mono-tabular text-xs font-medium px-2.5 py-0.5 rounded bg-[#EFEDE6] text-[#181A1F]">
                           {t.admin.variantLabel} {q.variant}
                           {variantIndex ? ` · #${variantIndex}` : ''}
                         </span>

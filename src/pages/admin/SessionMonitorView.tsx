@@ -10,6 +10,7 @@ import { optionLetter } from '../../lib/format';
 import { TimerBar } from '../../components/TimerBar';
 import { StatisticsView } from '../../components/StatisticsView';
 import { BrandLoader } from '../../components/BrandLoader';
+import { QuestionIndexLabel, QuestionWatermark } from '../../components/QuestionWatermark';
 
 interface SessionMonitorViewProps {
   sessionId: string;
@@ -313,19 +314,21 @@ export const SessionMonitorView: React.FC<SessionMonitorViewProps> = ({ sessionI
           {/* Main Panel */}
           <div className="lg:col-span-8 space-y-5">
             {session.mode === 'sync' && currentQ && session.status !== 'lobby' && session.status !== 'finished' ? (
-              <div className="sheet rounded-lg p-6 sm:p-8 space-y-6">
-                <div className="flex items-center justify-between gap-4">
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono-tabular text-sm font-semibold px-3 py-1 rounded bg-[#EFEDE6] text-[#181A1F]">
-                      {t.room.questionOf} {session.current_question_index + 1} {t.room.of}{' '}
-                      {questions.length}
-                    </span>
+              <div className="relative overflow-hidden sheet rounded-xl p-6 sm:p-8 space-y-6">
+                <QuestionWatermark number={session.current_question_index + 1} size="lg" />
+                <div className="relative z-10 flex items-center justify-between gap-4">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <QuestionIndexLabel
+                      label={t.room.questionOf}
+                      number={session.current_question_index + 1}
+                      total={questions.length}
+                    />
                     {currentQ.variant && (
-                      <span className="font-mono-tabular text-xs font-medium px-2.5 py-1 rounded bg-[#E7EEF6] text-[#1D3557]">
+                      <span className="font-mono-tabular text-xs font-medium px-2.5 py-0.5 rounded bg-[#E7EEF6] text-[#1D3557]">
                         {t.admin.variantLabel} {currentQ.variant}
                       </span>
                     )}
-                    <span className="font-mono-tabular text-xs px-2.5 py-1 rounded bg-[#F6F5F0] text-[#4E5563]">
+                    <span className="font-mono-tabular text-xs px-2.5 py-0.5 rounded bg-[#F6F5F0] text-[#4E5563]">
                       {t.admin.bankNumberTag.replace('{num}', String(currentQ.position + 1))}
                     </span>
                   </div>

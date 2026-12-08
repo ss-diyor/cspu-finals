@@ -5,6 +5,7 @@ import { quizService } from '../../services/quizService';
 import { formatDurationMs, optionLetter } from '../../lib/format';
 import { BrandLoader } from '../../components/BrandLoader';
 import { LiquidSegmentedControl } from '../../components/LiquidSegmentedControl';
+import { QuestionIndexLabel, QuestionWatermark } from '../../components/QuestionWatermark';
 
 interface ItemAnalyticsTabProps {
   initialQuizId?: string;
@@ -591,8 +592,9 @@ export const ItemAnalyticsTab: React.FC<ItemAnalyticsTabProps> = ({
                 </div>
               ) : (
                 <div className="space-y-3">
-                  {filteredItems.map((item) => {
+                  {filteredItems.map((item, idx) => {
                     const isExpanded = expandedIds.has(item.question_id);
+                    const displayNum = item.bank_number ?? idx + 1;
                     const badgeStyle = item.suspect_key
                       ? 'bg-[#F8E8E8] text-[#9E2A2B]'
                       : item.tier === 'hard'
@@ -620,16 +622,17 @@ export const ItemAnalyticsTab: React.FC<ItemAnalyticsTabProps> = ({
                     return (
                       <article
                         key={item.question_id}
-                        className="sheet rounded-xl p-4 sm:p-5 space-y-3"
+                        className="relative overflow-hidden sheet rounded-xl p-4 sm:p-5 space-y-3"
                       >
-                        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                        <QuestionWatermark number={displayNum} size="md" />
+                        <div className="relative z-10 flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                           <div className="flex-1 min-w-0 space-y-2">
-                            <div className="flex flex-wrap items-center gap-1.5 text-[11.5px]">
-                              {item.bank_number !== null && (
-                                <span className="font-mono-tabular font-semibold px-2 py-0.5 rounded-md bg-[#EFEDE6] text-[#181A1F]">
-                                  {t.admin.bankNumberTag.replace('{num}', String(item.bank_number))}
-                                </span>
-                              )}
+                            <div className="flex flex-wrap items-center gap-2 text-[11.5px]">
+                              <QuestionIndexLabel
+                                label={t.room.questionOf}
+                                number={displayNum}
+                                size="sm"
+                              />
                               {item.variant && (
                                 <span className="font-mono-tabular px-2 py-0.5 rounded-md bg-[#E7EEF6] text-[#1D3557] font-semibold">
                                   {t.admin.variantLabel}: {item.variant}

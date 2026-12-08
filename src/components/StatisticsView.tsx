@@ -6,6 +6,7 @@ import { exportLeaderboardCsv, exportQuestionStatsCsv } from '../lib/csvExport';
 import { matchAbsentRosterStudents } from '../lib/backupAndRoster';
 import { LiquidSegmentedControl } from './LiquidSegmentedControl';
 import { ExamStatementPrintView } from './ExamStatementPrintView';
+import { QuestionIndexLabel, QuestionWatermark } from './QuestionWatermark';
 
 interface StatisticsViewProps {
   stats: SessionStatistics;
@@ -324,21 +325,29 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
               </h3>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 {hardestQuestions.map((q) => (
-                  <div key={q.question_id} className="surface-inset rounded-md p-4">
-                    <div className="flex items-center justify-between text-xs mb-1.5">
-                      <span className="font-mono-tabular font-medium text-[#4E5563]">
-                        {t.room.questionOf} {q.index + 1}
+                  <div
+                    key={q.question_id}
+                    className="relative overflow-hidden surface-inset rounded-lg p-4"
+                  >
+                    <QuestionWatermark number={q.index + 1} size="sm" />
+                    <div className="relative z-10 flex items-center justify-between text-xs mb-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <QuestionIndexLabel
+                          label={t.room.questionOf}
+                          number={q.index + 1}
+                          size="sm"
+                        />
                         {q.bank_number != null && (
-                          <span className="ml-1.5 text-[#767D8A]">
+                          <span className="font-mono-tabular text-[11px] text-[#767D8A]">
                             ({t.admin.bankNumberTag.replace('{num}', String(q.bank_number))})
                           </span>
                         )}
-                      </span>
+                      </div>
                       <span className="font-mono-tabular font-semibold text-[#9E2A2B]">
                         {q.accuracy_pct}%
                       </span>
                     </div>
-                    <p className="text-sm text-[#181A1F] line-clamp-2">{q.prompt}</p>
+                    <p className="relative z-10 text-sm text-[#181A1F] line-clamp-2">{q.prompt}</p>
                   </div>
                 ))}
               </div>
@@ -349,20 +358,22 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
             const totalVotes = Math.max(1, q.answered_count);
             const denominator = q.assigned_count ?? stats.summary.participant_count;
             return (
-              <div key={q.question_id} className="sheet rounded-lg p-6">
-                <div className="flex flex-wrap items-start justify-between gap-4 mb-4">
+              <div
+                key={q.question_id}
+                className="relative overflow-hidden sheet rounded-xl p-6"
+              >
+                <QuestionWatermark number={q.index + 1} size="md" />
+                <div className="relative z-10 flex flex-wrap items-start justify-between gap-4 mb-4">
                   <div className="max-w-3xl">
-                    <div className="flex flex-wrap items-center gap-2 text-xs font-mono-tabular uppercase tracking-wider text-[#767D8A] mb-1">
-                      <span>
-                        {t.room.questionOf} {q.index + 1}
-                      </span>
+                    <div className="flex flex-wrap items-center gap-2 mb-1.5">
+                      <QuestionIndexLabel label={t.room.questionOf} number={q.index + 1} />
                       {q.variant && (
-                        <span className="normal-case px-2 py-0.5 rounded bg-[#E7EEF6] text-[#1D3557] font-medium">
+                        <span className="font-mono-tabular text-xs px-2 py-0.5 rounded bg-[#E7EEF6] text-[#1D3557] font-medium">
                           {t.admin.variantLabel} {q.variant}
                         </span>
                       )}
                       {q.bank_number != null && (
-                        <span className="normal-case px-2 py-0.5 rounded bg-[#EFEDE6] text-[#4E5563]">
+                        <span className="font-mono-tabular text-xs px-2 py-0.5 rounded bg-[#EFEDE6] text-[#4E5563]">
                           {t.admin.bankNumberTag.replace('{num}', String(q.bank_number))}
                         </span>
                       )}

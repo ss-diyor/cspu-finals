@@ -7,6 +7,7 @@ import { BrandLogo } from '../BrandLogo';
 import { LiveAvatar, LiveOptionShape } from './LiveAvatars';
 import { LiveQrCode } from './LiveQrCode';
 import { QuestionImage } from '../QuestionImage';
+import { QuestionIndexLabel, QuestionWatermark } from '../QuestionWatermark';
 import { resolveQuestionMedia } from '../../lib/imageUrl';
 import { getLobbyPlayerPalette } from './LiveReactions';
 import { PodiumFireworks } from './PodiumFireworks';
@@ -525,14 +526,17 @@ export const LiveBoard: React.FC<LiveBoardProps> = ({
   // 2. QUESTION PHASE — TIMER + PROMPT + 4 VIBRANT SHAPE TILES
   if (view.phase === 'question' && q) {
     return (
-      <div className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono-tabular text-xs sm:text-sm font-semibold px-3 py-1 rounded bg-[#EFEDE6] text-[#181A1F]">
-              {t.room.questionOf} {q.index + 1} {t.room.of} {view.total_questions}
-            </span>
+      <div className="relative overflow-hidden space-y-6 pt-1">
+        <QuestionWatermark number={q.index + 1} size="lg" className="!-top-2.5 !left-0" />
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <QuestionIndexLabel
+              label={t.room.questionOf}
+              number={q.index + 1}
+              total={view.total_questions}
+            />
             {q.variant && (
-              <span className="font-mono-tabular text-xs font-medium px-2.5 py-1 rounded bg-[#E7EEF6] text-[#1D3557]">
+              <span className="font-mono-tabular text-xs font-medium px-2.5 py-0.5 rounded bg-[#E7EEF6] text-[#1D3557]">
                 {t.admin.variantLabel} {q.variant}
               </span>
             )}
@@ -621,12 +625,15 @@ export const LiveBoard: React.FC<LiveBoardProps> = ({
     const autoSec = view.auto_advance_sec ?? 4;
 
     return (
-      <div className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono-tabular text-xs sm:text-sm font-semibold px-3 py-1 rounded bg-[#EFEDE6] text-[#181A1F]">
-              {t.room.questionOf} {q.index + 1} {t.room.of} {view.total_questions}
-            </span>
+      <div className="relative overflow-hidden space-y-6 pt-1">
+        <QuestionWatermark number={q.index + 1} size="lg" className="!-top-2.5 !left-0" />
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <QuestionIndexLabel
+              label={t.room.questionOf}
+              number={q.index + 1}
+              total={view.total_questions}
+            />
             {q.is_double_points && (
               <span className="buzz-c2 font-mono-tabular text-xs font-bold px-2.5 py-1 rounded uppercase">
                 {t.live.doublePointsBadge}
