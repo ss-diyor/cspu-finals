@@ -84,7 +84,8 @@ export const PracticePage: React.FC<PracticePageProps> = ({
   const [isRetryRun, setIsRetryRun] = useState<boolean>(false);
   const loggedRunSeedRef = useRef<string | null>(null);
 
-  const activeDockVisible = phase === 'active' && items.length > 0;
+  const activeDockVisible =
+    (phase === 'active' && items.length > 0) || (phase === 'setup' && Boolean(bundle));
   useEffect(() => {
     onActiveDockChange?.(activeDockVisible);
     return () => onActiveDockChange?.(false);
@@ -576,6 +577,12 @@ export const PracticePage: React.FC<PracticePageProps> = ({
     );
     const takeEnd = safeRangeStart + effectiveCount - 1;
     const presets = [10, 20, 30, 40, 50].filter((n) => n < rangedPoolCount);
+    const defaultSec = bundle.quiz.default_time_limit_sec;
+    const countPct =
+      rangedPoolCount > 1 ? ((effectiveCount - 1) / (rangedPoolCount - 1)) * 100 : 100;
+    const estMinutes = useTimer
+      ? Math.max(1, Math.ceil((effectiveCount * defaultSec) / 60))
+      : Math.max(1, Math.round(effectiveCount * 0.45));
 
     const toggleVariant = (v: string) => {
       setSelectedVariants((prev) => {
@@ -592,14 +599,12 @@ export const PracticePage: React.FC<PracticePageProps> = ({
 
     const modeOptions: Array<{
       id: QuestionSelectionMode;
-      title: string;
+      shortLabel: string;
       desc: string;
     }> = [
       {
         id: 'random_all',
-        title: t.admin.selRandomAll
-          .replace('{start}', String(safeRangeStart))
-          .replace('{end}', String(safeRangeEnd)),
+        shortLabel: t.practice.modeSegRandom,
         desc: t.admin.selRandomAllDesc
           .replace('{start}', String(safeRangeStart))
           .replace('{end}', String(safeRangeEnd))
@@ -607,309 +612,575 @@ export const PracticePage: React.FC<PracticePageProps> = ({
       },
       {
         id: 'range_ordered',
-        title: t.admin.selRangeOrdered
-          .replace('{start}', String(safeRangeStart))
-          .replace('{takeEnd}', String(takeEnd)),
+        shortLabel: t.practice.modeSegOrdered,
         desc: t.admin.selRangeOrderedDesc
           .replace('{start}', String(safeRangeStart))
           .replace('{takeEnd}', String(takeEnd)),
       },
       {
         id: 'range_shuffled',
-        title: t.admin.selRangeShuffled
-          .replace('{start}', String(safeRangeStart))
-          .replace('{takeEnd}', String(takeEnd)),
+        shortLabel: t.practice.modeSegShuffled,
         desc: t.admin.selRangeShuffledDesc
           .replace('{start}', String(safeRangeStart))
           .replace('{takeEnd}', String(takeEnd)),
       },
     ];
 
+    const activeModeMeta =
+      modeOptions.find((opt) => opt.id === selectionMode) ?? modeOptions[0];
+
+    const quickTargetCount = Math.min(15, Math.max(1, rangedPoolCount));
+    const examTargetCount = Math.min(30, Math.max(1, rangedPoolCount));
+
+    const smartPresets = [
+      {
+        id: 'quick' as const,
+        title: t.practice.presetQuickTitle,
+        sub: t.practice.presetQuickSub.replace('{count}', String(quickTargetCount)),
+        active:
+          effectiveCount === quickTargetCount &&
+          !useTimer &&
+          selectionMode === 'random_all',
+        apply: () => {
+          setQuestionCount(quickTargetCount);
+          setSelectionMode('random_all');
+          setUseTimer(false);
+          setShuffleOptions(true);
+        },
+        icon: (
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            className="w-4 h-4"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+          </svg>
+        ),
+      },
+      {
+        id: 'exam' as const,
+        title: t.practice.presetExamTitle,
+        sub: t.practice.presetExamSub
+          .replace('{count}', String(examTargetCount))
+          .replace('{sec}', String(defaultSec)),
+        active:
+          effectiveCount === examTargetCount &&
+          useTimer &&
+          selectionMode === 'random_all',
+        apply: () => {
+          setQuestionCount(examTargetCount);
+          setSelectionMode('random_all');
+          setUseTimer(true);
+          setShuffleOptions(true);
+        },
+        icon: (
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            className="w-4 h-4"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <circle cx="12" cy="12" r="9" />
+            <polyline points="12 7 12 12 15 14" />
+          </svg>
+        ),
+      },
+      {
+        id: 'full' as const,
+        title: t.practice.presetFullTitle,
+        sub: t.practice.presetFullSub.replace('{count}', String(eligiblePoolCount)),
+        active:
+          safeRangeStart === 1 &&
+          safeRangeEnd === eligiblePoolCount &&
+          effectiveCount === eligiblePoolCount &&
+          selectionMode === 'range_ordered',
+        apply: () => {
+          setRangeStart(1);
+          setRangeEnd(Math.max(1, eligiblePoolCount));
+          setQuestionCount(Math.max(1, eligiblePoolCount));
+          setSelectionMode('range_ordered');
+          setUseTimer(false);
+        },
+        icon: (
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            className="w-4 h-4"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
+          </svg>
+        ),
+      },
+    ];
+
+    const stepQuestionCount = (delta: number) => {
+      const next = Math.max(1, Math.min(Math.max(1, rangedPoolCount), effectiveCount + delta));
+      setQuestionCount(next);
+    };
+
+    const playIcon = (
+      <svg aria-hidden="true" viewBox="0 0 24 24" className="w-4 h-4 shrink-0" fill="currentColor">
+        <path d="M7.5 5.65c0-1.08 1.18-1.74 2.1-1.18l9.8 5.85c.9.54.9 1.84 0 2.38l-9.8 5.85c-.92.55-2.1-.1-2.1-1.18V5.65Z" />
+      </svg>
+    );
+
     return (
-      <main className="w-full max-w-[1920px] mx-auto px-3.5 sm:px-6 lg:px-8 xl:px-10 pt-4 pb-16 space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
+      <>
+        <main className="w-full max-w-[1440px] mx-auto px-3.5 sm:px-6 lg:px-8 xl:px-10 pt-3 pb-32 lg:pb-16 space-y-5">
+          {/* Compact App-Grade Context Header */}
+          <div className="space-y-2">
             <button
               type="button"
               onClick={handleBackToCatalog}
-              className="btn-ghost text-xs px-0 mb-1"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#4E5563] hover:text-[#181A1F] cursor-pointer transition-colors"
             >
-              {t.app.back} · {t.practice.backToCatalog}
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                className="w-4 h-4 shrink-0"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M15 18l-6-6 6-6" />
+              </svg>
+              <span>{t.practice.backToCatalog}</span>
             </button>
-            <div className="flex flex-wrap items-center gap-2 mb-1">
-              <span className="px-2.5 py-0.5 rounded bg-[#E5F2EC] text-[#1F6B48] text-xs font-medium">
+
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="px-2.5 py-0.5 rounded-full bg-[#E5F2EC] text-[#1F6B48] text-[11px] font-semibold">
                 {t.practice.openBadge}
               </span>
               {bundle.quiz.subject && (
-                <span className="px-2.5 py-0.5 rounded bg-[#E7EEF6] text-[#1D3557] text-xs font-medium">
+                <span className="px-2.5 py-0.5 rounded-full bg-[#E7EEF6] text-[#1D3557] text-[11px] font-semibold">
                   {bundle.quiz.subject}
                 </span>
               )}
+              <span className="px-2.5 py-0.5 rounded-full surface-subtle text-[#4E5563] text-[11px] font-mono-tabular font-semibold">
+                {bundle.questions.length} {t.practice.questionsShort}
+              </span>
             </div>
-            <h1 className="font-academic text-2xl sm:text-3xl font-semibold text-[#181A1F]">
-              {bundle.quiz.title}
-            </h1>
-            {bundle.quiz.description && (
-              <p className="text-sm text-[#4E5563] mt-1 max-w-3xl">{bundle.quiz.description}</p>
-            )}
+
+            <div className="space-y-1">
+              <h1 className="font-academic text-2xl sm:text-3xl font-semibold text-[#181A1F] leading-tight">
+                {bundle.quiz.title}
+              </h1>
+              {bundle.quiz.description && (
+                <p className="text-xs sm:text-sm text-[#4E5563] max-w-3xl leading-relaxed">
+                  {bundle.quiz.description}
+                </p>
+              )}
+            </div>
           </div>
-        </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Left: Variant, Question Count, and 3 Ordering Modes */}
-          <div className="lg:col-span-7 sheet rounded-lg p-6 sm:p-8 space-y-6">
-            <h2 className="font-academic text-xl font-semibold text-[#181A1F]">
-              {t.practice.setupHeading}
-            </h2>
-
-            {/* Variant Selection (if quiz has variants) */}
-            {variantEntries.length > 0 && (
-              <div className="space-y-2.5">
-                <label className="block text-xs font-medium uppercase tracking-wider text-[#4E5563]">
-                  {t.admin.variantsHeading}
-                </label>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedVariants([]);
-                      setRangeStart(1);
-                      setRangeEnd(Math.max(1, bundle.questions.length));
-                    }}
-                    className={`px-3.5 py-2 rounded-md text-xs sm:text-sm font-medium cursor-pointer transition-colors ${
-                      selectedVariants.length === 0
-                        ? 'bg-[#1D3557] text-[#FFFFFF]'
-                        : 'bg-[#EFEDE6] text-[#181A1F] hover:bg-[#E5E2D9]'
-                    }`}
-                  >
-                    {t.admin.allVariantsMix} ({bundle.questions.length})
-                  </button>
-                  {variantEntries.map(([vName, cnt]) => {
-                    const active = selectedVariants.includes(vName);
-                    return (
-                      <button
-                        key={vName}
-                        type="button"
-                        onClick={() => toggleVariant(vName)}
-                        className={`px-3.5 py-2 rounded-md text-xs sm:text-sm font-mono-tabular font-medium cursor-pointer transition-colors ${
-                          active
-                            ? 'bg-[#1D3557] text-[#FFFFFF]'
-                            : 'bg-[#EFEDE6] text-[#181A1F] hover:bg-[#E5E2D9]'
-                        }`}
-                      >
-                        {t.admin.variantLabel} {vName} ({cnt})
-                      </button>
-                    );
-                  })}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            {/* LEFT COLUMN: 1-Tap Smart Presets + Question Count Hero + Scope & Variants */}
+            <div className="lg:col-span-7 space-y-4">
+              {/* 1-Tap Smart Presets */}
+              <section className="space-y-2">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-[#767D8A] px-0.5">
+                  {t.practice.smartPresetsHeading}
                 </div>
-              </div>
-            )}
-
-            {/* Question Range (Studied Scope e.g. 1..90) */}
-            <QuestionRangePicker
-              poolMax={eligiblePoolCount}
-              rangeStart={safeRangeStart}
-              rangeEnd={safeRangeEnd}
-              onChangeRange={(s, e) => {
-                setRangeStart(s);
-                setRangeEnd(e);
-              }}
-              surfaceClass="bg-[#EFEDE6]"
-            />
-
-            {/* Question Count */}
-            <div className="space-y-2.5">
-              <label
-                htmlFor="practice-q-count"
-                className="block text-xs font-medium uppercase tracking-wider text-[#4E5563]"
-              >
-                {t.admin.questionCountLabel}
-              </label>
-              <div className="flex flex-wrap items-center gap-2.5">
-                <input
-                  id="practice-q-count"
-                  type="number"
-                  min={1}
-                  max={rangedPoolCount}
-                  value={questionCount}
-                  onChange={(e) => {
-                    const val = Number(e.target.value);
-                    setQuestionCount(
-                      Number.isFinite(val) ? Math.max(0, Math.min(rangedPoolCount, val)) : 1
-                    );
-                  }}
-                  className="field-input font-mono-tabular w-28"
-                />
-                {presets.map((n) => (
-                  <button
-                    key={n}
-                    type="button"
-                    onClick={() => setQuestionCount(n)}
-                    className={`px-3 py-2 rounded-md text-xs font-mono-tabular font-medium cursor-pointer transition-colors ${
-                      effectiveCount === n
-                        ? 'bg-[#1D3557] text-[#FFFFFF]'
-                        : 'bg-[#EFEDE6] text-[#181A1F] hover:bg-[#E5E2D9]'
-                    }`}
-                  >
-                    {n}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  onClick={() => setQuestionCount(rangedPoolCount)}
-                  className={`px-3 py-2 rounded-md text-xs font-medium cursor-pointer transition-colors ${
-                    effectiveCount === rangedPoolCount
-                      ? 'bg-[#1D3557] text-[#FFFFFF]'
-                      : 'bg-[#EFEDE6] text-[#181A1F] hover:bg-[#E5E2D9]'
-                  }`}
-                >
-                  {t.admin.allQuestionsPreset} ({rangedPoolCount})
-                </button>
-              </div>
-              <p className="text-xs text-[#767D8A]">
-                {t.admin.questionCountHint.replace(/\{max\}/g, String(rangedPoolCount))}
-              </p>
-            </div>
-
-            {/* 3 Question Selection & Ordering Modes */}
-            <div className="space-y-2.5">
-              <div className="text-xs font-medium uppercase tracking-wider text-[#4E5563]">
-                {t.admin.selectionModeLabel}
-              </div>
-              <div className="space-y-2.5">
-                {modeOptions.map((opt) => {
-                  const selected = selectionMode === opt.id;
-                  return (
+                <div className="grid grid-cols-3 gap-2 sm:gap-3">
+                  {smartPresets.map((preset) => (
                     <button
-                      key={opt.id}
+                      key={preset.id}
                       type="button"
-                      onClick={() => setSelectionMode(opt.id)}
-                      className={`relative w-full text-left rounded-md p-4 pl-5 cursor-pointer transition-colors overflow-hidden ${
-                        selected
-                          ? 'bg-[#E7EEF6]'
-                          : 'bg-[#F2F0EA] hover:bg-[#E5E2D9]'
+                      onClick={preset.apply}
+                      className={`rounded-2xl p-3 sm:p-3.5 text-left cursor-pointer transition-all ${
+                        preset.active ? 'bg-[#E7EEF6]' : 'sheet hover:opacity-95'
                       }`}
+                      style={
+                        preset.active
+                          ? { boxShadow: '0 0 0 1.5px var(--accent) inset' }
+                          : undefined
+                      }
                     >
                       <span
-                        className="absolute left-0 top-0 bottom-0 w-1"
-                        style={{
-                          backgroundColor: selected ? 'var(--accent)' : 'transparent',
-                        }}
-                      />
-                      <div className="text-sm font-semibold text-[#181A1F]">{opt.title}</div>
-                      <div className="text-xs text-[#4E5563] mt-1 leading-relaxed">{opt.desc}</div>
+                        className={`w-8 h-8 rounded-xl inline-flex items-center justify-center mb-2 transition-colors ${
+                          preset.active
+                            ? 'bg-[#1D3557] text-[#FFFFFF]'
+                            : 'surface-subtle text-[#4E5563]'
+                        }`}
+                      >
+                        {preset.icon}
+                      </span>
+                      <div className="text-xs sm:text-sm font-semibold text-[#181A1F] leading-tight truncate">
+                        {preset.title}
+                      </div>
+                      <div className="text-[11px] text-[#767D8A] font-mono-tabular mt-0.5 truncate">
+                        {preset.sub}
+                      </div>
                     </button>
-                  );
-                })}
-              </div>
+                  ))}
+                </div>
+              </section>
+
+              {/* Hero Question Count Stepper + Slider Card */}
+              <section className="sheet rounded-2xl p-5 sm:p-6 space-y-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <label
+                      htmlFor="practice-q-count"
+                      className="block text-[11px] font-semibold uppercase tracking-wider text-[#767D8A]"
+                    >
+                      {t.admin.questionCountLabel}
+                    </label>
+                    <p className="text-xs text-[#767D8A] mt-0.5">
+                      {t.practice.countFromPoolHint.replace('{max}', String(rangedPoolCount))}
+                    </p>
+                  </div>
+
+                  {/* Tactile Numeric Stepper */}
+                  <div className="inline-flex items-center gap-1 p-1 rounded-xl surface-subtle shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => stepQuestionCount(-5)}
+                      disabled={effectiveCount <= 1}
+                      aria-label="-5"
+                      className="w-8 h-8 rounded-lg sheet-flat text-[#181A1F] inline-flex items-center justify-center cursor-pointer transition-opacity hover:opacity-80 disabled:opacity-40"
+                    >
+                      <svg
+                        aria-hidden="true"
+                        viewBox="0 0 24 24"
+                        className="w-4 h-4"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.4"
+                        strokeLinecap="round"
+                      >
+                        <line x1="5" y1="12" x2="19" y2="12" />
+                      </svg>
+                    </button>
+                    <input
+                      id="practice-q-count"
+                      type="number"
+                      min={1}
+                      max={rangedPoolCount}
+                      value={questionCount}
+                      onChange={(e) => {
+                        const val = Number(e.target.value);
+                        setQuestionCount(
+                          Number.isFinite(val)
+                            ? Math.max(0, Math.min(rangedPoolCount, Math.round(val)))
+                            : 1
+                        );
+                      }}
+                      className="no-spinner w-12 text-center bg-transparent font-mono-tabular text-lg font-bold text-[#181A1F] focus-visible:!shadow-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => stepQuestionCount(5)}
+                      disabled={effectiveCount >= rangedPoolCount}
+                      aria-label="+5"
+                      className="w-8 h-8 rounded-lg sheet-flat text-[#181A1F] inline-flex items-center justify-center cursor-pointer transition-opacity hover:opacity-80 disabled:opacity-40"
+                    >
+                      <svg
+                        aria-hidden="true"
+                        viewBox="0 0 24 24"
+                        className="w-4 h-4"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.4"
+                        strokeLinecap="round"
+                      >
+                        <line x1="12" y1="5" x2="12" y2="19" />
+                        <line x1="5" y1="12" x2="19" y2="12" />
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+
+                {rangedPoolCount > 1 && (
+                  <input
+                    type="range"
+                    min={1}
+                    max={rangedPoolCount}
+                    value={effectiveCount}
+                    aria-label={t.admin.questionCountLabel}
+                    onChange={(e) => setQuestionCount(Number(e.target.value))}
+                    className="practice-slider"
+                    style={{
+                      background: `linear-gradient(to right, var(--accent) ${countPct}%, var(--bg-track-off) ${countPct}%)`,
+                    }}
+                  />
+                )}
+
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                  {presets.map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => setQuestionCount(n)}
+                      className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-mono-tabular font-semibold cursor-pointer transition-colors ${
+                        effectiveCount === n
+                          ? 'bg-[#1D3557] text-[#FFFFFF]'
+                          : 'bg-[#EFEDE6] text-[#4E5563] hover:bg-[#E7EEF6]'
+                      }`}
+                    >
+                      {n}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => setQuestionCount(rangedPoolCount)}
+                    className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold cursor-pointer transition-colors ${
+                      effectiveCount === rangedPoolCount
+                        ? 'bg-[#1D3557] text-[#FFFFFF]'
+                        : 'bg-[#EFEDE6] text-[#4E5563] hover:bg-[#E7EEF6]'
+                    }`}
+                  >
+                    {t.admin.allQuestionsPreset} ({rangedPoolCount})
+                  </button>
+                </div>
+              </section>
+
+              {/* Scope & Variants Card */}
+              {(variantEntries.length > 0 || eligiblePoolCount > 1) && (
+                <section className="sheet rounded-2xl p-5 sm:p-6 space-y-5">
+                  {variantEntries.length > 0 && (
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-semibold uppercase tracking-wider text-[#767D8A]">
+                          {t.admin.variantsHeading}
+                        </span>
+                        <span className="text-xs font-mono-tabular text-[#767D8A]">
+                          {eligiblePoolCount} {t.practice.questionsShort}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedVariants([]);
+                            setRangeStart(1);
+                            setRangeEnd(Math.max(1, bundle.questions.length));
+                          }}
+                          className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold cursor-pointer transition-colors ${
+                            selectedVariants.length === 0
+                              ? 'bg-[#1D3557] text-[#FFFFFF]'
+                              : 'bg-[#EFEDE6] text-[#4E5563] hover:bg-[#E7EEF6]'
+                          }`}
+                        >
+                          {t.admin.allVariantsMix} ({bundle.questions.length})
+                        </button>
+                        {variantEntries.map(([vName, cnt]) => {
+                          const active = selectedVariants.includes(vName);
+                          return (
+                            <button
+                              key={vName}
+                              type="button"
+                              onClick={() => toggleVariant(vName)}
+                              className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-mono-tabular font-semibold cursor-pointer transition-colors ${
+                                active
+                                  ? 'bg-[#1D3557] text-[#FFFFFF]'
+                                  : 'bg-[#EFEDE6] text-[#4E5563] hover:bg-[#E7EEF6]'
+                              }`}
+                            >
+                              {t.admin.variantLabel} {vName} ({cnt})
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {variantEntries.length > 0 && eligiblePoolCount > 1 && (
+                    <div className="practice-divider" />
+                  )}
+
+                  <QuestionRangePicker
+                    poolMax={eligiblePoolCount}
+                    rangeStart={safeRangeStart}
+                    rangeEnd={safeRangeEnd}
+                    onChangeRange={(s, e) => {
+                      setRangeStart(s);
+                      setRangeEnd(e);
+                    }}
+                    surfaceClass="bg-[#EFEDE6]"
+                  />
+                </section>
+              )}
             </div>
+
+            {/* RIGHT COLUMN: Grouped Native Settings Sheet + Desktop Launch CTA */}
+            <aside className="lg:col-span-5 lg:sticky lg:top-6">
+              <div className="sheet rounded-2xl p-5 sm:p-6 space-y-5">
+                {/* 3-Way Segmented Control: Question Selection & Ordering */}
+                <div className="space-y-2.5">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-[#767D8A]">
+                    {t.admin.selectionModeLabel}
+                  </div>
+                  <div className="grid grid-cols-3 gap-1 p-1 rounded-xl surface-subtle">
+                    {modeOptions.map((opt) => {
+                      const active = selectionMode === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setSelectionMode(opt.id)}
+                          className={`py-2 px-2 rounded-lg text-xs font-semibold cursor-pointer transition-all truncate ${
+                            active
+                              ? 'practice-seg-active'
+                              : 'text-[#4E5563] hover:text-[#181A1F]'
+                          }`}
+                        >
+                          {opt.shortLabel}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="text-xs text-[#767D8A] leading-relaxed px-0.5">
+                    {activeModeMeta.desc}
+                  </p>
+                </div>
+
+                <div className="practice-divider" />
+
+                {/* 2-Way Segmented Control: Time Mode */}
+                <div className="space-y-2.5">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-[#767D8A]">
+                    {t.practice.timerModeLabel}
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl surface-subtle">
+                    <button
+                      type="button"
+                      onClick={() => setUseTimer(false)}
+                      className={`py-2.5 px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+                        !useTimer
+                          ? 'practice-seg-active'
+                          : 'text-[#4E5563] hover:text-[#181A1F]'
+                      }`}
+                    >
+                      <svg
+                        aria-hidden="true"
+                        viewBox="0 0 24 24"
+                        className="w-4 h-4 shrink-0"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <path d="M18.178 8c5.096 0 5.096 8 0 8-5.095 0-7.133-8-12.739-8-4.585 0-4.585 8 0 8 5.606 0 7.644-8 12.74-8Z" />
+                      </svg>
+                      <span className="truncate">{t.practice.timerSegUntimed}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setUseTimer(true)}
+                      className={`py-2.5 px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+                        useTimer
+                          ? 'practice-seg-active'
+                          : 'text-[#4E5563] hover:text-[#181A1F]'
+                      }`}
+                    >
+                      <svg
+                        aria-hidden="true"
+                        viewBox="0 0 24 24"
+                        className="w-4 h-4 shrink-0"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <circle cx="12" cy="12" r="9" />
+                        <polyline points="12 7 12 12 15 14" />
+                      </svg>
+                      <span className="truncate">
+                        {t.practice.timerSegExam.replace('{sec}', String(defaultSec))}
+                      </span>
+                    </button>
+                  </div>
+                  <p className="text-xs text-[#767D8A] leading-relaxed px-0.5">
+                    {useTimer ? t.practice.timerTimedDesc : t.practice.timerUntimedDesc}
+                  </p>
+                </div>
+
+                <div className="practice-divider" />
+
+                {/* Shuffle Answer Options Switch */}
+                <ToggleSwitch
+                  checked={shuffleOptions}
+                  onChange={setShuffleOptions}
+                  label={t.practice.shuffleOptionsLabel}
+                  description={t.practice.shuffleOptionsDesc}
+                />
+
+                {/* Desktop Ready Telemetry + Start Button */}
+                <div className="hidden lg:block space-y-3 pt-1">
+                  <div className="practice-divider" />
+                  <div className="surface-inset rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+                    <span className="text-[#767D8A]">{t.practice.readySummaryLabel}</span>
+                    <span className="font-mono-tabular font-semibold text-[#181A1F]">
+                      {effectiveCount} {t.practice.questionsShort}
+                      {eligiblePoolCount > 1 ? ` · #${safeRangeStart}–${safeRangeEnd}` : ''}
+                      {' · '}~{estMinutes} {t.practice.minutesShort}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={eligiblePoolCount === 0}
+                    onClick={handleStartPractice}
+                    className="btn-primary w-full py-3.5 text-base rounded-xl inline-flex items-center justify-center gap-2"
+                  >
+                    {playIcon}
+                    <span>{t.practice.startNow}</span>
+                  </button>
+                </div>
+              </div>
+            </aside>
           </div>
+        </main>
 
-          {/* Right: Study Preferences & Launch Card */}
-          <div className="lg:col-span-5 lg:sticky lg:top-6 space-y-5">
-            <div className="sheet rounded-lg p-6 sm:p-7 space-y-5">
-              <div className="space-y-2.5">
-                <div className="text-xs font-medium uppercase tracking-wider text-[#4E5563]">
-                  {t.practice.timerModeLabel}
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => setUseTimer(false)}
-                    className={`relative text-left rounded-md p-3.5 pl-4 cursor-pointer transition-colors overflow-hidden ${
-                      !useTimer ? 'bg-[#E7EEF6]' : 'bg-[#F2F0EA] hover:bg-[#E5E2D9]'
-                    }`}
-                  >
-                    <span
-                      className="absolute left-0 top-0 bottom-0 w-1"
-                      style={{ backgroundColor: !useTimer ? 'var(--accent)' : 'transparent' }}
-                    />
-                    <div className="text-sm font-semibold text-[#181A1F]">
-                      {t.practice.timerUntimed}
-                    </div>
-                    <div className="text-xs text-[#4E5563] mt-0.5 leading-relaxed">
-                      {t.practice.timerUntimedDesc}
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setUseTimer(true)}
-                    className={`relative text-left rounded-md p-3.5 pl-4 cursor-pointer transition-colors overflow-hidden ${
-                      useTimer ? 'bg-[#E7EEF6]' : 'bg-[#F2F0EA] hover:bg-[#E5E2D9]'
-                    }`}
-                  >
-                    <span
-                      className="absolute left-0 top-0 bottom-0 w-1"
-                      style={{ backgroundColor: useTimer ? 'var(--accent)' : 'transparent' }}
-                    />
-                    <div className="text-sm font-semibold text-[#181A1F]">
-                      {t.practice.timerTimed.replace(
-                        '{sec}',
-                        String(bundle.quiz.default_time_limit_sec)
-                      )}
-                    </div>
-                    <div className="text-xs text-[#4E5563] mt-0.5 leading-relaxed">
-                      {t.practice.timerTimedDesc}
-                    </div>
-                  </button>
-                </div>
-              </div>
-
-              <ToggleSwitch
-                checked={shuffleOptions}
-                onChange={setShuffleOptions}
-                label={t.practice.shuffleOptionsLabel}
-                description={t.practice.shuffleOptionsDesc}
-              />
-
-              <div className="surface-inset rounded-md p-4 space-y-2 text-xs">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#767D8A]">{t.admin.questionsHeading}</span>
-                  <span className="font-mono-tabular font-semibold text-[#181A1F]">
-                    {effectiveCount} / {rangedPoolCount}
-                  </span>
-                </div>
-                {eligiblePoolCount > 1 && (
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[#767D8A]">{t.admin.questionRangeLabel}</span>
-                    <span className="font-mono-tabular font-semibold text-[#181A1F]">
-                      {safeRangeStart}–{safeRangeEnd}
-                    </span>
-                  </div>
-                )}
-                {variantEntries.length > 0 && (
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[#767D8A]">{t.admin.variantsHeading}</span>
-                    <span className="font-mono-tabular font-semibold text-[#181A1F]">
-                      {selectedVariants.length === 0
-                        ? t.admin.allVariantsMix
-                        : selectedVariants.join(', ')}
-                    </span>
-                  </div>
-                )}
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#767D8A]">{t.practice.timerModeLabel}</span>
-                  <span className="font-medium text-[#181A1F]">
-                    {useTimer
-                      ? `${bundle.quiz.default_time_limit_sec} ${t.app.secondsShort}`
-                      : t.practice.timerUntimed}
-                  </span>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                disabled={eligiblePoolCount === 0}
-                onClick={handleStartPractice}
-                className="btn-primary w-full py-3.5 text-base"
-              >
-                {t.practice.startNow}
-              </button>
+        {/* MOBILE STICKY THUMB-ZONE LAUNCH DOCK */}
+        <div className="fixed bottom-0 inset-x-0 z-30 lg:hidden practice-launch-dock px-4 pt-2.5 pb-[calc(0.875rem+env(safe-area-inset-bottom))]">
+          <div className="max-w-xl mx-auto space-y-2">
+            <div className="flex items-center justify-between gap-2 text-[11px] font-mono-tabular text-[#767D8A]">
+              <span className="truncate">
+                {effectiveCount} {t.practice.questionsShort}
+                {eligiblePoolCount > 1 ? ` · #${safeRangeStart}–${safeRangeEnd}` : ''}
+                {' · '}
+                {activeModeMeta.shortLabel}
+              </span>
+              <span className="shrink-0 font-semibold text-[#4E5563]">
+                {useTimer
+                  ? `${defaultSec} ${t.app.secondsShort}`
+                  : `~${estMinutes} ${t.practice.minutesShort}`}
+              </span>
             </div>
+            <button
+              type="button"
+              disabled={eligiblePoolCount === 0}
+              onClick={handleStartPractice}
+              className="btn-primary w-full py-3.5 rounded-2xl text-sm font-semibold inline-flex items-center justify-center gap-2"
+            >
+              {playIcon}
+              <span>
+                {t.practice.startNow} ({effectiveCount})
+              </span>
+            </button>
           </div>
         </div>
-      </main>
+      </>
     );
   }
 

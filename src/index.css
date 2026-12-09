@@ -1883,3 +1883,160 @@ html.dark .lg-sidebar-icon-btn:hover {
   margin: 0;
 }
 
+/* ============================================================================
+   Practice Setup — Variant A Native Sliders, Steppers & Frosted Launch Dock
+   ============================================================================ */
+
+input[type="number"].no-spinner::-webkit-inner-spin-button,
+input[type="number"].no-spinner::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+input[type="number"].no-spinner {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.practice-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border-radius: 9999px;
+  background-color: var(--bg-track-off);
+  cursor: pointer;
+}
+
+.practice-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 9999px;
+  background-color: var(--bg-sheet);
+  border: 2.5px solid var(--accent);
+  box-shadow: 0 2px 8px rgba(18, 20, 26, 0.22);
+  cursor: pointer;
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 140ms ease;
+}
+
+.practice-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.08);
+}
+
+.practice-slider::-webkit-slider-thumb:active {
+  transform: scale(0.98);
+}
+
+.practice-slider::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border-radius: 9999px;
+  background-color: var(--bg-sheet);
+  border: 2.5px solid var(--accent);
+  box-shadow: 0 2px 8px rgba(18, 20, 26, 0.22);
+  cursor: pointer;
+}
+
+.practice-dual-range-wrap {
+  position: relative;
+  height: 28px;
+  display: flex;
+  align-items: center;
+}
+
+.practice-dual-range-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 6px;
+  border-radius: 9999px;
+  background-color: var(--bg-track-off);
+}
+
+.practice-dual-range-fill {
+  position: absolute;
+  height: 6px;
+  border-radius: 9999px;
+  background-color: var(--accent);
+}
+
+.practice-dual-range-input {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  margin: 0;
+  height: 28px;
+  background: transparent;
+  pointer-events: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.practice-dual-range-input:focus-visible {
+  box-shadow: none;
+}
+
+.practice-dual-range-input::-webkit-slider-thumb {
+  pointer-events: auto;
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  background-color: var(--bg-sheet);
+  border: 2.5px solid var(--accent);
+  box-shadow: 0 2px 7px rgba(18, 20, 26, 0.24);
+  cursor: pointer;
+  transition: transform 130ms ease;
+}
+
+.practice-dual-range-input::-webkit-slider-thumb:hover {
+  transform: scale(1.08);
+}
+
+.practice-dual-range-input::-moz-range-thumb {
+  pointer-events: auto;
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  background-color: var(--bg-sheet);
+  border: 2.5px solid var(--accent);
+  box-shadow: 0 2px 7px rgba(18, 20, 26, 0.24);
+  cursor: pointer;
+}
+
+.practice-launch-dock {
+  background-color: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  box-shadow: var(--dock-shadow);
+  border-top: 1px solid rgba(24, 26, 31, 0.06);
+}
+
+html.dark .practice-launch-dock {
+  background-color: rgba(25, 30, 39, 0.90);
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.practice-seg-active {
+  background-color: var(--bg-sheet);
+  color: var(--accent-text);
+  box-shadow: 0 1px 4px rgba(18, 20, 26, 0.1), 0 0 0 1px rgba(18, 20, 26, 0.04);
+}
+
+html.dark .practice-seg-active {
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+.practice-divider {
+  height: 1px;
+  background-color: rgba(24, 26, 31, 0.08);
+}
+
+html.dark .practice-divider {
+  background-color: rgba(255, 255, 255, 0.09);
+}
+
+
