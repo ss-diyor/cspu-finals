@@ -6,6 +6,10 @@ import { exportPracticeRunsCsv } from '../../lib/backupAndRoster';
 import { formatDateTime } from '../../lib/format';
 import { BrandLoader } from '../../components/BrandLoader';
 import { LiquidSegmentedControl } from '../../components/LiquidSegmentedControl';
+import {
+  PracticeActivityBubbles,
+  type PracticeDailyPoint,
+} from '../../components/PracticeActivityBubbles';
 
 type PeriodFilter = '7d' | '30d' | 'all';
 
@@ -109,18 +113,17 @@ export const OpenPracticeAnalyticsTab: React.FC = () => {
     };
   }, [filteredRuns]);
 
-  // 14-day daily activity chart data
-  const dailySeries = useMemo(() => {
-    const days: Array<{ key: string; label: string; attempts: number; questions: number }> = [];
-    const byKey = new Map<string, { attempts: number; questions: number }>();
+  // 14-day daily activity bubble data
+  const dailySeries = useMemo<PracticeDailyPoint[]>(() => {
+    const days: Array<{ key: string; label: string }> = [];
+    const byKey = new Map<string, { attempts: number; questions: number; accuracySum: number }>();
 
     for (let i = 13; i >= 0; i--) {
       const d = new Date(Date.now() - i * 24 * 60 * 60 * 1000);
       const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
       const label = `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}`;
-      const bucket = { attempts: 0, questions: 0 };
-      byKey.set(key, bucket);
-      days.push({ key, label, attempts: 0, questions: 0 });
+      byKey.set(key, { attempts: 0, questions: 0, accuracySum: 0 });
+      days.push({ key, label });
     }
 
     for (const r of filteredRuns) {
@@ -129,12 +132,18 @@ export const OpenPracticeAnalyticsTab: React.FC = () => {
       if (bucket) {
         bucket.attempts += 1;
         bucket.questions += r.answered_count;
+        bucket.accuracySum += r.accuracy_pct;
       }
     }
 
     return days.map((d) => {
       const b = byKey.get(d.key)!;
-      return { ...d, attempts: b.attempts, questions: b.questions };
+      return {
+        ...d,
+        attempts: b.attempts,
+        questions: b.questions,
+        avgAccuracy: b.attempts > 0 ? Math.round(b.accuracySum / b.attempts) : 0,
+      };
     });
   }, [filteredRuns]);
 
@@ -364,46 +373,8 @@ export const OpenPracticeAnalyticsTab: React.FC = () => {
         </section>
       ) : (
         <>
-          {/* 14-Day Activity Bar Chart */}
-          <section className="sheet rounded-2xl p-5 sm:p-7 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="font-academic text-xl font-semibold text-[#181A1F]">
-                  {t.practiceStats.dailyChartTitle}
-                </h2>
-                <p className="text-xs text-[#4E5563] mt-0.5">{t.practiceStats.dailyChartLead}</p>
-              </div>
-              <span className="font-mono-tabular text-xs px-2.5 py-1 rounded bg-[#E7EEF6] text-[#1D3557] font-semibold">
-                {t.practiceStats.dailyPeakLabel.replace('{count}', String(maxDailyAttempts))}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-7 sm:grid-cols-14 gap-2 items-end pt-3 min-h-[168px]">
-              {dailySeries.map((day) => {
-                const heightPct = day.attempts > 0 ? Math.max(10, Math.round((day.attempts / maxDailyAttempts) * 100)) : 4;
-                return (
-                  <div
-                    key={day.key}
-                    title={`${day.label}: ${day.attempts} / ${day.questions}`}
-                    className="flex flex-col items-center gap-1.5"
-                  >
-                    <span className="font-mono-tabular text-[11px] font-semibold text-[#4E5563]">
-                      {day.attempts > 0 ? day.attempts : ''}
-                    </span>
-                    <div className="w-full h-28 rounded-md bg-[#F2F0EA] flex items-end overflow-hidden p-0.5">
-                      <div
-                        className={`w-full rounded transition-all ${
-                          day.attempts > 0 ? 'bg-[#1D3557]' : 'bg-[#E3E0D6]'
-                        }`}
-                        style={{ height: `${heightPct}%` }}
-                      />
-                    </div>
-                    <span className="font-mono-tabular text-[10px] text-[#767D8A]">{day.label}</span>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
+          {/* 14-Day Liquid Glass Activity Bubbles (Cluster + Timeline) */}
+          <PracticeActivityBubbles days={dailySeries} maxDailyAttempts={maxDailyAttempts} />
 
           {/* Per-Subject Breakdown Table */}
           <section className="sheet rounded-2xl p-5 sm:p-7 space-y-4 overflow-x-auto">
