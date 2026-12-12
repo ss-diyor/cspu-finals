@@ -283,6 +283,8 @@ export const PracticeActivityBubbles: React.FC<PracticeActivityBubblesProps> = (
             ariaLabel={t.practiceStats.dailyChartTitle}
             value={layoutMode}
             onChange={setLayoutMode}
+            className="inline-flex items-center gap-1"
+            itemClassName="px-3 py-1.5 text-xs font-semibold whitespace-nowrap"
             options={[
               { value: 'cluster', label: t.practiceStats.bubbleModeCluster },
               { value: 'timeline', label: t.practiceStats.bubbleModeTimeline },

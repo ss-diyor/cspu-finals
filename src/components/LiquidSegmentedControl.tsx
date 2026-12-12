@@ -20,8 +20,8 @@ export function LiquidSegmentedControl<T extends string>({
   value,
   onChange,
   variant = 'surface',
-  className = '',
-  itemClassName = '',
+  className = 'inline-flex items-center gap-1',
+  itemClassName = 'px-3.5 py-2 text-xs sm:text-sm font-semibold whitespace-nowrap',
   ariaLabel,
 }: LiquidSegmentedControlProps<T>) {
   const containerRef = useRef<HTMLDivElement | null>(null);

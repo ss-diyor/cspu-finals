@@ -715,11 +715,13 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
       </section>
 
       {/* Gliding 4-Tab Section Switcher */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="w-full overflow-x-auto no-scrollbar pb-1">
         <LiquidSegmentedControl<CabinetTab>
           variant="accent"
           value={activeTab}
           onChange={setActiveTab}
+          className="inline-flex items-center gap-1"
+          itemClassName="px-4 py-2 text-xs sm:text-sm font-semibold whitespace-nowrap"
           options={[
             { value: 'otp', label: `${t.studentProfile.tabOtp} (${otp_history.length})` },
             { value: 'practice', label: `${t.studentProfile.tabPractice} (${practice_history.length})` },
