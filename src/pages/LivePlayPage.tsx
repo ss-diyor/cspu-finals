@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
 import type { LiveGameView, LiveJoinResult } from '../types/quiz';
 import { quizService } from '../services/quizService';
+import { readCachedStudentProfile } from '../lib/studentAuth';
 import { TimerBar } from '../components/TimerBar';
 import { BrandLoader } from '../components/BrandLoader';
 import { QuestionImage } from '../components/QuestionImage';
@@ -117,7 +118,7 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({
 
   const initialPinFromUrl = new URLSearchParams(window.location.search).get('pin') ?? '';
   const [pinInput, setPinInput] = useState(initialPinFromUrl.replace(/[^0-9]/g, '').slice(0, 6));
-  const [nickname, setNickname] = useState('');
+  const [nickname, setNickname] = useState(() => readCachedStudentProfile()?.full_name ?? '');
   const [avatar, setAvatar] = useState<number>(readSavedAvatar);
   const [customAvatarUrl, setCustomAvatarUrl] = useState<string | null>(readSavedCustomAvatar);
   const [avatarUploadBusy, setAvatarUploadBusy] = useState(false);
@@ -341,6 +342,7 @@ export const LivePlayPage: React.FC<LivePlayPageProps> = ({
       localStorage.setItem(SAVED_LIVE_AVATAR_KEY, String(avatar));
       const photoToSend = allowCustomAvatarForPin && isSafeAvatarUrl(customAvatarUrl) ? customAvatarUrl : null;
       const res = await quizService.liveJoinPlayer(cleanPin, nickname, avatar, null, photoToSend);
+      void quizService.attachStudentActivity('live', res.player_id, res.player_token);
       resetRateLimitGuard('live_pin');
       setJoinCooldownSec(0);
       localStorage.setItem(SAVED_LIVE_PLAYER_KEY, JSON.stringify(res));

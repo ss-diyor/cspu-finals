@@ -10,6 +10,7 @@ import {
   setRateLimitCooldown,
 } from '../lib/rateLimit';
 import { quizService } from '../services/quizService';
+import { readCachedStudentProfile } from '../lib/studentAuth';
 import { BrandLogo } from '../components/BrandLogo';
 import { CspuAsciiLogo } from '../components/CspuAsciiLogo';
 import { DeviceDiagnosticsModal } from '../components/DeviceDiagnosticsModal';
@@ -113,6 +114,11 @@ export const JoinPage: React.FC<JoinPageProps> = ({
 
   const openOtpModal = () => {
     setError(null);
+    const prof = readCachedStudentProfile();
+    if (prof) {
+      if (!displayName.trim()) setDisplayName(prof.full_name);
+      if (!studentId.trim()) setStudentId(prof.student_code);
+    }
     setOtpModalOpen(true);
   };
 
@@ -128,6 +134,7 @@ export const JoinPage: React.FC<JoinPageProps> = ({
     setLoading(true);
     try {
       const joined = await quizService.joinWithOtp(otpCode, displayName, studentId);
+      void quizService.attachStudentActivity('otp', joined.participant_id, joined.access_token);
       resetRateLimitGuard('otp_join');
       setCooldownSec(0);
       setOtpModalOpen(false);

@@ -948,3 +948,148 @@ export interface DiscordLoginApprovalDecision {
   email?: string;
   device_label?: string;
 }
+
+// ============================================================================
+// Student Profiles & Unified Results Cabinet (Migration 029)
+// ============================================================================
+
+export type StudentProfileSource = 'roster' | 'self';
+
+export interface PublicGroupOption {
+  id: string;
+  name: string;
+  code: string;
+  subject: string;
+}
+
+export interface StudentProfile {
+  id: string;
+  student_code: string;
+  full_name: string;
+  group_id: string | null;
+  group_name: string;
+  source: StudentProfileSource;
+  created_at: string;
+  last_login_at: string | null;
+}
+
+export type StudentLookupStatus =
+  | 'login_ready'
+  | 'needs_pin'
+  | 'roster_ready'
+  | 'available'
+  | 'suspended';
+
+export interface StudentCodeLookupResult {
+  status: StudentLookupStatus;
+  student_code: string;
+  full_name?: string;
+  group_id?: string | null;
+  group_name?: string;
+  source?: StudentProfileSource;
+}
+
+export interface StudentAuthResult {
+  token: string;
+  profile: StudentProfile;
+}
+
+export interface StudentOtpHistoryItem {
+  participant_id: string;
+  session_id: string;
+  session_title: string;
+  quiz_title: string;
+  quiz_subject: string;
+  group_name: string;
+  mode: SessionMode;
+  status: SessionStatus;
+  total_questions: number;
+  answered_count: number;
+  correct_count: number;
+  accuracy_pct: number;
+  total_points: number;
+  joined_at: string;
+}
+
+export interface StudentPracticeHistoryItem {
+  id: string;
+  quiz_id: string | null;
+  quiz_title: string;
+  quiz_subject: string;
+  total_questions: number;
+  answered_count: number;
+  correct_count: number;
+  accuracy_pct: number;
+  elapsed_sec: number;
+  timed: boolean;
+  is_retry_wrong: boolean;
+  created_at: string;
+}
+
+export interface StudentLiveHistoryItem {
+  player_id: string;
+  game_id: string;
+  game_title: string;
+  quiz_subject: string;
+  nickname: string;
+  score: number;
+  rank: number;
+  total_players: number;
+  answered_count: number;
+  correct_count: number;
+  accuracy_pct: number;
+  phase: LiveGamePhase;
+  joined_at: string;
+}
+
+export interface StudentCertificateItem {
+  serial: string;
+  template: CertificateTemplateKind;
+  place: 1 | 2 | 3;
+  subject: string;
+  score: string;
+  grade: string;
+  issue_date: string;
+  group_name: string;
+  created_at: string;
+}
+
+export interface StudentDashboardSummary {
+  otp_count: number;
+  otp_avg_accuracy: number;
+  practice_count: number;
+  practice_questions: number;
+  practice_avg_accuracy: number;
+  live_count: number;
+  live_podiums: number;
+  live_best_score: number;
+  certificates_count: number;
+}
+
+export interface StudentDashboardData {
+  authenticated: boolean;
+  dbReady: boolean;
+  profile: StudentProfile | null;
+  summary: StudentDashboardSummary;
+  otp_history: StudentOtpHistoryItem[];
+  practice_history: StudentPracticeHistoryItem[];
+  live_history: StudentLiveHistoryItem[];
+  certificates: StudentCertificateItem[];
+}
+
+export interface AdminStudentProfileRow {
+  id: string;
+  student_code: string;
+  full_name: string;
+  group_id: string | null;
+  group_name: string;
+  group_code: string;
+  source: StudentProfileSource;
+  has_pin: boolean;
+  is_active: boolean;
+  last_login_at: string | null;
+  created_at: string;
+  otp_count: number;
+  practice_count: number;
+  live_count: number;
+}

@@ -1,12 +1,13 @@
-import React, { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
 import { useTheme } from '../lib/theme';
-import type { AdminUser, Locale } from '../types/quiz';
+import type { AdminUser, Locale, StudentProfile } from '../types/quiz';
+import { readCachedStudentProfile, subscribeStudentAuth } from '../lib/studentAuth';
 import { quizService } from '../services/quizService';
 import { BrandLogo } from './BrandLogo';
 import { SnowCapWrap } from './SnowCap';
 
-export type AppRoute = 'student' | 'practice' | 'live' | 'contact' | 'verify' | 'approve_login' | 'admin';
+export type AppRoute = 'student' | 'practice' | 'live' | 'profile' | 'contact' | 'verify' | 'approve_login' | 'admin';
 
 interface AppHeaderProps {
   route: AppRoute;
@@ -240,6 +241,17 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   const { locale, setLocale, t } = useI18n();
   const { theme, toggleTheme } = useTheme();
   const [logoReplayKey, setLogoReplayKey] = useState(0);
+  const [studentProfile, setStudentProfile] = useState<StudentProfile | null>(
+    readCachedStudentProfile
+  );
+
+  useEffect(() => {
+    return subscribeStudentAuth((prof) => setStudentProfile(prof));
+  }, []);
+
+  const studentShortLabel = studentProfile
+    ? studentProfile.full_name.trim().split(/\s+/)[0] || studentProfile.student_code
+    : t.studentProfile.navLabel;
 
   const navOptions: Array<LiquidSegmentOption<'student' | 'practice' | 'live'>> = [
     { value: 'student', label: t.app.studentPortal },
@@ -290,8 +302,32 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             </span>
           </button>
 
-          {/* Compact mobile-only Liquid Glass utility cluster (Language + Theme) */}
+          {/* Compact mobile-only Liquid Glass utility cluster (Profile + Language + Theme) */}
           <div className="flex sm:hidden items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => onNavigate('profile')}
+              aria-label={studentShortLabel}
+              title={studentShortLabel}
+              className={`inline-flex items-center justify-center w-9 h-9 cursor-pointer ${
+                route === 'profile' ? 'lg-chip-active' : 'lg-pill-btn'
+              }`}
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                className="w-4 h-4 shrink-0"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <circle cx="12" cy="8" r="4" />
+                <path d="M4 20c0-3.5 3.6-6 8-6s8 2.5 8 6" />
+              </svg>
+            </button>
+
             <LiquidSegmentedDock
               options={localeOptions}
               activeValue={locale}
@@ -346,6 +382,30 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             className="hidden sm:flex items-center p-1 gap-0.5"
             itemClassName="px-2.5 py-1.5 text-xs font-mono-tabular font-semibold"
           />
+
+          {/* Desktop Student Passport Pill */}
+          <button
+            type="button"
+            onClick={() => onNavigate('profile')}
+            className={`hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold cursor-pointer max-w-[150px] ${
+              route === 'profile' ? 'lg-chip-active' : 'lg-pill-btn'
+            }`}
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              className="w-3.5 h-3.5 shrink-0"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <circle cx="12" cy="8" r="4" />
+              <path d="M4 20c0-3.5 3.6-6 8-6s8 2.5 8 6" />
+            </svg>
+            <span className="truncate">{studentShortLabel}</span>
+          </button>
 
           {/* Desktop Theme Liquid Glass Droplet Pill */}
           <button

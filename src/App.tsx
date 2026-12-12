@@ -38,6 +38,7 @@ import { LiveDisplayPage } from './pages/LiveDisplayPage';
 import { ContactPage } from './pages/ContactPage';
 import { VerifyCertificatePage } from './pages/VerifyCertificatePage';
 import { ApproveLoginPage } from './pages/ApproveLoginPage';
+import { StudentProfilePage } from './pages/StudentProfilePage';
 import { SessionRoomPage } from './pages/SessionRoomPage';
 import { AdminLoginPage } from './pages/AdminLoginPage';
 import { AdminLayout } from './pages/admin/AdminLayout';
@@ -70,6 +71,7 @@ function readInitialRoute(): AppRoute {
   if (isAdminRoutePath(p)) return 'admin';
   if (p.startsWith('/practice')) return 'practice';
   if (p.startsWith('/live')) return 'live';
+  if (p.startsWith('/profile')) return 'profile';
   if (p.startsWith('/contact')) return 'contact';
   if (p.startsWith('/verify')) return 'verify';
   if (p.startsWith('/approve-login')) return 'approve_login';
@@ -398,13 +400,15 @@ const AppShell: React.FC = () => {
           ? '/practice'
           : target === 'live'
             ? '/live'
-            : target === 'contact'
-              ? '/contact'
-              : target === 'verify'
-                ? '/verify'
-                : target === 'approve_login'
-                  ? '/approve-login'
-                  : '/';
+            : target === 'profile'
+              ? '/profile'
+              : target === 'contact'
+                ? '/contact'
+                : target === 'verify'
+                  ? '/verify'
+                  : target === 'approve_login'
+                    ? '/approve-login'
+                    : '/';
     if (window.location.pathname !== nextPath) {
       window.history.pushState({}, '', nextPath);
     }
@@ -424,11 +428,22 @@ const AppShell: React.FC = () => {
     );
   }
 
-  const handleOpenPracticeQuiz = (quizId: string) => {
-    setSelectedPracticeQuizId(quizId);
+  const handleOpenPracticeQuiz = (quizId?: string) => {
+    setSelectedPracticeQuizId(quizId ?? null);
     setRoute('practice');
     if (window.location.pathname !== '/practice') {
       window.history.pushState({}, '', '/practice');
+    }
+    window.scrollTo(0, 0);
+  };
+
+  const handleOpenVerifySerial = (serial: string) => {
+    const clean = serial.trim();
+    setVerifySerial(clean || null);
+    setRoute('verify');
+    const nextPath = clean ? `/verify/${encodeURIComponent(clean)}` : '/verify';
+    if (window.location.pathname !== nextPath) {
+      window.history.pushState({}, '', nextPath);
     }
     window.scrollTo(0, 0);
   };
@@ -518,6 +533,7 @@ const AppShell: React.FC = () => {
             onInternalNavigate={(path) => {
               if (path.startsWith('/practice')) navigate('practice');
               else if (path.startsWith('/live')) navigate('live');
+              else if (path.startsWith('/profile')) navigate('profile');
               else if (path.startsWith('/contact')) navigate('contact');
               else navigate('student');
             }}
@@ -531,6 +547,7 @@ const AppShell: React.FC = () => {
             onInternalNavigate={(path) => {
               if (path.startsWith('/practice')) navigate('practice');
               else if (path.startsWith('/live')) navigate('live');
+              else if (path.startsWith('/profile')) navigate('profile');
               else if (path.startsWith('/contact')) navigate('contact');
               else navigate('student');
             }}
@@ -579,6 +596,13 @@ const AppShell: React.FC = () => {
           <LivePlayPage
             onFullScreenModeChange={setLiveFullScreen}
             onGameJoinedChange={setLiveGameJoined}
+          />
+        ) : route === 'profile' ? (
+          <StudentProfilePage
+            onOpenOtpJoin={() => navigate('student')}
+            onOpenPractice={(quizId) => handleOpenPracticeQuiz(quizId)}
+            onOpenLiveArena={() => navigate('live')}
+            onOpenVerifySerial={handleOpenVerifySerial}
           />
         ) : route === 'contact' ? (
           <ContactPage />

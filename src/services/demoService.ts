@@ -7,6 +7,7 @@ import type {
   AdminSecurityGatesState,
   AdminSecurityStatus,
   AdminSessionMonitorData,
+  AdminStudentProfileRow,
   AdminTrustedDevice,
   AdminUser,
   AnnouncementBannerConfig,
@@ -41,6 +42,7 @@ import type {
   OpenPracticeRun,
   OptionVoteSummary,
   OtpCode,
+  PublicGroupOption,
   PublicQuizPracticeBundle,
   PublicQuizSummary,
   Question,
@@ -52,6 +54,14 @@ import type {
   SessionMode,
   SessionStatistics,
   SiteAppearanceConfig,
+  StudentAuthResult,
+  StudentCodeLookupResult,
+  StudentDashboardData,
+  StudentLiveHistoryItem,
+  StudentOtpHistoryItem,
+  StudentPracticeHistoryItem,
+  StudentProfile,
+  StudentProfileSource,
   StudentSessionState,
   SubmitContactInput,
   SubmitContactResult,
@@ -87,6 +97,13 @@ import {
   readTrustedDeviceToken,
   writeTrustedDeviceToken,
 } from '../lib/adminSecurity';
+import {
+  clearStudentSession,
+  normalizeStudentCodeInput,
+  readStudentSessionToken,
+  updateCachedStudentProfile,
+  writeStudentSession,
+} from '../lib/studentAuth';
 
 const STORE_KEY = 'cspu_finals_demo_store_v1';
 const AUTH_KEY = 'cspu_finals_demo_admin';
@@ -2786,6 +2803,17 @@ export const demoService: QuizService = {
     };
     store.practiceRuns = [entry, ...(store.practiceRuns ?? [])].slice(0, 500);
     saveStore(store);
+
+    const token = readStudentSessionToken();
+    if (token) {
+      const ds = loadDemoStudents();
+      const sid = ds.sessions[token];
+      const prof = sid ? ds.profiles.find((p) => p.id === sid && p.is_active) : null;
+      if (prof) {
+        prof.linked_practice_ids.unshift(entry.id);
+        saveDemoStudents(ds);
+      }
+    }
   },
 
   async listOpenPracticeRuns(
@@ -3411,7 +3439,596 @@ export const demoService: QuizService = {
       device_label: item.device_label,
     };
   },
+
+  // ==========================================================================
+  // Demo Student Profiles & Unified Results Cabinet
+  // ==========================================================================
+  async listPublicGroupsForStudent(): Promise<PublicGroupOption[]> {
+    const store = loadStore();
+    return store.groups
+      .filter((g) => !g.is_archived)
+      .map((g) => ({ id: g.id, name: g.name, code: g.code, subject: g.subject }));
+  },
+
+  async studentLookupCode(studentCode: string): Promise<StudentCodeLookupResult> {
+    const clean = normalizeStudentCodeInput(studentCode);
+    if (clean.length < 3) throw new Error('INVALID_STUDENT_CODE');
+    const ds = loadDemoStudents();
+    const prof = ds.profiles.find((p) => p.student_code === clean);
+    if (prof) {
+      if (!prof.is_active) return { status: 'suspended', student_code: prof.student_code };
+      if (!prof.pin) {
+        return {
+          status: 'needs_pin',
+          student_code: prof.student_code,
+          full_name: prof.full_name,
+          group_id: prof.group_id,
+          group_name: prof.group_name,
+          source: prof.source,
+        };
+      }
+      return {
+        status: 'login_ready',
+        student_code: prof.student_code,
+        full_name: prof.full_name,
+        group_name: prof.group_name,
+        source: prof.source,
+      };
+    }
+    const store = loadStore();
+    const rosterMatch = (store.groupRoster ?? []).find(
+      (r) => normalizeStudentCodeInput(r.student_identifier ?? '') === clean
+    );
+    if (rosterMatch) {
+      const grp = store.groups.find((g) => g.id === rosterMatch.group_id);
+      return {
+        status: 'roster_ready',
+        student_code: clean,
+        full_name: rosterMatch.full_name,
+        group_id: rosterMatch.group_id,
+        group_name: grp?.name ?? '',
+        source: 'roster',
+      };
+    }
+    return { status: 'available', student_code: clean };
+  },
+
+  async studentRegisterOrActivate(input: {
+    studentCode: string;
+    pin: string;
+    fullName?: string;
+    groupId?: string | null;
+  }): Promise<StudentAuthResult> {
+    const clean = normalizeStudentCodeInput(input.studentCode);
+    const pin = input.pin.trim();
+    if (clean.length < 3) throw new Error('INVALID_STUDENT_CODE');
+    if (!/^[0-9]{4,6}$/.test(pin)) throw new Error('INVALID_STUDENT_PIN');
+
+    const ds = loadDemoStudents();
+    const store = loadStore();
+    const nowIso = new Date().toISOString();
+    let prof = ds.profiles.find((p) => p.student_code === clean);
+
+    if (prof) {
+      if (!prof.is_active) throw new Error('STUDENT_SUSPENDED');
+      if (prof.pin) throw new Error('STUDENT_CODE_TAKEN');
+      prof.pin = pin;
+      if (input.fullName && input.fullName.trim().length >= 2) {
+        prof.full_name = input.fullName.trim();
+      }
+      prof.last_login_at = nowIso;
+    } else {
+      const rosterMatch = (store.groupRoster ?? []).find(
+        (r) => normalizeStudentCodeInput(r.student_identifier ?? '') === clean
+      );
+      if (rosterMatch) {
+        const grp = store.groups.find((g) => g.id === rosterMatch.group_id);
+        prof = {
+          id: uid(),
+          student_code: clean,
+          full_name: input.fullName?.trim() || rosterMatch.full_name,
+          group_id: rosterMatch.group_id,
+          group_name: grp?.name ?? '',
+          source: 'roster',
+          pin,
+          is_active: true,
+          created_at: nowIso,
+          last_login_at: nowIso,
+          linked_otp_ids: [],
+          linked_live_ids: [],
+          linked_practice_ids: [],
+        };
+      } else {
+        const name = input.fullName?.trim() ?? '';
+        if (name.length < 2) throw new Error('INVALID_STUDENT_NAME');
+        const grp = input.groupId ? store.groups.find((g) => g.id === input.groupId) : null;
+        prof = {
+          id: uid(),
+          student_code: clean,
+          full_name: name,
+          group_id: grp?.id ?? null,
+          group_name: grp?.name ?? '',
+          source: 'self',
+          pin,
+          is_active: true,
+          created_at: nowIso,
+          last_login_at: nowIso,
+          linked_otp_ids: [],
+          linked_live_ids: [],
+          linked_practice_ids: [],
+        };
+      }
+      ds.profiles.unshift(prof);
+    }
+
+    const token = `demo-st-${uid()}-${Math.random().toString(36).slice(2, 12)}`;
+    ds.sessions[token] = prof.id;
+    saveDemoStudents(ds);
+    const publicProfile = toPublicDemoStudent(prof);
+    writeStudentSession(token, publicProfile);
+    return { token, profile: publicProfile };
+  },
+
+  async studentLoginWithPin(studentCode: string, pin: string): Promise<StudentAuthResult> {
+    const clean = normalizeStudentCodeInput(studentCode);
+    const ds = loadDemoStudents();
+    const prof = ds.profiles.find((p) => p.student_code === clean);
+    if (!prof) throw new Error('STUDENT_NOT_FOUND');
+    if (!prof.is_active) throw new Error('STUDENT_SUSPENDED');
+    if (!prof.pin) throw new Error('STUDENT_PIN_NOT_SET');
+    if (prof.pin !== pin.trim()) throw new Error('STUDENT_INVALID_PIN');
+    prof.last_login_at = new Date().toISOString();
+    const token = `demo-st-${uid()}-${Math.random().toString(36).slice(2, 12)}`;
+    ds.sessions[token] = prof.id;
+    saveDemoStudents(ds);
+    const publicProfile = toPublicDemoStudent(prof);
+    writeStudentSession(token, publicProfile);
+    return { token, profile: publicProfile };
+  },
+
+  async studentLogout(): Promise<void> {
+    const token = readStudentSessionToken();
+    clearStudentSession();
+    if (!token) return;
+    const ds = loadDemoStudents();
+    delete ds.sessions[token];
+    saveDemoStudents(ds);
+  },
+
+  async studentChangePin(currentPin: string, newPin: string): Promise<void> {
+    const token = readStudentSessionToken();
+    const ds = loadDemoStudents();
+    const sid = token ? ds.sessions[token] : null;
+    const prof = sid ? ds.profiles.find((p) => p.id === sid) : null;
+    if (!prof) throw new Error('STUDENT_SESSION_EXPIRED');
+    if (!/^[0-9]{4,6}$/.test(newPin.trim())) throw new Error('INVALID_STUDENT_PIN');
+    if (prof.pin && prof.pin !== currentPin.trim()) throw new Error('STUDENT_INVALID_PIN');
+    prof.pin = newPin.trim();
+    saveDemoStudents(ds);
+  },
+
+  async getStudentDashboard(): Promise<StudentDashboardData> {
+    const emptySummary = {
+      otp_count: 0,
+      otp_avg_accuracy: 0,
+      practice_count: 0,
+      practice_questions: 0,
+      practice_avg_accuracy: 0,
+      live_count: 0,
+      live_podiums: 0,
+      live_best_score: 0,
+      certificates_count: 0,
+    };
+    const token = readStudentSessionToken();
+    const ds = loadDemoStudents();
+    const sid = token ? ds.sessions[token] : null;
+    const prof = sid ? ds.profiles.find((p) => p.id === sid && p.is_active) : null;
+    if (!prof) {
+      if (token) clearStudentSession();
+      return {
+        authenticated: false,
+        dbReady: true,
+        profile: null,
+        summary: emptySummary,
+        otp_history: [],
+        practice_history: [],
+        live_history: [],
+        certificates: [],
+      };
+    }
+
+    const store = loadStore();
+    const publicProfile = toPublicDemoStudent(prof);
+    updateCachedStudentProfile(publicProfile);
+
+    const otpHistory: StudentOtpHistoryItem[] = store.participants
+      .filter(
+        (p) =>
+          prof.linked_otp_ids.includes(p.id) ||
+          normalizeStudentCodeInput(p.student_identifier ?? '') === prof.student_code
+      )
+      .map((p) => {
+        const sess = store.sessions.find((s) => s.id === p.session_id);
+        const quiz = sess ? store.quizzes.find((q) => q.id === sess.quiz_id) : null;
+        const grp = store.groups.find((g) => g.id === p.group_id);
+        const ans = store.answers.filter(
+          (a) => a.participant_id === p.id && a.session_id === p.session_id
+        );
+        const correct = ans.filter((a) => a.is_correct).length;
+        const total = Math.max(
+          p.question_order?.length ?? 0,
+          sess?.question_order.length ?? 0,
+          ans.length
+        );
+        return {
+          participant_id: p.id,
+          session_id: p.session_id,
+          session_title: sess?.title ?? 'OTP Session',
+          quiz_title: quiz?.title ?? sess?.title ?? 'Quiz',
+          quiz_subject: quiz?.subject ?? '',
+          group_name: grp?.name ?? '',
+          mode: sess?.mode ?? 'self_paced',
+          status: sess?.status ?? 'finished',
+          total_questions: total,
+          answered_count: ans.length,
+          correct_count: correct,
+          accuracy_pct: total > 0 ? Math.round((correct / total) * 100) : 0,
+          total_points: ans.reduce((acc, a) => acc + a.points_earned, 0),
+          joined_at: p.joined_at,
+        };
+      })
+      .sort((a, b) => Date.parse(b.joined_at) - Date.parse(a.joined_at));
+
+    const practiceHistory: StudentPracticeHistoryItem[] = (store.practiceRuns ?? [])
+      .filter((r) => prof.linked_practice_ids.includes(r.id))
+      .map((r) => ({
+        id: r.id,
+        quiz_id: r.quiz_id,
+        quiz_title: r.quiz_title,
+        quiz_subject: r.quiz_subject,
+        total_questions: r.total_questions,
+        answered_count: r.answered_count,
+        correct_count: r.correct_count,
+        accuracy_pct: r.accuracy_pct,
+        elapsed_sec: r.elapsed_sec,
+        timed: r.timed,
+        is_retry_wrong: r.is_retry_wrong,
+        created_at: r.created_at,
+      }));
+
+    const liveHistory: StudentLiveHistoryItem[] = (store.livePlayers ?? [])
+      .filter((lp) => prof.linked_live_ids.includes(lp.id))
+      .map((lp) => {
+        const game = (store.liveGames ?? []).find((g) => g.id === lp.game_id);
+        const quiz = game ? store.quizzes.find((q) => q.id === game.quiz_id) : null;
+        const gamePlayers = (store.livePlayers ?? [])
+          .filter((x) => x.game_id === lp.game_id)
+          .sort((a, b) => b.score - a.score || Date.parse(a.joined_at) - Date.parse(b.joined_at));
+        const rank = Math.max(1, gamePlayers.findIndex((x) => x.id === lp.id) + 1);
+        const ans = (store.liveAnswers ?? []).filter(
+          (a) => a.player_id === lp.id && a.game_id === lp.game_id
+        );
+        const correct = ans.filter((a) => a.is_correct).length;
+        return {
+          player_id: lp.id,
+          game_id: lp.game_id,
+          game_title: game?.title ?? 'Live Arena',
+          quiz_subject: quiz?.subject ?? '',
+          nickname: lp.nickname,
+          score: lp.score,
+          rank,
+          total_players: gamePlayers.length,
+          answered_count: ans.length,
+          correct_count: correct,
+          accuracy_pct: ans.length > 0 ? Math.round((correct / ans.length) * 100) : 0,
+          phase: game?.phase ?? 'final',
+          joined_at: lp.joined_at,
+        };
+      })
+      .sort((a, b) => Date.parse(b.joined_at) - Date.parse(a.joined_at));
+
+    const certs = loadDemoCertificates()
+      .filter(
+        (c) =>
+          c.status === 'valid' &&
+          c.recipient_name.trim().toLowerCase() === prof.full_name.trim().toLowerCase()
+      )
+      .map((c) => ({
+        serial: c.serial,
+        template: c.template,
+        place: c.place,
+        subject: c.subject,
+        score: c.score,
+        grade: c.grade,
+        issue_date: c.issue_date,
+        group_name: c.group_name,
+        created_at: c.created_at,
+      }));
+
+    return {
+      authenticated: true,
+      dbReady: true,
+      profile: publicProfile,
+      summary: {
+        otp_count: otpHistory.length,
+        otp_avg_accuracy:
+          otpHistory.length > 0
+            ? Math.round(otpHistory.reduce((a, x) => a + x.accuracy_pct, 0) / otpHistory.length)
+            : 0,
+        practice_count: practiceHistory.length,
+        practice_questions: practiceHistory.reduce((a, x) => a + x.answered_count, 0),
+        practice_avg_accuracy:
+          practiceHistory.length > 0
+            ? Math.round(
+                practiceHistory.reduce((a, x) => a + x.accuracy_pct, 0) / practiceHistory.length
+              )
+            : 0,
+        live_count: liveHistory.length,
+        live_podiums: liveHistory.filter((l) => l.rank <= 3 && l.score > 0).length,
+        live_best_score: liveHistory.reduce((m, l) => Math.max(m, l.score), 0),
+        certificates_count: certs.length,
+      },
+      otp_history: otpHistory,
+      practice_history: practiceHistory,
+      live_history: liveHistory,
+      certificates: certs,
+    };
+  },
+
+  async attachStudentActivity(
+    kind: 'otp' | 'live',
+    targetId: string,
+    _accessToken: string
+  ): Promise<boolean> {
+    const token = readStudentSessionToken();
+    if (!token || !targetId) return false;
+    const ds = loadDemoStudents();
+    const sid = ds.sessions[token];
+    const prof = sid ? ds.profiles.find((p) => p.id === sid && p.is_active) : null;
+    if (!prof) return false;
+    if (kind === 'otp' && !prof.linked_otp_ids.includes(targetId)) {
+      prof.linked_otp_ids.push(targetId);
+    } else if (kind === 'live' && !prof.linked_live_ids.includes(targetId)) {
+      prof.linked_live_ids.push(targetId);
+    }
+    saveDemoStudents(ds);
+    return true;
+  },
+
+  async adminListStudentProfiles(): Promise<{
+    items: AdminStudentProfileRow[];
+    dbReady: boolean;
+  }> {
+    const ds = loadDemoStudents();
+    const store = loadStore();
+    return {
+      dbReady: true,
+      items: ds.profiles.map((p) => {
+        const grp = p.group_id ? store.groups.find((g) => g.id === p.group_id) : null;
+        return {
+          id: p.id,
+          student_code: p.student_code,
+          full_name: p.full_name,
+          group_id: p.group_id,
+          group_name: grp?.name ?? p.group_name,
+          group_code: grp?.code ?? '',
+          source: p.source,
+          has_pin: Boolean(p.pin),
+          is_active: p.is_active,
+          last_login_at: p.last_login_at,
+          created_at: p.created_at,
+          otp_count: p.linked_otp_ids.length,
+          practice_count: p.linked_practice_ids.length,
+          live_count: p.linked_live_ids.length,
+        };
+      }),
+    };
+  },
+
+  async adminSyncRosterToStudentProfiles(
+    groupId?: string | null
+  ): Promise<{ created_count: number }> {
+    const ds = loadDemoStudents();
+    const store = loadStore();
+    let created = 0;
+    const nowIso = new Date().toISOString();
+    for (const r of store.groupRoster ?? []) {
+      if (groupId && r.group_id !== groupId) continue;
+      const grp = store.groups.find((g) => g.id === r.group_id);
+      let code = normalizeStudentCodeInput(r.student_identifier ?? '');
+      if (code.length < 3) {
+        let seq = 1;
+        const prefix = (grp?.code ?? 'ST').replace(/[^A-Za-z0-9]/g, '').toUpperCase() || 'ST';
+        do {
+          code = `${prefix}-${String(seq).padStart(2, '0')}`;
+          seq += 1;
+        } while (ds.profiles.some((p) => p.student_code === code));
+        r.student_identifier = code;
+      }
+      if (!ds.profiles.some((p) => p.student_code === code)) {
+        ds.profiles.unshift({
+          id: uid(),
+          student_code: code,
+          full_name: r.full_name,
+          group_id: r.group_id,
+          group_name: grp?.name ?? '',
+          source: 'roster',
+          pin: null,
+          is_active: true,
+          created_at: nowIso,
+          last_login_at: null,
+          linked_otp_ids: [],
+          linked_live_ids: [],
+          linked_practice_ids: [],
+        });
+        created += 1;
+      }
+    }
+    saveStore(store);
+    saveDemoStudents(ds);
+    return { created_count: created };
+  },
+
+  async adminCreateStudentProfile(input: {
+    studentCode: string;
+    fullName: string;
+    groupId?: string | null;
+    pin?: string | null;
+  }): Promise<{ id: string; student_code: string; full_name: string }> {
+    const clean = normalizeStudentCodeInput(input.studentCode);
+    const name = input.fullName.trim();
+    const pin = input.pin?.trim() || null;
+    if (clean.length < 3) throw new Error('INVALID_STUDENT_CODE');
+    if (name.length < 2) throw new Error('INVALID_STUDENT_NAME');
+    if (pin && !/^[0-9]{4,6}$/.test(pin)) throw new Error('INVALID_STUDENT_PIN');
+    const ds = loadDemoStudents();
+    if (ds.profiles.some((p) => p.student_code === clean)) throw new Error('STUDENT_CODE_TAKEN');
+    const store = loadStore();
+    const grp = input.groupId ? store.groups.find((g) => g.id === input.groupId) : null;
+    const prof: DemoStudentProfile = {
+      id: uid(),
+      student_code: clean,
+      full_name: name,
+      group_id: grp?.id ?? null,
+      group_name: grp?.name ?? '',
+      source: 'roster',
+      pin,
+      is_active: true,
+      created_at: new Date().toISOString(),
+      last_login_at: null,
+      linked_otp_ids: [],
+      linked_live_ids: [],
+      linked_practice_ids: [],
+    };
+    ds.profiles.unshift(prof);
+    saveDemoStudents(ds);
+    return { id: prof.id, student_code: prof.student_code, full_name: prof.full_name };
+  },
+
+  async adminResetStudentPin(
+    studentId: string,
+    newPin?: string | null
+  ): Promise<{ has_pin: boolean }> {
+    const ds = loadDemoStudents();
+    const prof = ds.profiles.find((p) => p.id === studentId);
+    if (!prof) return { has_pin: false };
+    const clean = newPin?.trim() || null;
+    if (clean && !/^[0-9]{4,6}$/.test(clean)) throw new Error('INVALID_STUDENT_PIN');
+    prof.pin = clean;
+    for (const tok of Object.keys(ds.sessions)) {
+      if (ds.sessions[tok] === studentId) delete ds.sessions[tok];
+    }
+    saveDemoStudents(ds);
+    return { has_pin: Boolean(prof.pin) };
+  },
+
+  async adminUpdateStudentProfile(
+    studentId: string,
+    updates: {
+      fullName?: string;
+      groupId?: string | null;
+      clearGroup?: boolean;
+      isActive?: boolean;
+      source?: StudentProfileSource;
+    }
+  ): Promise<void> {
+    const ds = loadDemoStudents();
+    const prof = ds.profiles.find((p) => p.id === studentId);
+    if (!prof) return;
+    const store = loadStore();
+    if (updates.fullName && updates.fullName.trim().length >= 2) {
+      prof.full_name = updates.fullName.trim();
+    }
+    if (updates.clearGroup) {
+      prof.group_id = null;
+      prof.group_name = '';
+    } else if (updates.groupId) {
+      const grp = store.groups.find((g) => g.id === updates.groupId);
+      if (grp) {
+        prof.group_id = grp.id;
+        prof.group_name = grp.name;
+      }
+    }
+    if (typeof updates.isActive === 'boolean') {
+      prof.is_active = updates.isActive;
+      if (!updates.isActive) {
+        for (const tok of Object.keys(ds.sessions)) {
+          if (ds.sessions[tok] === studentId) delete ds.sessions[tok];
+        }
+      }
+    }
+    if (updates.source) prof.source = updates.source;
+    saveDemoStudents(ds);
+  },
+
+  async adminDeleteStudentProfile(studentId: string): Promise<void> {
+    const ds = loadDemoStudents();
+    ds.profiles = ds.profiles.filter((p) => p.id !== studentId);
+    for (const tok of Object.keys(ds.sessions)) {
+      if (ds.sessions[tok] === studentId) delete ds.sessions[tok];
+    }
+    saveDemoStudents(ds);
+  },
 };
+
+const DEMO_STUDENTS_KEY = 'cspu_finals_demo_students_v1';
+
+interface DemoStudentProfile {
+  id: string;
+  student_code: string;
+  full_name: string;
+  group_id: string | null;
+  group_name: string;
+  source: StudentProfileSource;
+  pin: string | null;
+  is_active: boolean;
+  created_at: string;
+  last_login_at: string | null;
+  linked_otp_ids: string[];
+  linked_live_ids: string[];
+  linked_practice_ids: string[];
+}
+
+interface DemoStudentsStore {
+  profiles: DemoStudentProfile[];
+  sessions: Record<string, string>;
+}
+
+function loadDemoStudents(): DemoStudentsStore {
+  try {
+    const raw = localStorage.getItem(DEMO_STUDENTS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as DemoStudentsStore;
+      if (Array.isArray(parsed.profiles)) {
+        return { profiles: parsed.profiles, sessions: parsed.sessions ?? {} };
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return { profiles: [], sessions: {} };
+}
+
+function saveDemoStudents(ds: DemoStudentsStore): void {
+  try {
+    localStorage.setItem(DEMO_STUDENTS_KEY, JSON.stringify(ds));
+  } catch {
+    // ignore
+  }
+}
+
+function toPublicDemoStudent(p: DemoStudentProfile): StudentProfile {
+  return {
+    id: p.id,
+    student_code: p.student_code,
+    full_name: p.full_name,
+    group_id: p.group_id,
+    group_name: p.group_name,
+    source: p.source,
+    created_at: p.created_at,
+    last_login_at: p.last_login_at,
+  };
+}
 
 interface DemoGatesStore {
   pin: string | null;

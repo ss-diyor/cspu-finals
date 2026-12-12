@@ -7,6 +7,7 @@ import type {
   AdminSecurityGatesState,
   AdminSecurityStatus,
   AdminSessionMonitorData,
+  AdminStudentProfileRow,
   AdminUser,
   AnnouncementBannerConfig,
   BackupRestoreReport,
@@ -37,6 +38,7 @@ import type {
   LiveJoinResult,
   OpenPracticeRun,
   OtpCode,
+  PublicGroupOption,
   PublicQuizPracticeBundle,
   PublicQuizSummary,
   Question,
@@ -48,6 +50,10 @@ import type {
   SessionMode,
   SessionStatistics,
   SiteAppearanceConfig,
+  StudentAuthResult,
+  StudentCodeLookupResult,
+  StudentDashboardData,
+  StudentProfileSource,
   StudentSessionState,
   SubmitContactInput,
   SubmitContactResult,
@@ -278,6 +284,47 @@ export interface QuizService {
     token: string,
     action: 'approve' | 'deny'
   ): Promise<DiscordLoginApprovalDecision>;
+
+  // Student Profiles & Unified Results Cabinet (Migration 029)
+  listPublicGroupsForStudent(): Promise<PublicGroupOption[]>;
+  studentLookupCode(studentCode: string): Promise<StudentCodeLookupResult>;
+  studentRegisterOrActivate(input: {
+    studentCode: string;
+    pin: string;
+    fullName?: string;
+    groupId?: string | null;
+  }): Promise<StudentAuthResult>;
+  studentLoginWithPin(studentCode: string, pin: string): Promise<StudentAuthResult>;
+  studentLogout(): Promise<void>;
+  studentChangePin(currentPin: string, newPin: string): Promise<void>;
+  getStudentDashboard(): Promise<StudentDashboardData>;
+  attachStudentActivity(
+    kind: 'otp' | 'live',
+    targetId: string,
+    accessToken: string
+  ): Promise<boolean>;
+
+  // Admin Student Profile Directory & Controls
+  adminListStudentProfiles(): Promise<{ items: AdminStudentProfileRow[]; dbReady: boolean }>;
+  adminSyncRosterToStudentProfiles(groupId?: string | null): Promise<{ created_count: number }>;
+  adminCreateStudentProfile(input: {
+    studentCode: string;
+    fullName: string;
+    groupId?: string | null;
+    pin?: string | null;
+  }): Promise<{ id: string; student_code: string; full_name: string }>;
+  adminResetStudentPin(studentId: string, newPin?: string | null): Promise<{ has_pin: boolean }>;
+  adminUpdateStudentProfile(
+    studentId: string,
+    updates: {
+      fullName?: string;
+      groupId?: string | null;
+      clearGroup?: boolean;
+      isActive?: boolean;
+      source?: StudentProfileSource;
+    }
+  ): Promise<void>;
+  adminDeleteStudentProfile(studentId: string): Promise<void>;
 }
 
 export const quizService: QuizService = isSupabaseConfigured ? supabaseService : demoService;

@@ -77,6 +77,7 @@ export const AdminCommandPalette: React.FC<AdminCommandPaletteProps> = ({
     const tabs: Array<{ id: AdminNavSection; label: string }> = [
       { id: 'overview', label: t.admin.navOverview },
       { id: 'groups', label: t.admin.navGroups },
+      { id: 'students', label: t.admin.navStudents },
       { id: 'quizzes', label: t.admin.navQuizzes },
       { id: 'sessions', label: t.admin.navSessions },
       { id: 'practice_stats', label: t.admin.navPracticeStats },

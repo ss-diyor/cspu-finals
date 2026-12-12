@@ -25,6 +25,13 @@ import {
   normalizeDiscordConfig,
 } from '../lib/discord';
 import { normalizeCertificateSerial } from '../lib/certificateVerify';
+import {
+  clearStudentSession,
+  normalizeStudentCodeInput,
+  readStudentSessionToken,
+  updateCachedStudentProfile,
+  writeStudentSession,
+} from '../lib/studentAuth';
 import type {
   AdminAuditCategory,
   AdminAuditListResult,
@@ -35,6 +42,7 @@ import type {
   AdminSecurityGatesState,
   AdminSecurityStatus,
   AdminSessionMonitorData,
+  AdminStudentProfileRow,
   AdminTrustedDevice,
   AdminUser,
   AnnouncementBannerConfig,
@@ -68,6 +76,7 @@ import type {
   OpenPracticeRun,
   OptionVoteSummary,
   OtpCode,
+  PublicGroupOption,
   PublicQuizPracticeBundle,
   PublicQuizSummary,
   Question,
@@ -79,6 +88,15 @@ import type {
   SessionMode,
   SessionStatistics,
   SiteAppearanceConfig,
+  StudentAuthResult,
+  StudentCertificateItem,
+  StudentCodeLookupResult,
+  StudentDashboardData,
+  StudentLiveHistoryItem,
+  StudentOtpHistoryItem,
+  StudentPracticeHistoryItem,
+  StudentProfile,
+  StudentProfileSource,
   StudentSessionState,
   SubmitContactInput,
   SubmitContactResult,
@@ -2031,19 +2049,54 @@ export const supabaseService: QuizService = {
 
     try {
       const client = requireClient();
-      const { error } = await client.rpc('record_open_practice_run', {
-        p_quiz_id: input.quiz_id,
-        p_quiz_title: input.quiz_title,
-        p_quiz_subject: input.quiz_subject,
-        p_total_questions: total,
-        p_answered_count: localEntry.answered_count,
-        p_correct_count: correct,
-        p_elapsed_sec: localEntry.elapsed_sec,
-        p_timed: localEntry.timed,
-        p_is_retry_wrong: localEntry.is_retry_wrong,
-        p_selected_variants: localEntry.selected_variants,
-      });
-      if (error) {
+      const studentToken = readStudentSessionToken();
+      let rpcErr: { code?: string; message?: string } | null = null;
+      if (studentToken) {
+        const resV2 = await client.rpc('record_open_practice_run_v2', {
+          p_quiz_id: input.quiz_id,
+          p_quiz_title: input.quiz_title,
+          p_quiz_subject: input.quiz_subject,
+          p_total_questions: total,
+          p_answered_count: localEntry.answered_count,
+          p_correct_count: correct,
+          p_elapsed_sec: localEntry.elapsed_sec,
+          p_timed: localEntry.timed,
+          p_is_retry_wrong: localEntry.is_retry_wrong,
+          p_selected_variants: localEntry.selected_variants,
+          p_student_session_token: studentToken,
+        });
+        rpcErr = resV2.error;
+        if (rpcErr && (rpcErr.code === '42883' || rpcErr.code === 'PGRST202')) {
+          const fallback = await client.rpc('record_open_practice_run', {
+            p_quiz_id: input.quiz_id,
+            p_quiz_title: input.quiz_title,
+            p_quiz_subject: input.quiz_subject,
+            p_total_questions: total,
+            p_answered_count: localEntry.answered_count,
+            p_correct_count: correct,
+            p_elapsed_sec: localEntry.elapsed_sec,
+            p_timed: localEntry.timed,
+            p_is_retry_wrong: localEntry.is_retry_wrong,
+            p_selected_variants: localEntry.selected_variants,
+          });
+          rpcErr = fallback.error;
+        }
+      } else {
+        const resV1 = await client.rpc('record_open_practice_run', {
+          p_quiz_id: input.quiz_id,
+          p_quiz_title: input.quiz_title,
+          p_quiz_subject: input.quiz_subject,
+          p_total_questions: total,
+          p_answered_count: localEntry.answered_count,
+          p_correct_count: correct,
+          p_elapsed_sec: localEntry.elapsed_sec,
+          p_timed: localEntry.timed,
+          p_is_retry_wrong: localEntry.is_retry_wrong,
+          p_selected_variants: localEntry.selected_variants,
+        });
+        rpcErr = resV1.error;
+      }
+      if (rpcErr) {
         appendLocalPracticeRun(localEntry);
       }
     } catch {
@@ -2992,6 +3045,305 @@ export const supabaseService: QuizService = {
     });
     if (error) throw new Error(error.message);
     return (data ?? { ok: false, reason: 'UNKNOWN' }) as DiscordLoginApprovalDecision;
+  },
+
+  // ==========================================================================
+  // Student Profiles & Unified Results Cabinet (Migration 029)
+  // ==========================================================================
+  async listPublicGroupsForStudent(): Promise<PublicGroupOption[]> {
+    const client = requireClient();
+    const { data, error } = await client.rpc('list_public_groups_for_student');
+    if (error || !Array.isArray(data)) return [];
+    return data as PublicGroupOption[];
+  },
+
+  async studentLookupCode(studentCode: string): Promise<StudentCodeLookupResult> {
+    const client = requireClient();
+    const clean = normalizeStudentCodeInput(studentCode);
+    const { data, error } = await client.rpc('student_lookup_code', {
+      p_student_code: clean,
+    });
+    if (error) {
+      if (error.code === '42883' || error.code === 'PGRST202') {
+        throw new Error('STUDENT_PROFILES_MIGRATION_REQUIRED');
+      }
+      throw new Error(error.message);
+    }
+    return data as StudentCodeLookupResult;
+  },
+
+  async studentRegisterOrActivate(input: {
+    studentCode: string;
+    pin: string;
+    fullName?: string;
+    groupId?: string | null;
+  }): Promise<StudentAuthResult> {
+    const client = requireClient();
+    const clean = normalizeStudentCodeInput(input.studentCode);
+    const { data, error } = await client.rpc('student_register_or_activate', {
+      p_student_code: clean,
+      p_pin: input.pin.trim(),
+      p_full_name: input.fullName?.trim() || null,
+      p_group_id: input.groupId || null,
+      p_device_label: detectDeviceSummary().userAgentShort,
+    });
+    if (error) {
+      if (error.code === '42883' || error.code === 'PGRST202') {
+        throw new Error('STUDENT_PROFILES_MIGRATION_REQUIRED');
+      }
+      throw new Error(error.message);
+    }
+    const res = data as StudentAuthResult;
+    writeStudentSession(res.token, res.profile);
+    return res;
+  },
+
+  async studentLoginWithPin(studentCode: string, pin: string): Promise<StudentAuthResult> {
+    const client = requireClient();
+    const clean = normalizeStudentCodeInput(studentCode);
+    const { data, error } = await client.rpc('student_login_with_pin', {
+      p_student_code: clean,
+      p_pin: pin.trim(),
+      p_device_label: detectDeviceSummary().userAgentShort,
+    });
+    if (error) {
+      if (error.code === '42883' || error.code === 'PGRST202') {
+        throw new Error('STUDENT_PROFILES_MIGRATION_REQUIRED');
+      }
+      throw new Error(error.message);
+    }
+    const res = data as StudentAuthResult;
+    writeStudentSession(res.token, res.profile);
+    return res;
+  },
+
+  async studentLogout(): Promise<void> {
+    const token = readStudentSessionToken();
+    clearStudentSession();
+    if (!token) return;
+    try {
+      const client = requireClient();
+      await client.rpc('student_logout', { p_session_token: token });
+    } catch {
+      // non-blocking
+    }
+  },
+
+  async studentChangePin(currentPin: string, newPin: string): Promise<void> {
+    const token = readStudentSessionToken();
+    if (!token) throw new Error('STUDENT_SESSION_EXPIRED');
+    const client = requireClient();
+    const { error } = await client.rpc('student_change_pin', {
+      p_session_token: token,
+      p_current_pin: currentPin.trim(),
+      p_new_pin: newPin.trim(),
+    });
+    if (error) throw new Error(error.message);
+  },
+
+  async getStudentDashboard(): Promise<StudentDashboardData> {
+    const emptySummary = {
+      otp_count: 0,
+      otp_avg_accuracy: 0,
+      practice_count: 0,
+      practice_questions: 0,
+      practice_avg_accuracy: 0,
+      live_count: 0,
+      live_podiums: 0,
+      live_best_score: 0,
+      certificates_count: 0,
+    };
+    const token = readStudentSessionToken();
+    if (!token) {
+      return {
+        authenticated: false,
+        dbReady: true,
+        profile: null,
+        summary: emptySummary,
+        otp_history: [],
+        practice_history: [],
+        live_history: [],
+        certificates: [],
+      };
+    }
+
+    const client = requireClient();
+    const { data, error } = await client.rpc('get_student_dashboard', {
+      p_session_token: token,
+    });
+    if (error) {
+      if (error.code === '42883' || error.code === 'PGRST202') {
+        return {
+          authenticated: false,
+          dbReady: false,
+          profile: null,
+          summary: emptySummary,
+          otp_history: [],
+          practice_history: [],
+          live_history: [],
+          certificates: [],
+        };
+      }
+      throw new Error(error.message);
+    }
+
+    const rec = (data ?? {}) as {
+      authenticated?: boolean;
+      profile?: StudentProfile | null;
+      summary?: StudentDashboardData['summary'];
+      otp_history?: StudentOtpHistoryItem[];
+      practice_history?: StudentPracticeHistoryItem[];
+      live_history?: StudentLiveHistoryItem[];
+      certificates?: StudentCertificateItem[];
+    };
+
+    if (!rec.authenticated || !rec.profile) {
+      clearStudentSession();
+      return {
+        authenticated: false,
+        dbReady: true,
+        profile: null,
+        summary: emptySummary,
+        otp_history: [],
+        practice_history: [],
+        live_history: [],
+        certificates: [],
+      };
+    }
+
+    updateCachedStudentProfile(rec.profile);
+
+    return {
+      authenticated: true,
+      dbReady: true,
+      profile: rec.profile,
+      summary: { ...emptySummary, ...(rec.summary ?? {}) },
+      otp_history: Array.isArray(rec.otp_history) ? rec.otp_history : [],
+      practice_history: Array.isArray(rec.practice_history) ? rec.practice_history : [],
+      live_history: Array.isArray(rec.live_history) ? rec.live_history : [],
+      certificates: Array.isArray(rec.certificates) ? rec.certificates : [],
+    };
+  },
+
+  async attachStudentActivity(
+    kind: 'otp' | 'live',
+    targetId: string,
+    accessToken: string
+  ): Promise<boolean> {
+    const token = readStudentSessionToken();
+    if (!token || !targetId || !accessToken) return false;
+    try {
+      const client = requireClient();
+      const { data, error } = await client.rpc('attach_student_activity', {
+        p_session_token: token,
+        p_kind: kind,
+        p_target_id: targetId,
+        p_access_token: accessToken,
+      });
+      return !error && data === true;
+    } catch {
+      return false;
+    }
+  },
+
+  async adminListStudentProfiles(): Promise<{
+    items: AdminStudentProfileRow[];
+    dbReady: boolean;
+  }> {
+    const client = requireClient();
+    const { data, error } = await client.rpc('admin_list_student_profiles');
+    if (error) {
+      if (error.code === '42883' || error.code === 'PGRST202') {
+        return { items: [], dbReady: false };
+      }
+      throw new Error(error.message);
+    }
+    return {
+      items: Array.isArray(data) ? (data as AdminStudentProfileRow[]) : [],
+      dbReady: true,
+    };
+  },
+
+  async adminSyncRosterToStudentProfiles(
+    groupId?: string | null
+  ): Promise<{ created_count: number }> {
+    const client = requireClient();
+    const { data, error } = await client.rpc('admin_sync_roster_to_student_profiles', {
+      p_group_id: groupId ?? null,
+    });
+    if (error) {
+      if (error.code === '42883' || error.code === 'PGRST202') {
+        throw new Error('STUDENT_PROFILES_MIGRATION_REQUIRED');
+      }
+      throw new Error(error.message);
+    }
+    const rec = (data ?? {}) as { created_count?: number };
+    return { created_count: Number(rec.created_count ?? 0) };
+  },
+
+  async adminCreateStudentProfile(input: {
+    studentCode: string;
+    fullName: string;
+    groupId?: string | null;
+    pin?: string | null;
+  }): Promise<{ id: string; student_code: string; full_name: string }> {
+    const client = requireClient();
+    const { data, error } = await client.rpc('admin_create_student_profile', {
+      p_student_code: normalizeStudentCodeInput(input.studentCode),
+      p_full_name: input.fullName.trim(),
+      p_group_id: input.groupId ?? null,
+      p_pin: input.pin?.trim() || null,
+    });
+    if (error) {
+      if (error.code === '42883' || error.code === 'PGRST202') {
+        throw new Error('STUDENT_PROFILES_MIGRATION_REQUIRED');
+      }
+      throw new Error(error.message);
+    }
+    return data as { id: string; student_code: string; full_name: string };
+  },
+
+  async adminResetStudentPin(
+    studentId: string,
+    newPin?: string | null
+  ): Promise<{ has_pin: boolean }> {
+    const client = requireClient();
+    const { data, error } = await client.rpc('admin_reset_student_pin', {
+      p_student_id: studentId,
+      p_new_pin: newPin?.trim() || null,
+    });
+    if (error) throw new Error(error.message);
+    return { has_pin: Boolean((data as { has_pin?: boolean } | null)?.has_pin) };
+  },
+
+  async adminUpdateStudentProfile(
+    studentId: string,
+    updates: {
+      fullName?: string;
+      groupId?: string | null;
+      clearGroup?: boolean;
+      isActive?: boolean;
+      source?: StudentProfileSource;
+    }
+  ): Promise<void> {
+    const client = requireClient();
+    const { error } = await client.rpc('admin_update_student_profile', {
+      p_student_id: studentId,
+      p_full_name: updates.fullName?.trim() || null,
+      p_group_id: updates.groupId ?? null,
+      p_clear_group: Boolean(updates.clearGroup),
+      p_is_active: typeof updates.isActive === 'boolean' ? updates.isActive : null,
+      p_source: updates.source ?? null,
+    });
+    if (error) throw new Error(error.message);
+  },
+
+  async adminDeleteStudentProfile(studentId: string): Promise<void> {
+    const client = requireClient();
+    const { error } = await client.rpc('admin_delete_student_profile', {
+      p_student_id: studentId,
+    });
+    if (error) throw new Error(error.message);
   },
 };
 

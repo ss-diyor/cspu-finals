@@ -15,6 +15,7 @@ import { BackupRestoreModal } from '../../components/BackupRestoreModal';
 export type AdminNavSection =
   | 'overview'
   | 'groups'
+  | 'students'
   | 'quizzes'
   | 'sessions'
   | 'practice_stats'

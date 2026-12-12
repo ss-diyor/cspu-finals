@@ -10,6 +10,7 @@ import { quizService } from '../../services/quizService';
 import { AdminOverviewTab, type AdminNavSection } from './AdminOverviewTab';
 import { GroupsTab } from './GroupsTab';
 import { GroupDetailView } from './GroupDetailView';
+import { StudentsTab } from './StudentsTab';
 import { QuizzesTab } from './QuizzesTab';
 import { QuizEditorView } from './QuizEditorView';
 import { SessionsTab } from './SessionsTab';
@@ -39,6 +40,7 @@ type AdminView =
   | { tab: 'overview' }
   | { tab: 'groups' }
   | { tab: 'group_detail'; group: Group }
+  | { tab: 'students' }
   | { tab: 'quizzes' }
   | { tab: 'quiz_editor'; quizId: string }
   | { tab: 'sessions' }
@@ -248,7 +250,9 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       ? 'overview'
       : view.tab === 'groups' || view.tab === 'group_detail'
         ? 'groups'
-        : view.tab === 'quizzes' || view.tab === 'quiz_editor'
+        : view.tab === 'students'
+          ? 'students'
+          : view.tab === 'quizzes' || view.tab === 'quiz_editor'
           ? 'quizzes'
           : view.tab === 'practice_stats'
             ? 'practice_stats'
@@ -273,6 +277,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
   const navItems: AdminNavItemDef[] = [
     { id: 'overview', label: t.admin.navOverview },
     { id: 'groups', label: t.admin.navGroups },
+    { id: 'students', label: t.admin.navStudents },
     { id: 'quizzes', label: t.admin.navQuizzes },
     { id: 'sessions', label: t.admin.navSessions },
     { id: 'practice_stats', label: t.admin.navPracticeStats },
@@ -341,6 +346,8 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       {view.tab === 'groups' && (
         <GroupsTab onSelectGroup={(group) => setView({ tab: 'group_detail', group })} />
       )}
+
+      {view.tab === 'students' && <StudentsTab />}
 
       {view.tab === 'group_detail' && (
         <GroupDetailView
