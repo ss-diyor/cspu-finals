@@ -1051,6 +1051,26 @@ html.dark .lg-header-bar {
   background-color: rgba(17, 20, 26, 0.74);
 }
 
+.lg-popover-menu {
+  background-color: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(24px) saturate(190%);
+  -webkit-backdrop-filter: blur(24px) saturate(190%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 14px 36px rgba(24, 26, 31, 0.14),
+    0 2px 6px rgba(24, 26, 31, 0.06);
+  border: 1px solid rgba(24, 26, 31, 0.07);
+}
+
+html.dark .lg-popover-menu {
+  background-color: rgba(25, 30, 39, 0.94);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 18px 40px rgba(0, 0, 0, 0.52),
+    0 2px 8px rgba(0, 0, 0, 0.32);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
 .lg-dock {
   position: relative;
   isolation: isolate;
