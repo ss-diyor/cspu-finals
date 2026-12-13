@@ -14,6 +14,7 @@ import { readCachedStudentProfile } from '../lib/studentAuth';
 import { BrandLogo } from '../components/BrandLogo';
 import { CspuAsciiLogo } from '../components/CspuAsciiLogo';
 import { DeviceDiagnosticsModal } from '../components/DeviceDiagnosticsModal';
+import { IsometricEcosystemSection } from '../components/IsometricEcosystemSection';
 import { SnowCapWrap } from '../components/SnowCap';
 import { normalizeImageUrl } from '../lib/imageUrl';
 
@@ -25,6 +26,7 @@ interface JoinPageProps {
   onOpenPracticeQuiz: (quizId: string) => void;
   onOpenAllPractice: () => void;
   onOpenLiveArena: (pin?: string) => void;
+  onOpenProfile: () => void;
   onOpenContact: () => void;
   onOpenPrivacy: () => void;
   onOpenTerms: () => void;
@@ -50,6 +52,7 @@ export const JoinPage: React.FC<JoinPageProps> = ({
   onOpenPracticeQuiz,
   onOpenAllPractice,
   onOpenLiveArena,
+  onOpenProfile,
   onOpenContact,
   onOpenPrivacy,
   onOpenTerms,
@@ -325,127 +328,16 @@ export const JoinPage: React.FC<JoinPageProps> = ({
         </div>
       </section>
 
-      {/* CORE MODULES (adapts cleanly to Exam Focus Mode) */}
-      <section
-        className={`grid grid-cols-1 gap-4 sm:gap-5 ${
-          !hideOpenTests && !hideLiveArena
-            ? 'md:grid-cols-3'
-            : !hideOpenTests || !hideLiveArena
-              ? 'md:grid-cols-2'
-              : 'md:grid-cols-1'
-        }`}
-      >
-        <article className="sheet rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-5">
-          <div className="space-y-3">
-            <div className="w-10 h-10 rounded-xl bg-[#E7EEF6] text-[#1D3557] flex items-center justify-center">
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 24 24"
-                className="w-5 h-5"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.9"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <rect x="3" y="5" width="18" height="14" rx="2.5" />
-                <path d="M7 12h4" />
-                <path d="M15 12h2" />
-              </svg>
-            </div>
-            <h2 className="font-academic text-xl font-bold text-[#181A1F]">
-              {t.home.stageTabExam}
-            </h2>
-            <p className="text-sm text-[#4E5563] leading-relaxed">{t.join.lead}</p>
-          </div>
-          <SnowCapWrap variant="button" className="relative block w-full">
-            <button
-              type="button"
-              onClick={openOtpModal}
-              className="btn-secondary w-full min-h-[44px] text-sm font-semibold"
-            >
-              {t.home.ctaBtnOtp}
-            </button>
-          </SnowCapWrap>
-        </article>
-
-        {!hideOpenTests && (
-          <article className="sheet rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-5">
-            <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <div className="w-10 h-10 rounded-xl bg-[#E5F2EC] text-[#1F6B48] flex items-center justify-center">
-                  <svg
-                    aria-hidden="true"
-                    viewBox="0 0 24 24"
-                    className="w-5 h-5"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.9"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <path d="M12 3 3 7.5 12 12l9-4.5L12 3Z" />
-                    <path d="m3 12 9 4.5 9-4.5" />
-                    <path d="m3 16.5 9 4.5 9-4.5" />
-                  </svg>
-                </div>
-                {publicQuizzes.length > 0 && (
-                  <span className="font-mono-tabular text-[11px] font-bold px-2.5 py-1 rounded-full bg-[#E5F2EC] text-[#1F6B48]">
-                    {publicQuizzes.length}
-                  </span>
-                )}
-              </div>
-              <h2 className="font-academic text-xl font-bold text-[#181A1F]">
-                {t.home.stageTabPractice}
-              </h2>
-              <p className="text-sm text-[#4E5563] leading-relaxed">{t.practice.lead}</p>
-            </div>
-            <SnowCapWrap variant="button" className="relative block w-full">
-              <button
-                type="button"
-                onClick={onOpenAllPractice}
-                className="btn-secondary w-full min-h-[44px] text-sm font-semibold"
-              >
-                {t.app.openPractice}
-              </button>
-            </SnowCapWrap>
-          </article>
-        )}
-
-        {!hideLiveArena && (
-          <article className="sheet rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-5">
-            <div className="space-y-3">
-              <div className="w-10 h-10 rounded-xl bg-[#E7EEF6] text-[#1D3557] flex items-center justify-center">
-                <svg
-                  aria-hidden="true"
-                  viewBox="0 0 24 24"
-                  className="w-5 h-5"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.9"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M13 2 4.5 13h6.5L10 22l9.5-11h-6.5L13 2Z" />
-                </svg>
-              </div>
-              <h2 className="font-academic text-xl font-bold text-[#181A1F]">
-                {t.app.liveArena}
-              </h2>
-              <p className="text-sm text-[#4E5563] leading-relaxed">{t.live.joinLead}</p>
-            </div>
-            <SnowCapWrap variant="button" className="relative block w-full">
-              <button
-                type="button"
-                onClick={() => onOpenLiveArena()}
-                className="btn-secondary w-full min-h-[44px] text-sm font-semibold"
-              >
-                {t.home.ctaBtnArena}
-              </button>
-            </SnowCapWrap>
-          </article>
-        )}
-      </section>
+      {/* ANTIGRAVITY 3D ISOMETRIC ECOSYSTEM SHOWCASE (adapts cleanly to Exam Focus Mode) */}
+      <IsometricEcosystemSection
+        onOpenOtp={openOtpModal}
+        onOpenPractice={onOpenAllPractice}
+        onOpenLiveArena={() => onOpenLiveArena()}
+        onOpenProfile={onOpenProfile}
+        publicQuizCount={publicQuizzes.length}
+        hideOpenTests={hideOpenTests}
+        hideLiveArena={hideLiveArena}
+      />
 
       {/* REAL OPEN PRACTICE QUIZZES (ONLY WHEN AVAILABLE AND NOT HIDDEN) */}
       {!hideOpenTests && publicQuizzes.length > 0 && (

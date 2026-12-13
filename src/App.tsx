@@ -615,6 +615,7 @@ const AppShell: React.FC = () => {
               onOpenPracticeQuiz={handleOpenPracticeQuiz}
               onOpenAllPractice={() => navigate('practice')}
               onOpenLiveArena={handleOpenLiveArena}
+              onOpenProfile={() => navigate('profile')}
               onOpenContact={() => navigate('contact')}
               onOpenPrivacy={() => navigate('privacy')}
               onOpenTerms={() => navigate('terms')}

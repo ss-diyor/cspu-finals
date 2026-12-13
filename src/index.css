@@ -1227,6 +1227,203 @@ html.dark .ag-util-btn.is-open {
   }
 }
 
+/* ============================================================================
+   Antigravity 3D Isometric Ecosystem Showcase (Light + Dark + Brand Accents)
+   ============================================================================ */
+.ag-iso-section {
+  background-color: var(--bg-sheet);
+  border: 1px solid color-mix(in srgb, var(--accent) 18%, transparent);
+  box-shadow: var(--sheet-shadow);
+}
+
+html.dark .ag-iso-section {
+  border-color: color-mix(in srgb, var(--accent-soft) 20%, rgba(255, 255, 255, 0.08));
+}
+
+.ag-iso-header {
+  border-bottom: 1px solid color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+html.dark .ag-iso-header {
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+
+.ag-iso-viewport {
+  position: relative;
+  min-height: 360px;
+  perspective: 1400px;
+  overflow: hidden;
+  background-color: var(--bg-soft-paper);
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--accent) 10%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--accent) 10%, transparent) 1px, transparent 1px);
+  background-size: 46px 46px;
+  border-bottom: 1px solid color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+@media (min-width: 768px) {
+  .ag-iso-viewport {
+    min-height: 460px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .ag-iso-viewport {
+    min-height: 500px;
+    border-bottom: none;
+    border-right: 1px solid color-mix(in srgb, var(--accent) 16%, transparent);
+  }
+}
+
+html.dark .ag-iso-viewport {
+  background-color: var(--bg-inset);
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+.ag-iso-board {
+  display: grid;
+  gap: 16px;
+  width: 100%;
+  max-width: 470px;
+  transform-style: preserve-3d;
+  transition: transform 620ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (min-width: 768px) {
+  .ag-iso-board.is-isometric {
+    transform: rotateX(52deg) rotateZ(-34deg) scale(0.95);
+  }
+}
+
+.ag-iso-board.is-flat {
+  transform: rotateX(0deg) rotateZ(0deg) scale(1);
+}
+
+.ag-iso-tile {
+  position: relative;
+  padding: 20px 18px;
+  border-radius: 20px;
+  border: 1px solid color-mix(in srgb, var(--accent) 14%, rgba(255, 255, 255, 0.85));
+  background-color: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  transform-style: preserve-3d;
+  box-shadow:
+    0 14px 28px -10px rgba(24, 26, 31, 0.14),
+    -5px 8px 0 color-mix(in srgb, var(--accent) 22%, transparent);
+  transition: transform 340ms cubic-bezier(0.22, 1, 0.36, 1), border-color 220ms ease;
+}
+
+.ag-iso-board.is-flat .ag-iso-tile {
+  box-shadow: var(--sheet-shadow);
+}
+
+.ag-iso-tile:hover,
+.ag-iso-tile.is-selected {
+  transform: translateZ(34px) translateY(-6px);
+  border-color: var(--accent);
+}
+
+.ag-iso-board.is-flat .ag-iso-tile:hover,
+.ag-iso-board.is-flat .ag-iso-tile.is-selected {
+  transform: translateY(-5px);
+}
+
+html.dark .ag-iso-tile {
+  background-color: rgba(29, 35, 46, 0.90);
+  border-color: rgba(255, 255, 255, 0.10);
+  box-shadow:
+    0 16px 32px -10px rgba(0, 0, 0, 0.54),
+    -5px 8px 0 color-mix(in srgb, var(--accent) 34%, transparent);
+}
+
+html.dark .ag-iso-tile:hover,
+html.dark .ag-iso-tile.is-selected {
+  border-color: var(--accent-soft);
+}
+
+.ag-iso-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 12px;
+}
+
+.ag-iso-icon--accent {
+  background-color: var(--accent-wash);
+  color: var(--accent-text);
+}
+
+.ag-iso-icon--green {
+  background-color: var(--correct-wash);
+  color: var(--correct);
+}
+
+.ag-iso-icon--amber {
+  background-color: var(--warning-wash);
+  color: var(--warning);
+}
+
+.ag-iso-icon--navy {
+  background-color: var(--bg-subtle);
+  color: var(--ink-primary);
+}
+
+.ag-iso-inspector {
+  background-color: var(--bg-sheet);
+}
+
+.ag-iso-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 12px;
+  border-radius: 9999px;
+  background-color: var(--accent-wash);
+  color: var(--accent-text);
+}
+
+.ag-iso-spec-row {
+  background-color: var(--bg-subtle);
+  border: 1px solid color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+html.dark .ag-iso-spec-row {
+  border-color: rgba(255, 255, 255, 0.06);
+}
+
+.ag-iso-cta {
+  border-radius: 9999px;
+  background-color: var(--accent);
+  color: #ffffff;
+  box-shadow: 0 14px 28px -10px color-mix(in srgb, var(--accent) 52%, transparent);
+  transition: transform 200ms ease, background-color 180ms ease;
+}
+
+.ag-iso-cta:hover {
+  background-color: var(--accent-hover);
+  transform: translateY(-1px);
+}
+
+.ag-iso-cta:active {
+  transform: translateY(0) scale(0.99);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ag-iso-board,
+  .ag-iso-board.is-isometric,
+  .ag-iso-tile,
+  .ag-iso-cta {
+    transform: none !important;
+    transition: none !important;
+  }
+}
+
 .lg-popover-menu {
   background-color: rgba(255, 255, 255, 0.92);
   backdrop-filter: blur(24px) saturate(190%);
