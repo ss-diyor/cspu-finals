@@ -292,3 +292,34 @@ export function buildAdminGateBookmarkUrl(rawKey: string): string {
   if (!cleanKey) return `${origin}${ADMIN_PORTAL_PATH}`;
   return `${origin}${ADMIN_PORTAL_PATH}?key=${encodeURIComponent(cleanKey)}`;
 }
+
+const OAUTH_DENIED_FLASH_KEY = 'cspu_finals_admin_oauth_denied_v1';
+
+export function buildAdminOAuthRedirectUrl(): string {
+  const origin =
+    typeof window !== 'undefined' && /^https?:\/\//i.test(window.location.origin)
+      ? window.location.origin.replace(/\/+$/, '')
+      : 'https://cspu-finals.vercel.app';
+  return `${origin}${ADMIN_PORTAL_PATH}`;
+}
+
+export function setAdminOAuthDeniedFlash(): void {
+  try {
+    window.sessionStorage.setItem(OAUTH_DENIED_FLASH_KEY, '1');
+  } catch {
+    // ignore
+  }
+}
+
+export function consumeAdminOAuthDeniedFlash(): boolean {
+  try {
+    const val = window.sessionStorage.getItem(OAUTH_DENIED_FLASH_KEY);
+    if (val === '1') {
+      window.sessionStorage.removeItem(OAUTH_DENIED_FLASH_KEY);
+      return true;
+    }
+  } catch {
+    // ignore
+  }
+  return false;
+}

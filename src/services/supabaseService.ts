@@ -1,9 +1,11 @@
 import { supabase } from '../lib/supabase';
 import {
+  buildAdminOAuthRedirectUrl,
   clearDiscordApprovalPassedInSession,
   clearTrustedDeviceToken,
   isDiscordApprovalPassedInSession,
   readTrustedDeviceToken,
+  setAdminOAuthDeniedFlash,
   setEphemeralAdminSession,
   writeTrustedDeviceToken,
 } from '../lib/adminSecurity';
@@ -135,6 +137,14 @@ async function resolveVerifiedAdminUser(
     if (throwOnDenied) {
       throw new Error('ADMIN_ACCESS_DENIED');
     }
+    setAdminOAuthDeniedFlash();
+    void supabaseService.logAdminSignInAttempt({
+      email: rawUser.email ?? null,
+      action: 'signin_denied',
+      outcome: 'blocked',
+      reason: 'ADMIN_ACCESS_DENIED',
+      details: { provider: 'oauth' },
+    });
     return null;
   }
 
@@ -282,6 +292,24 @@ export const supabaseService: QuizService = {
         });
       }
       throw err;
+    }
+  },
+
+  async signInAdminWithGoogle(options?: { ephemeral?: boolean }): Promise<void> {
+    const client = requireClient();
+    const ephemeral = Boolean(options?.ephemeral);
+    setEphemeralAdminSession(ephemeral);
+    const { error } = await client.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo: buildAdminOAuthRedirectUrl(),
+        queryParams: {
+          prompt: 'select_account',
+        },
+      },
+    });
+    if (error) {
+      throw new Error(error.message);
     }
   },
 

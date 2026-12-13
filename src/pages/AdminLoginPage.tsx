@@ -6,6 +6,7 @@ import { ToggleSwitch } from '../components/ToggleSwitch';
 import { BrandLoader } from '../components/BrandLoader';
 import {
   ADMIN_IDLE_MINUTES,
+  consumeAdminOAuthDeniedFlash,
   consumeBookmarkGateKeyFromUrl,
   getLoginCooldownRemainingSec,
   hasPassedAccessGateInSession,
@@ -58,8 +59,36 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
   const requestedApprovalForUserRef = useRef<string | null>(null);
 
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [oauthLoading, setOauthLoading] = useState(false);
+  const [error, setError] = useState<string | null>(() => {
+    if (consumeAdminOAuthDeniedFlash()) return 'ADMIN_ACCESS_DENIED';
+    return null;
+  });
   const [cooldownSec, setCooldownSec] = useState<number>(getLoginCooldownRemainingSec);
+
+  useEffect(() => {
+    if (error === 'ADMIN_ACCESS_DENIED') {
+      setError(t.errors.ADMIN_ACCESS_DENIED);
+    }
+  }, [error, t.errors.ADMIN_ACCESS_DENIED]);
+
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const oauthErr = params.get('error_description') || params.get('error');
+      if (oauthErr) {
+        setError(oauthErr);
+        params.delete('error');
+        params.delete('error_code');
+        params.delete('error_description');
+        const nextQuery = params.toString();
+        const cleanUrl = `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}${window.location.hash}`;
+        window.history.replaceState({}, '', cleanUrl);
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
 
   useEffect(() => {
     if (ephemeralMode) {
@@ -253,6 +282,27 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
       setError(errorText(err));
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleGoogleLogin = async () => {
+    const rem = getLoginCooldownRemainingSec();
+    if (rem > 0) {
+      setCooldownSec(rem);
+      return;
+    }
+    setError(null);
+    setOauthLoading(true);
+    try {
+      await quizService.signInAdminWithGoogle({ ephemeral: ephemeralMode });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (msg.includes('OAUTH_DEMO_UNSUPPORTED')) {
+        setError(t.admin.googleDemoUnsupported);
+      } else {
+        setError(errorText(err));
+      }
+      setOauthLoading(false);
     }
   };
 
@@ -676,7 +726,7 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
 
           <button
             type="submit"
-            disabled={loading || cooldownSec > 0}
+            disabled={loading || oauthLoading || cooldownSec > 0}
             className="btn-primary w-full py-3"
           >
             {cooldownSec > 0
@@ -684,6 +734,41 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
               : loading
                 ? t.admin.loggingIn
                 : t.admin.loginButton}
+          </button>
+
+          <div className="flex items-center gap-3 py-0.5">
+            <div className="practice-divider flex-1" />
+            <span className="text-[11px] font-medium uppercase tracking-wider text-[#767D8A]">
+              {t.admin.loginOrDivider}
+            </span>
+            <div className="practice-divider flex-1" />
+          </div>
+
+          <button
+            type="button"
+            disabled={loading || oauthLoading || cooldownSec > 0}
+            onClick={() => void handleGoogleLogin()}
+            className="btn-secondary w-full py-3 text-sm inline-flex items-center justify-center gap-2.5"
+          >
+            <svg aria-hidden="true" viewBox="0 0 24 24" className="w-4 h-4 shrink-0">
+              <path
+                fill="#4285F4"
+                d="M23.49 12.27c0-.79-.07-1.55-.2-2.27H12v4.3h6.44a5.5 5.5 0 0 1-2.39 3.61v3h3.87c2.26-2.08 3.57-5.15 3.57-8.64Z"
+              />
+              <path
+                fill="#34A853"
+                d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3a7.17 7.17 0 0 1-10.67-3.76H1.39v3.09A12 12 0 0 0 12 24Z"
+              />
+              <path
+                fill="#FBBC05"
+                d="M5.39 14.33a7.21 7.21 0 0 1 0-4.66V6.58H1.39a12 12 0 0 0 0 10.84l4-3.09Z"
+              />
+              <path
+                fill="#EA4335"
+                d="M12 4.75c1.76 0 3.34.61 4.58 1.79l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.39 6.58l4 3.09A7.16 7.16 0 0 1 12 4.75Z"
+              />
+            </svg>
+            <span>{oauthLoading ? t.admin.loginWithGoogleBusy : t.admin.loginWithGoogle}</span>
           </button>
         </form>
       </div>

@@ -70,6 +70,7 @@ export interface QuizService {
   // Admin Auth & Security (Strict Whitelist + TOTP 2FA)
   getAdminUser(): Promise<AdminUser | null>;
   signInAdmin(email: string, password: string, options?: { ephemeral?: boolean }): Promise<AdminUser>;
+  signInAdminWithGoogle(options?: { ephemeral?: boolean }): Promise<void>;
   signOutAdmin(scope?: 'local' | 'global'): Promise<void>;
   onAuthChange(cb: (user: AdminUser | null) => void): () => void;
   verifyAdminMfa(factorId: string, code: string): Promise<AdminUser>;

@@ -636,6 +636,10 @@ export const demoService: QuizService = {
     return user;
   },
 
+  async signInAdminWithGoogle(): Promise<void> {
+    throw new Error('OAUTH_DEMO_UNSUPPORTED');
+  },
+
   async signOutAdmin(scope: 'local' | 'global' = 'local'): Promise<void> {
     const current = await this.getAdminUser();
     void this.logAdminSignInAttempt({
