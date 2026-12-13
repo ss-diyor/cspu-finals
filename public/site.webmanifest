@@ -1,0 +1,21 @@
+{
+  "name": "CSPU Finals",
+  "short_name": "CSPU Finals",
+  "description": "Academic Group Examination, Open Practice, Live Arena & Certificate Verification Platform.",
+  "start_url": "/",
+  "display": "standalone",
+  "theme_color": "#1D3557",
+  "background_color": "#F6F5F0",
+  "icons": [
+    {
+      "src": "/favicon-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/favicon-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
