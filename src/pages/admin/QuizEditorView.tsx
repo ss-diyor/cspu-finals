@@ -65,6 +65,7 @@ export const QuizEditorView: React.FC<QuizEditorViewProps> = ({ quizId, onBack }
   const [auditOpen, setAuditOpen] = useState(false);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [paperMode, setPaperMode] = useState(false);
+  const [restoringArchive, setRestoringArchive] = useState(false);
 
   // Search, Jump, Variant Filter & Pagination state for large question banks (200-1000+ items)
   const [searchQuery, setSearchQuery] = useState('');
@@ -584,6 +585,36 @@ export const QuizEditorView: React.FC<QuizEditorViewProps> = ({ quizId, onBack }
       {error && (
         <div role="alert" className="rounded-md bg-[#F8E8E8] text-[#9E2A2B] px-4 py-3 text-sm">
           {error}
+        </div>
+      )}
+
+      {quiz.is_archived && (
+        <div className="rounded-xl bg-[#F7EFE1] text-[#9A6316] px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-0.5 text-xs sm:text-sm">
+            <div className="font-semibold">{t.admin.quizArchivedEditorBanner}</div>
+            {quiz.archive_note && <div className="opacity-90">{quiz.archive_note}</div>}
+          </div>
+          <button
+            type="button"
+            disabled={restoringArchive}
+            onClick={async () => {
+              setRestoringArchive(true);
+              setError(null);
+              try {
+                await quizService.restoreQuiz(quiz.id);
+                setQuiz((prev) =>
+                  prev ? { ...prev, is_archived: false, archived_at: null } : prev
+                );
+              } catch (err) {
+                setError(errorText(err));
+              } finally {
+                setRestoringArchive(false);
+              }
+            }}
+            className="px-3.5 py-2 rounded-lg bg-[#FFFFFF] text-[#1F6B48] text-xs font-semibold cursor-pointer hover:opacity-90 disabled:opacity-50"
+          >
+            {restoringArchive ? t.app.loading : t.admin.quizRestoreBtn}
+          </button>
         </div>
       )}
 

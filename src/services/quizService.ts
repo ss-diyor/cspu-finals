@@ -126,6 +126,15 @@ export interface QuizService {
   createQuiz(input: Partial<Quiz> & { title: string }): Promise<Quiz>;
   updateQuiz(quizId: string, input: Partial<Quiz>): Promise<Quiz>;
   deleteQuiz(quizId: string): Promise<void>;
+  archiveQuiz(
+    quizId: string,
+    options?: {
+      note?: string | null;
+      createReplacement?: boolean;
+      keepPublicOnNew?: boolean;
+    }
+  ): Promise<{ archivedQuizId: string; replacementQuizId: string | null }>;
+  restoreQuiz(quizId: string): Promise<void>;
   saveQuizQuestions(quizId: string, questions: QuestionDraft[]): Promise<Question[]>;
   uploadQuizAsset(file: File): Promise<{ url: string; name: string }>;
 

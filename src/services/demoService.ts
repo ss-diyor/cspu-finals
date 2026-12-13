@@ -1353,6 +1353,9 @@ export const demoService: QuizService = {
       description: (input.description ?? '').trim(),
       subject: (input.subject ?? '').trim(),
       is_public: input.is_public ?? false,
+      is_archived: false,
+      archived_at: null,
+      archive_note: null,
       show_who_voted: input.show_who_voted ?? true,
       allow_multiple_answers: input.allow_multiple_answers ?? false,
       allow_revoting: input.allow_revoting ?? false,
@@ -1384,6 +1387,56 @@ export const demoService: QuizService = {
     const store = loadStore();
     store.quizzes = store.quizzes.filter((q) => q.id !== quizId);
     store.questions = store.questions.filter((x) => x.quiz_id !== quizId);
+    saveStore(store);
+  },
+
+  async archiveQuiz(
+    quizId: string,
+    options?: {
+      note?: string | null;
+      createReplacement?: boolean;
+      keepPublicOnNew?: boolean;
+    }
+  ): Promise<{ archivedQuizId: string; replacementQuizId: string | null }> {
+    const store = loadStore();
+    const quiz = store.quizzes.find((q) => q.id === quizId);
+    if (!quiz) throw new Error('QUIZ_NOT_FOUND');
+    const now = new Date().toISOString();
+    quiz.is_archived = true;
+    quiz.is_public = false;
+    quiz.archived_at = now;
+    if (options?.note?.trim()) {
+      quiz.archive_note = options.note.trim().slice(0, 240);
+    }
+    quiz.updated_at = now;
+
+    let replacementQuizId: string | null = null;
+    if (options?.createReplacement) {
+      const fresh: Quiz = {
+        ...quiz,
+        id: uid(),
+        is_archived: false,
+        archived_at: null,
+        archive_note: null,
+        is_public: Boolean(options.keepPublicOnNew),
+        created_at: now,
+        updated_at: now,
+      };
+      store.quizzes.unshift(fresh);
+      replacementQuizId = fresh.id;
+    }
+
+    saveStore(store);
+    return { archivedQuizId: quiz.id, replacementQuizId };
+  },
+
+  async restoreQuiz(quizId: string): Promise<void> {
+    const store = loadStore();
+    const quiz = store.quizzes.find((q) => q.id === quizId);
+    if (!quiz) throw new Error('QUIZ_NOT_FOUND');
+    quiz.is_archived = false;
+    quiz.archived_at = null;
+    quiz.updated_at = new Date().toISOString();
     saveStore(store);
   },
 
@@ -1796,7 +1849,7 @@ export const demoService: QuizService = {
   async listPublicQuizzes(): Promise<PublicQuizSummary[]> {
     const store = loadStore();
     return store.quizzes
-      .filter((qz) => Boolean(qz.is_public))
+      .filter((qz) => Boolean(qz.is_public) && !qz.is_archived)
       .map((qz) => {
         const qs = store.questions
           .filter((q) => q.quiz_id === qz.id)
@@ -1827,7 +1880,9 @@ export const demoService: QuizService = {
 
   async getPublicQuizPractice(quizId: string): Promise<PublicQuizPracticeBundle> {
     const store = loadStore();
-    const quiz = store.quizzes.find((q) => q.id === quizId && Boolean(q.is_public));
+    const quiz = store.quizzes.find(
+      (q) => q.id === quizId && Boolean(q.is_public) && !q.is_archived
+    );
     if (!quiz) throw new Error('QUIZ_NOT_PUBLIC');
     const questions = store.questions
       .filter((q) => q.quiz_id === quizId)

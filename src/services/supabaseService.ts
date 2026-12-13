@@ -716,6 +716,50 @@ export const supabaseService: QuizService = {
     });
   },
 
+  async archiveQuiz(
+    quizId: string,
+    options?: {
+      note?: string | null;
+      createReplacement?: boolean;
+      keepPublicOnNew?: boolean;
+    }
+  ): Promise<{ archivedQuizId: string; replacementQuizId: string | null }> {
+    const client = requireClient();
+    const { data, error } = await client.rpc('archive_quiz_and_create_replacement', {
+      p_quiz_id: quizId,
+      p_archive_note: options?.note?.trim() || null,
+      p_create_replacement: Boolean(options?.createReplacement),
+      p_keep_public_on_new: Boolean(options?.keepPublicOnNew),
+    });
+    if (error) {
+      if (error.code === '42883' || error.code === 'PGRST202') {
+        throw new Error('QUIZ_ARCHIVE_MIGRATION_REQUIRED');
+      }
+      throw new Error(error.message);
+    }
+    const rec = (data ?? {}) as {
+      archived_quiz_id?: string;
+      replacement_quiz_id?: string | null;
+    };
+    return {
+      archivedQuizId: rec.archived_quiz_id ?? quizId,
+      replacementQuizId: rec.replacement_quiz_id ?? null,
+    };
+  },
+
+  async restoreQuiz(quizId: string): Promise<void> {
+    const client = requireClient();
+    const { error } = await client.rpc('restore_archived_quiz', {
+      p_quiz_id: quizId,
+    });
+    if (error) {
+      if (error.code === '42883' || error.code === 'PGRST202') {
+        throw new Error('QUIZ_ARCHIVE_MIGRATION_REQUIRED');
+      }
+      throw new Error(error.message);
+    }
+  },
+
   async saveQuizQuestions(quizId: string, drafts: QuestionDraft[]): Promise<Question[]> {
     const client = requireClient();
     // Fetch existing question IDs so we preserve IDs referenced by historical answers

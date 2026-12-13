@@ -13,7 +13,7 @@ interface QuizzesTabProps {
   onOpenItemLab?: (quizId: string) => void;
 }
 
-type QuizVisibilityFilter = 'all' | 'public' | 'private';
+type QuizVisibilityFilter = 'all' | 'public' | 'private' | 'archived';
 type QuizSortMode = 'updated' | 'questions' | 'sessions' | 'title';
 
 interface QuizUsageStats {
@@ -33,6 +33,14 @@ export const QuizzesTab: React.FC<QuizzesTabProps> = ({ onEditQuiz, onOpenItemLa
   const [modalOpen, setModalOpen] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
+  const [restoringId, setRestoringId] = useState<string | null>(null);
+
+  // Archive Modal state
+  const [archiveTarget, setArchiveTarget] = useState<Quiz | null>(null);
+  const [archiveNote, setArchiveNote] = useState('');
+  const [archiveCreateFresh, setArchiveCreateFresh] = useState(true);
+  const [archiveKeepPublic, setArchiveKeepPublic] = useState(false);
+  const [archiving, setArchiving] = useState(false);
 
   // Filters & sorting
   const [visibilityFilter, setVisibilityFilter] = useState<QuizVisibilityFilter>('all');
@@ -85,11 +93,16 @@ export const QuizzesTab: React.FC<QuizzesTabProps> = ({ onEditQuiz, onOpenItemLa
     return map;
   }, [sessions]);
 
-  const publicCount = useMemo(() => quizzes.filter((q) => Boolean(q.is_public)).length, [quizzes]);
-  const privateCount = quizzes.length - publicCount;
+  const activeQuizzes = useMemo(() => quizzes.filter((q) => !q.is_archived), [quizzes]);
+  const archivedCount = quizzes.length - activeQuizzes.length;
+  const publicCount = useMemo(
+    () => activeQuizzes.filter((q) => Boolean(q.is_public)).length,
+    [activeQuizzes]
+  );
+  const privateCount = activeQuizzes.length - publicCount;
   const totalQuestions = useMemo(
-    () => quizzes.reduce((sum, q) => sum + (q.question_count ?? 0), 0),
-    [quizzes]
+    () => activeQuizzes.reduce((sum, q) => sum + (q.question_count ?? 0), 0),
+    [activeQuizzes]
   );
   const totalSessionsRun = useMemo(() => {
     let total = 0;
@@ -111,14 +124,21 @@ export const QuizzesTab: React.FC<QuizzesTabProps> = ({ onEditQuiz, onOpenItemLa
   const filteredQuizzes = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     const list = quizzes.filter((q) => {
-      if (visibilityFilter === 'public' && !q.is_public) return false;
-      if (visibilityFilter === 'private' && q.is_public) return false;
+      const isArch = Boolean(q.is_archived);
+      if (visibilityFilter === 'archived') {
+        if (!isArch) return false;
+      } else {
+        if (isArch) return false;
+        if (visibilityFilter === 'public' && !q.is_public) return false;
+        if (visibilityFilter === 'private' && q.is_public) return false;
+      }
       if (subjectFilter !== 'all' && q.subject.trim() !== subjectFilter) return false;
       if (!query) return true;
       const haystack = [
         q.title,
         q.subject,
         q.description,
+        q.archive_note ?? '',
         ...Object.keys(q.variant_counts ?? {}),
       ]
         .join(' ')
@@ -236,6 +256,72 @@ export const QuizzesTab: React.FC<QuizzesTabProps> = ({ onEditQuiz, onOpenItemLa
     }
   };
 
+  const openArchiveModal = (quiz: Quiz) => {
+    setArchiveTarget(quiz);
+    setArchiveNote('');
+    setArchiveCreateFresh(true);
+    setArchiveKeepPublic(Boolean(quiz.is_public));
+    setError(null);
+  };
+
+  const handleConfirmArchive = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!archiveTarget) return;
+    setArchiving(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await quizService.archiveQuiz(archiveTarget.id, {
+        note: archiveNote.trim() || null,
+        createReplacement: archiveCreateFresh,
+        keepPublicOnNew: archiveKeepPublic,
+      });
+      const archivedTitle = archiveTarget.title;
+      setArchiveTarget(null);
+      setArchiveNote('');
+      if (res.replacementQuizId) {
+        onEditQuiz(res.replacementQuizId);
+        return;
+      }
+      await load(true);
+      setNotice({
+        text: t.admin.quizArchivedNotice.replace('{title}', archivedTitle),
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes('QUIZ_ARCHIVE_MIGRATION_REQUIRED')) {
+        setError(t.admin.quizArchiveMigrationRequired);
+      } else {
+        setError(errorText(err));
+      }
+    } finally {
+      setArchiving(false);
+    }
+  };
+
+  const handleRestore = async (quiz: Quiz) => {
+    setRestoringId(quiz.id);
+    setError(null);
+    setNotice(null);
+    try {
+      await quizService.restoreQuiz(quiz.id);
+      await load(true);
+      setNotice({
+        text: t.admin.quizRestoredNotice.replace('{title}', quiz.title),
+        quizId: quiz.id,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes('QUIZ_ARCHIVE_MIGRATION_REQUIRED')) {
+        setError(t.admin.quizArchiveMigrationRequired);
+      } else {
+        setError(errorText(err));
+      }
+    } finally {
+      setRestoringId(null);
+    }
+  };
+
   const handleDelete = async (quiz: Quiz) => {
     if (!window.confirm(`${t.app.confirmDelete}\n${quiz.title}`)) return;
     try {
@@ -340,7 +426,7 @@ export const QuizzesTab: React.FC<QuizzesTabProps> = ({ onEditQuiz, onOpenItemLa
                 {t.admin.quizzesStatTotal}
               </div>
               <div className="font-mono-tabular text-xl sm:text-2xl font-bold text-[#181A1F] mt-0.5">
-                {quizzes.length}
+                {activeQuizzes.length}
               </div>
             </div>
 
@@ -378,17 +464,20 @@ export const QuizzesTab: React.FC<QuizzesTabProps> = ({ onEditQuiz, onOpenItemLa
 
           {/* Filter, Subject, Sort & Search Toolbar */}
           <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-            <LiquidSegmentedControl<QuizVisibilityFilter>
-              value={visibilityFilter}
-              onChange={setVisibilityFilter}
-              options={[
-                { value: 'all', label: `${t.app.all} (${quizzes.length})` },
-                { value: 'public', label: `${t.admin.publicBadge} (${publicCount})` },
-                { value: 'private', label: `${t.admin.privateBadge} (${privateCount})` },
-              ]}
-              className="inline-flex gap-1 self-start"
-              itemClassName="px-3 py-1.5 text-xs font-semibold"
-            />
+            <div className="overflow-x-auto no-scrollbar max-w-full pb-0.5">
+              <LiquidSegmentedControl<QuizVisibilityFilter>
+                value={visibilityFilter}
+                onChange={setVisibilityFilter}
+                options={[
+                  { value: 'all', label: `${t.app.all} (${activeQuizzes.length})` },
+                  { value: 'public', label: `${t.admin.publicBadge} (${publicCount})` },
+                  { value: 'private', label: `${t.admin.privateBadge} (${privateCount})` },
+                  { value: 'archived', label: `${t.admin.quizArchiveTab} (${archivedCount})` },
+                ]}
+                className="inline-flex items-center gap-1 self-start"
+                itemClassName="px-3 py-1.5 text-xs font-semibold whitespace-nowrap"
+              />
+            </div>
 
             <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2.5 w-full xl:w-auto">
               {subjects.length >= 2 && (
@@ -481,36 +570,50 @@ export const QuizzesTab: React.FC<QuizzesTabProps> = ({ onEditQuiz, onOpenItemLa
 
                 const isBusyToggling = togglingId === q.id;
                 const isBusyDuplicating = duplicatingId === q.id;
+                const isBusyRestoring = restoringId === q.id;
+                const isArchived = Boolean(q.is_archived);
 
                 return (
                   <article
                     key={q.id}
-                    className="sheet rounded-xl p-5 sm:p-6 flex flex-col justify-between gap-4 transition-all duration-150 hover:-translate-y-[1px]"
+                    className={`sheet rounded-xl p-5 sm:p-6 flex flex-col justify-between gap-4 transition-all duration-150 hover:-translate-y-[1px] ${
+                      isArchived ? 'opacity-90' : ''
+                    }`}
                   >
                     <div className="space-y-3">
-                      {/* Tier 1: Visibility, Subject, Empty Indicator & Updated Timestamp */}
+                      {/* Tier 1: Visibility/Archive, Subject, Empty Indicator & Updated Timestamp */}
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-1.5 text-[11.5px]">
-                          <span
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md font-semibold ${
-                              q.is_public
-                                ? 'bg-[#E5F2EC] text-[#1F6B48]'
-                                : 'bg-[#EFEDE6] text-[#4E5563]'
-                            }`}
-                          >
+                          {isArchived ? (
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md font-semibold bg-[#F7EFE1] text-[#9A6316]">
+                              <span
+                                aria-hidden="true"
+                                className="w-1.5 h-1.5 rounded-full shrink-0 bg-[#9A6316]"
+                              />
+                              <span>{t.admin.quizArchivedBadge}</span>
+                            </span>
+                          ) : (
                             <span
-                              aria-hidden="true"
-                              className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                                q.is_public ? 'bg-[#1F6B48]' : ''
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md font-semibold ${
+                                q.is_public
+                                  ? 'bg-[#E5F2EC] text-[#1F6B48]'
+                                  : 'bg-[#EFEDE6] text-[#4E5563]'
                               }`}
-                              style={
-                                !q.is_public
-                                  ? { backgroundColor: 'var(--ink-muted)' }
-                                  : undefined
-                              }
-                            />
-                            <span>{q.is_public ? t.admin.publicBadge : t.admin.privateBadge}</span>
-                          </span>
+                            >
+                              <span
+                                aria-hidden="true"
+                                className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                  q.is_public ? 'bg-[#1F6B48]' : ''
+                                }`}
+                                style={
+                                  !q.is_public
+                                    ? { backgroundColor: 'var(--ink-muted)' }
+                                    : undefined
+                                }
+                              />
+                              <span>{q.is_public ? t.admin.publicBadge : t.admin.privateBadge}</span>
+                            </span>
+                          )}
 
                           {q.subject.trim() && (
                             <span className="px-2.5 py-0.5 rounded-md bg-[#E7EEF6] text-[#1D3557] font-semibold">
@@ -554,6 +657,12 @@ export const QuizzesTab: React.FC<QuizzesTabProps> = ({ onEditQuiz, onOpenItemLa
                           <p className="text-sm text-[#4E5563] leading-relaxed line-clamp-2 break-words">
                             {q.description.trim()}
                           </p>
+                        )}
+                        {isArchived && q.archive_note && (
+                          <div className="rounded-lg bg-[#F7EFE1] text-[#9A6316] px-3 py-1.5 text-xs font-medium mt-1.5">
+                            {q.archive_note}
+                            {q.archived_at ? ` · ${formatDateTime(q.archived_at, locale)}` : ''}
+                          </div>
                         )}
                       </div>
 
@@ -676,42 +785,92 @@ export const QuizzesTab: React.FC<QuizzesTabProps> = ({ onEditQuiz, onOpenItemLa
                     {/* Tier 5: Utility Controls Left, Primary Edit CTA Pinned Right */}
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <button
-                          type="button"
-                          disabled={isBusyToggling}
-                          onClick={() => void handleTogglePublic(q)}
-                          className={`inline-flex items-center gap-1.5 text-xs font-medium py-1.5 px-2.5 rounded-lg cursor-pointer transition-colors disabled:opacity-50 ${
-                            q.is_public
-                              ? 'bg-[#EFEDE6] text-[#4E5563] hover:text-[#181A1F]'
-                              : 'bg-[#E5F2EC] text-[#1F6B48] hover:opacity-90'
-                          }`}
-                        >
-                          <svg
-                            aria-hidden="true"
-                            viewBox="0 0 24 24"
-                            className="w-3.5 h-3.5 shrink-0"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
+                        {isArchived ? (
+                          <button
+                            type="button"
+                            disabled={isBusyRestoring}
+                            onClick={() => void handleRestore(q)}
+                            className="inline-flex items-center gap-1.5 text-xs font-semibold py-1.5 px-3 rounded-lg bg-[#E5F2EC] text-[#1F6B48] hover:opacity-90 cursor-pointer transition-opacity disabled:opacity-50"
                           >
-                            {q.is_public ? (
-                              <>
-                                <rect x="4" y="11" width="16" height="10" rx="2" />
-                                <path d="M8 11V7a4 4 0 0 1 8 0v4" />
-                              </>
-                            ) : (
-                              <>
-                                <circle cx="12" cy="12" r="9" />
-                                <path d="M3 12h18" />
-                                <path d="M12 3a14 14 0 0 1 0 18" />
-                                <path d="M12 3a14 14 0 0 0 0 18" />
-                              </>
-                            )}
-                          </svg>
-                          <span>{q.is_public ? t.admin.makePrivate : t.admin.makePublic}</span>
-                        </button>
+                            <svg
+                              aria-hidden="true"
+                              viewBox="0 0 24 24"
+                              className="w-3.5 h-3.5 shrink-0"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            >
+                              <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+                              <path d="M3 3v5h5" />
+                            </svg>
+                            <span>
+                              {isBusyRestoring ? t.app.loading : t.admin.quizRestoreBtn}
+                            </span>
+                          </button>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              disabled={isBusyToggling}
+                              onClick={() => void handleTogglePublic(q)}
+                              className={`inline-flex items-center gap-1.5 text-xs font-medium py-1.5 px-2.5 rounded-lg cursor-pointer transition-colors disabled:opacity-50 ${
+                                q.is_public
+                                  ? 'bg-[#EFEDE6] text-[#4E5563] hover:text-[#181A1F]'
+                                  : 'bg-[#E5F2EC] text-[#1F6B48] hover:opacity-90'
+                              }`}
+                            >
+                              <svg
+                                aria-hidden="true"
+                                viewBox="0 0 24 24"
+                                className="w-3.5 h-3.5 shrink-0"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                              >
+                                {q.is_public ? (
+                                  <>
+                                    <rect x="4" y="11" width="16" height="10" rx="2" />
+                                    <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                                  </>
+                                ) : (
+                                  <>
+                                    <circle cx="12" cy="12" r="9" />
+                                    <path d="M3 12h18" />
+                                    <path d="M12 3a14 14 0 0 1 0 18" />
+                                    <path d="M12 3a14 14 0 0 0 0 18" />
+                                  </>
+                                )}
+                              </svg>
+                              <span>{q.is_public ? t.admin.makePrivate : t.admin.makePublic}</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => openArchiveModal(q)}
+                              className="btn-ghost text-xs py-1.5 px-2.5 text-[#9A6316] hover:bg-[#F7EFE1]"
+                            >
+                              <svg
+                                aria-hidden="true"
+                                viewBox="0 0 24 24"
+                                className="w-3.5 h-3.5 shrink-0"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                              >
+                                <rect x="3" y="4" width="18" height="4" rx="1" />
+                                <path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8" />
+                                <path d="M10 12h4" />
+                              </svg>
+                              <span>{t.admin.quizArchiveBtn}</span>
+                            </button>
+                          </>
+                        )}
 
                         <button
                           type="button"
@@ -836,6 +995,81 @@ export const QuizzesTab: React.FC<QuizzesTabProps> = ({ onEditQuiz, onOpenItemLa
             </button>
           </div>
         </form>
+      </Modal>
+      {/* Archive Quiz & Optional Fresh Replacement Modal */}
+      <Modal
+        open={Boolean(archiveTarget)}
+        onClose={() => !archiving && setArchiveTarget(null)}
+        title={t.admin.quizArchiveModalTitle}
+      >
+        {archiveTarget && (
+          <form onSubmit={handleConfirmArchive} className="space-y-4">
+            <div className="surface-subtle rounded-xl p-4 space-y-1">
+              <div className="font-academic text-base font-semibold text-[#181A1F]">
+                {archiveTarget.title}
+              </div>
+              <div className="text-xs text-[#4E5563]">
+                {t.admin.quizArchiveModalLead.replace(
+                  '{count}',
+                  String(archiveTarget.question_count ?? 0)
+                )}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium uppercase tracking-wider text-[#4E5563] mb-1.5">
+                {t.admin.quizArchiveNoteLabel}
+              </label>
+              <input
+                type="text"
+                maxLength={240}
+                value={archiveNote}
+                onChange={(e) => setArchiveNote(e.target.value)}
+                placeholder={t.admin.quizArchiveNotePlaceholder}
+                className="field-input"
+              />
+            </div>
+
+            <div className="surface-subtle rounded-xl p-4 space-y-3">
+              <ToggleSwitch
+                checked={archiveCreateFresh}
+                onChange={setArchiveCreateFresh}
+                label={t.admin.quizArchiveFreshLabel}
+                description={t.admin.quizArchiveFreshDesc}
+              />
+
+              {archiveCreateFresh && (
+                <div className="space-y-3 pt-1">
+                  <div className="practice-divider" />
+                  <ToggleSwitch
+                    checked={archiveKeepPublic}
+                    onChange={setArchiveKeepPublic}
+                    label={t.admin.quizArchiveFreshPublicLabel}
+                    description={t.admin.quizArchiveFreshPublicDesc}
+                  />
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-1">
+              <button
+                type="button"
+                disabled={archiving}
+                onClick={() => setArchiveTarget(null)}
+                className="btn-secondary text-sm"
+              >
+                {t.app.cancel}
+              </button>
+              <button type="submit" disabled={archiving} className="btn-primary text-sm">
+                {archiving
+                  ? t.app.saving
+                  : archiveCreateFresh
+                    ? t.admin.quizArchiveConfirmFreshBtn
+                    : t.admin.quizArchiveConfirmOnlyBtn}
+              </button>
+            </div>
+          </form>
+        )}
       </Modal>
     </div>
   );

@@ -91,10 +91,12 @@ export const LiveArenaTab: React.FC = () => {
         quizService.listLiveGames(),
         quizService.listQuizzes(),
       ]);
+      const activeQuizList = qList.filter((q) => !q.is_archived);
       setGames(gList);
-      setQuizzes(qList);
-      if (!quizId && qList.length > 0) {
-        const firstWithQs = qList.find((q) => (q.question_count ?? 0) > 0) ?? qList[0];
+      setQuizzes(activeQuizList);
+      if (!quizId && activeQuizList.length > 0) {
+        const firstWithQs =
+          activeQuizList.find((q) => (q.question_count ?? 0) > 0) ?? activeQuizList[0];
         setQuizId(firstWithQs.id);
         setGameTitle(firstWithQs.title);
         setQuestionCount(Math.min(20, Math.max(1, firstWithQs.question_count ?? 20)));

@@ -99,13 +99,14 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
           dbReady: false,
         })),
       ]);
+      const activeQuizList = qList.filter((q) => !q.is_archived);
       setSessions(sList);
       setOtps(oList);
-      setQuizzes(qList);
+      setQuizzes(activeQuizList);
       setRoster(rosterRes.students);
       setRosterDbReady(rosterRes.dbReady);
-      if (!selectedQuizId && qList.length > 0) {
-        setSelectedQuizId(qList[0].id);
+      if (!selectedQuizId && activeQuizList.length > 0) {
+        setSelectedQuizId(activeQuizList[0].id);
       }
       setError(null);
     } catch (err) {

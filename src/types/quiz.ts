@@ -28,6 +28,9 @@ export interface Quiz {
   description: string;
   subject: string;
   is_public?: boolean;
+  is_archived?: boolean;
+  archived_at?: string | null;
+  archive_note?: string | null;
   show_who_voted: boolean;
   allow_multiple_answers: boolean;
   allow_revoting: boolean;
