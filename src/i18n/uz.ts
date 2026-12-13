@@ -2,6 +2,7 @@ export const uz = {
   app: {
     title: 'CSPU Finals',
     subtitle: 'Akademik guruh test platformasi',
+    navHome: 'Bosh sahifa',
     studentPortal: 'OTP kirish',
     openPractice: 'Ochiq testlar',
     liveArena: 'Live Arena',

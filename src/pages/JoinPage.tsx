@@ -36,6 +36,10 @@ interface JoinPageProps {
   hideOpenTests?: boolean;
   hideLiveArena?: boolean;
   footerLinks?: CampusQuickLink[];
+  pendingOtpOpen?: boolean;
+  onConsumePendingOtpOpen?: () => void;
+  otpCloseRequest?: number;
+  onOtpModalChange?: (open: boolean) => void;
 }
 
 export const JoinPage: React.FC<JoinPageProps> = ({
@@ -57,6 +61,10 @@ export const JoinPage: React.FC<JoinPageProps> = ({
   hideOpenTests = false,
   hideLiveArena = false,
   footerLinks = [],
+  pendingOtpOpen = false,
+  onConsumePendingOtpOpen,
+  otpCloseRequest = 0,
+  onOtpModalChange,
 }) => {
   const { t, errorText } = useI18n();
 
@@ -125,6 +133,28 @@ export const JoinPage: React.FC<JoinPageProps> = ({
     }
     setOtpModalOpen(true);
   };
+
+  useEffect(() => {
+    onOtpModalChange?.(otpModalOpen);
+  }, [otpModalOpen, onOtpModalChange]);
+
+  useEffect(() => {
+    if (!pendingOtpOpen) return;
+    setError(null);
+    const prof = readCachedStudentProfile();
+    if (prof) {
+      setDisplayName((prev) => (prev.trim() ? prev : prof.full_name));
+      setStudentId((prev) => (prev.trim() ? prev : prof.student_code));
+    }
+    setOtpModalOpen(true);
+    onConsumePendingOtpOpen?.();
+  }, [pendingOtpOpen, onConsumePendingOtpOpen]);
+
+  useEffect(() => {
+    if (otpCloseRequest > 0) {
+      setOtpModalOpen(false);
+    }
+  }, [otpCloseRequest]);
 
   const handleOtpSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

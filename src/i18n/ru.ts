@@ -4,6 +4,7 @@ export const ru: TranslationDict = {
   app: {
     title: 'CSPU Finals',
     subtitle: 'Академическая платформа группового тестирования',
+    navHome: 'Главная',
     studentPortal: 'Вход по OTP',
     openPractice: 'Открытые тесты',
     liveArena: 'Live Arena',

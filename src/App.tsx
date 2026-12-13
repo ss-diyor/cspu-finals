@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { I18nProvider } from './i18n';
 import { ThemeProvider } from './lib/theme';
 import {
@@ -105,6 +105,9 @@ const AppShell: React.FC = () => {
   const [savedSession, setSavedSession] = useState<JoinSessionResult | null>(readSavedStudentSession);
   const [activeStudentSession, setActiveStudentSession] = useState<JoinSessionResult | null>(null);
   const [selectedPracticeQuizId, setSelectedPracticeQuizId] = useState<string | null>(null);
+  const [pendingOtpOpen, setPendingOtpOpen] = useState(false);
+  const [otpCloseRequest, setOtpCloseRequest] = useState(0);
+  const [otpModalOpen, setOtpModalOpen] = useState(false);
   const [hasBottomDock, setHasBottomDock] = useState(false);
   const [liveFullScreen, setLiveFullScreen] = useState(false);
   const [practiceTestActive, setPracticeTestActive] = useState(false);
@@ -395,6 +398,11 @@ const AppShell: React.FC = () => {
     if (target !== 'student') {
       setActiveStudentSession(null);
     }
+    setPendingOtpOpen(false);
+    setOtpModalOpen(false);
+    if (target === 'student') {
+      setOtpCloseRequest((n) => n + 1);
+    }
     setRoute(target);
     const nextPath =
       target === 'admin'
@@ -434,6 +442,26 @@ const AppShell: React.FC = () => {
       />
     );
   }
+
+  const handleOpenOtpFromHeader = () => {
+    setDisplayPin(null);
+    setLiveFullScreen(false);
+    setPracticeTestActive(false);
+    setLiveGameJoined(false);
+    setSelectedPracticeQuizId(null);
+    setRoute('student');
+    if (window.location.pathname !== '/') {
+      window.history.pushState({}, '', '/');
+    }
+    if (!activeStudentSession) {
+      setPendingOtpOpen(true);
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const consumePendingOtpOpen = useCallback(() => {
+    setPendingOtpOpen(false);
+  }, []);
 
   const handleOpenPracticeQuiz = (quizId?: string) => {
     setSelectedPracticeQuizId(quizId ?? null);
@@ -521,6 +549,8 @@ const AppShell: React.FC = () => {
           <AppHeader
             route={route}
             onNavigate={navigate}
+            onOpenOtpJoin={handleOpenOtpFromHeader}
+            otpActive={route === 'student' && (otpModalOpen || Boolean(activeStudentSession))}
             adminUser={isFullyAuthenticatedAdmin ? adminUser : null}
             onAdminSignOut={() => void handleAdminSignOut()}
             subtitleOverride={appearance.department_subtitle}
@@ -596,6 +626,10 @@ const AppShell: React.FC = () => {
               hideOpenTests={appearance.hide_open_tests}
               hideLiveArena={appearance.hide_live_arena}
               footerLinks={appearance.footer_links}
+              pendingOtpOpen={pendingOtpOpen}
+              onConsumePendingOtpOpen={consumePendingOtpOpen}
+              otpCloseRequest={otpCloseRequest}
+              onOtpModalChange={setOtpModalOpen}
             />
           )
         ) : route === 'practice' ? (
@@ -612,7 +646,7 @@ const AppShell: React.FC = () => {
           />
         ) : route === 'profile' ? (
           <StudentProfilePage
-            onOpenOtpJoin={() => navigate('student')}
+            onOpenOtpJoin={handleOpenOtpFromHeader}
             onOpenPractice={(quizId) => handleOpenPracticeQuiz(quizId)}
             onOpenLiveArena={() => navigate('live')}
             onOpenVerifySerial={handleOpenVerifySerial}
