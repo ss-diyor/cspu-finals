@@ -834,6 +834,8 @@ export const ru: TranslationDict = {
     ctaBtnArena: 'Live Arena',
     footerInst: 'Чирчикский государственный педагогический университет · 2026',
     footerContact: 'Dispatch Desk',
+    footerPrivacy: 'Конфиденциальность',
+    footerTerms: 'Условия использования',
   },
   adminPro: {
     overviewTitle: 'Центр управления и аналитики',

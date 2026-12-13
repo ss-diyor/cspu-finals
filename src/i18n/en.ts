@@ -834,6 +834,8 @@ export const en: TranslationDict = {
     ctaBtnArena: 'Live Arena',
     footerInst: 'Chirchik State Pedagogical University · 2026',
     footerContact: 'Dispatch Desk',
+    footerPrivacy: 'Privacy Policy',
+    footerTerms: 'Terms of Service',
   },
   adminPro: {
     overviewTitle: 'Command & Analytics Overview',

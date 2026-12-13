@@ -37,6 +37,7 @@ import { LivePlayPage } from './pages/LivePlayPage';
 import { LiveDisplayPage } from './pages/LiveDisplayPage';
 import { ContactPage } from './pages/ContactPage';
 import { VerifyCertificatePage } from './pages/VerifyCertificatePage';
+import { LegalPage } from './pages/LegalPage';
 import { ApproveLoginPage } from './pages/ApproveLoginPage';
 import { StudentProfilePage } from './pages/StudentProfilePage';
 import { SessionRoomPage } from './pages/SessionRoomPage';
@@ -74,6 +75,8 @@ function readInitialRoute(): AppRoute {
   if (p.startsWith('/profile')) return 'profile';
   if (p.startsWith('/contact')) return 'contact';
   if (p.startsWith('/verify')) return 'verify';
+  if (p.startsWith('/privacy')) return 'privacy';
+  if (p.startsWith('/terms')) return 'terms';
   if (p.startsWith('/approve-login')) return 'approve_login';
   return 'student';
 }
@@ -406,9 +409,13 @@ const AppShell: React.FC = () => {
                 ? '/contact'
                 : target === 'verify'
                   ? '/verify'
-                  : target === 'approve_login'
-                    ? '/approve-login'
-                    : '/';
+                  : target === 'privacy'
+                    ? '/privacy'
+                    : target === 'terms'
+                      ? '/terms'
+                      : target === 'approve_login'
+                        ? '/approve-login'
+                        : '/';
     if (window.location.pathname !== nextPath) {
       window.history.pushState({}, '', nextPath);
     }
@@ -535,6 +542,8 @@ const AppShell: React.FC = () => {
               else if (path.startsWith('/live')) navigate('live');
               else if (path.startsWith('/profile')) navigate('profile');
               else if (path.startsWith('/contact')) navigate('contact');
+              else if (path.startsWith('/privacy')) navigate('privacy');
+              else if (path.startsWith('/terms')) navigate('terms');
               else navigate('student');
             }}
           />
@@ -549,6 +558,8 @@ const AppShell: React.FC = () => {
               else if (path.startsWith('/live')) navigate('live');
               else if (path.startsWith('/profile')) navigate('profile');
               else if (path.startsWith('/contact')) navigate('contact');
+              else if (path.startsWith('/privacy')) navigate('privacy');
+              else if (path.startsWith('/terms')) navigate('terms');
               else navigate('student');
             }}
           />
@@ -575,6 +586,8 @@ const AppShell: React.FC = () => {
               onOpenAllPractice={() => navigate('practice')}
               onOpenLiveArena={handleOpenLiveArena}
               onOpenContact={() => navigate('contact')}
+              onOpenPrivacy={() => navigate('privacy')}
+              onOpenTerms={() => navigate('terms')}
               homeBadgeOverride={appearance.home_badge_override}
               homeHeroTitleOverride={appearance.home_hero_title_override}
               homeHeroLeadOverride={appearance.home_hero_lead_override}
@@ -609,6 +622,13 @@ const AppShell: React.FC = () => {
         ) : route === 'verify' ? (
           <VerifyCertificatePage
             initialSerial={verifySerial}
+            onBackHome={() => navigate('student')}
+          />
+        ) : route === 'privacy' || route === 'terms' ? (
+          <LegalPage
+            doc={route === 'terms' ? 'terms' : 'privacy'}
+            onSwitchDoc={(next) => navigate(next)}
+            onOpenContact={() => navigate('contact')}
             onBackHome={() => navigate('student')}
           />
         ) : route === 'approve_login' ? (

@@ -951,6 +951,26 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
               <span>{oauthLoading ? t.admin.loginWithGoogleBusy : t.admin.loginWithGoogle}</span>
             </button>
           )}
+
+          <div className="pt-2 flex items-center justify-center gap-3 text-[11px] text-[#767D8A]">
+            <a
+              href="/privacy"
+              target="_blank"
+              rel="noreferrer"
+              className="hover:text-[#1D3557] transition-colors"
+            >
+              {t.home.footerPrivacy}
+            </a>
+            <span aria-hidden="true">&middot;</span>
+            <a
+              href="/terms"
+              target="_blank"
+              rel="noreferrer"
+              className="hover:text-[#1D3557] transition-colors"
+            >
+              {t.home.footerTerms}
+            </a>
+          </div>
         </form>
       </div>
     </main>

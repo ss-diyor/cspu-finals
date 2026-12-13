@@ -832,6 +832,8 @@ export const uz = {
     ctaBtnArena: 'Live Arena',
     footerInst: 'Chirchiq davlat pedagogika universiteti · 2026',
     footerContact: 'Dispatch Desk',
+    footerPrivacy: 'Maxfiylik siyosati',
+    footerTerms: 'Foydalanish shartlari',
   },
   adminPro: {
     overviewTitle: 'Boshqaruv va tahlil markazi',

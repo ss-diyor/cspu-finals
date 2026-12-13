@@ -26,6 +26,8 @@ interface JoinPageProps {
   onOpenAllPractice: () => void;
   onOpenLiveArena: (pin?: string) => void;
   onOpenContact: () => void;
+  onOpenPrivacy: () => void;
+  onOpenTerms: () => void;
   homeBadgeOverride?: string;
   homeHeroTitleOverride?: string;
   homeHeroLeadOverride?: string;
@@ -45,6 +47,8 @@ export const JoinPage: React.FC<JoinPageProps> = ({
   onOpenAllPractice,
   onOpenLiveArena,
   onOpenContact,
+  onOpenPrivacy,
+  onOpenTerms,
   homeBadgeOverride,
   homeHeroTitleOverride,
   homeHeroLeadOverride,
@@ -503,6 +507,26 @@ export const JoinPage: React.FC<JoinPageProps> = ({
             >
               {t.home.footerContact}
             </button>
+            <a
+              href="/privacy"
+              onClick={(e) => {
+                e.preventDefault();
+                onOpenPrivacy();
+              }}
+              className="text-[#4E5563] hover:text-[#1D3557] transition-colors"
+            >
+              {t.home.footerPrivacy}
+            </a>
+            <a
+              href="/terms"
+              onClick={(e) => {
+                e.preventDefault();
+                onOpenTerms();
+              }}
+              className="text-[#4E5563] hover:text-[#1D3557] transition-colors"
+            >
+              {t.home.footerTerms}
+            </a>
 
             {footerLinks.length > 0 && (
               <div className="flex flex-wrap items-center gap-2">
