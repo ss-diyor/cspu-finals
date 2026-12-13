@@ -19,7 +19,6 @@ interface EcosystemModuleSpec {
 }
 
 interface EcosystemLocalePack {
-  eyebrow: string;
   title: string;
   viewIso: string;
   viewFlat: string;
@@ -42,8 +41,7 @@ function getEcosystemCopy(locale: Locale, publicQuizCount: number): EcosystemLoc
 
   if (locale === 'en') {
     return {
-      eyebrow: '01 / ISOMETRIC ECOSYSTEM',
-      title: 'Four modules. One weightless system.',
+      title: 'From exams to certificates — everything in one place',
       viewIso: '3D Isometric',
       viewFlat: 'Flat View',
       modules: {
@@ -121,8 +119,7 @@ function getEcosystemCopy(locale: Locale, publicQuizCount: number): EcosystemLoc
 
   if (locale === 'ru') {
     return {
-      eyebrow: '01 / ИЗОМЕТРИЧЕСКАЯ ЭКОСИСТЕМА',
-      title: 'Четыре модуля. Одна невесомая система.',
+      title: 'От экзамена до сертификата — всё в одном месте',
       viewIso: '3D Изометрия',
       viewFlat: 'Плоский вид',
       modules: {
@@ -199,8 +196,7 @@ function getEcosystemCopy(locale: Locale, publicQuizCount: number): EcosystemLoc
   }
 
   return {
-    eyebrow: '01 / IZOMETRIK EKOTIZIM',
-    title: 'Toʻrt modul. Bitta vaznsiz tizim.',
+    title: 'Imtihondan sertifikatgacha — barchasi bir joyda',
     viewIso: '3D Izometrik',
     viewFlat: 'Tekis koʻrinish',
     modules: {
@@ -401,15 +397,10 @@ export const IsometricEcosystemSection: React.FC<IsometricEcosystemSectionProps>
   return (
     <section className="ag-iso-section rounded-2xl sm:rounded-3xl overflow-hidden">
       {/* Header Bar */}
-      <div className="ag-iso-header px-5 sm:px-8 lg:px-10 py-6 sm:py-7 flex flex-wrap items-end justify-between gap-4">
-        <div className="space-y-1.5 min-w-0">
-          <div className="font-mono-tabular text-[11px] font-bold uppercase tracking-[0.12em] text-[#1D3557]">
-            {copy.eyebrow}
-          </div>
-          <h2 className="font-academic text-2xl sm:text-3xl lg:text-[34px] font-bold text-[#181A1F] leading-tight">
-            {copy.title}
-          </h2>
-        </div>
+      <div className="ag-iso-header px-5 sm:px-8 lg:px-10 py-6 sm:py-7 flex flex-wrap items-center justify-between gap-4">
+        <h2 className="font-academic text-2xl sm:text-3xl lg:text-[32px] font-bold text-[#181A1F] leading-tight min-w-0">
+          {copy.title}
+        </h2>
 
         <div className="hidden md:block shrink-0">
           <LiquidSegmentedControl<'iso' | 'flat'>
