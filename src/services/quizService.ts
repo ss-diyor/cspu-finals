@@ -71,6 +71,11 @@ export interface QuizService {
   getAdminUser(): Promise<AdminUser | null>;
   signInAdmin(email: string, password: string, options?: { ephemeral?: boolean }): Promise<AdminUser>;
   signInAdminWithGoogle(options?: { ephemeral?: boolean }): Promise<void>;
+  signInAdminWithGoogleIdToken(
+    idToken: string,
+    nonce: string,
+    options?: { ephemeral?: boolean }
+  ): Promise<AdminUser>;
   signOutAdmin(scope?: 'local' | 'global'): Promise<void>;
   onAuthChange(cb: (user: AdminUser | null) => void): () => void;
   verifyAdminMfa(factorId: string, code: string): Promise<AdminUser>;

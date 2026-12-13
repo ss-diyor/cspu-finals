@@ -295,6 +295,15 @@ export function buildAdminGateBookmarkUrl(rawKey: string): string {
 
 const OAUTH_DENIED_FLASH_KEY = 'cspu_finals_admin_oauth_denied_v1';
 
+/**
+ * Public Google OAuth Web Client ID for Google Identity Services (`signInWithIdToken`).
+ * When set, Google sign-in opens directly under the site's own domain (e.g. cspu.diyorsultanov.uz)
+ * instead of showing the Supabase callback domain.
+ */
+export const GOOGLE_OAUTH_CLIENT_ID = (
+  (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined) ?? ''
+).trim();
+
 export function buildAdminOAuthRedirectUrl(): string {
   const origin =
     typeof window !== 'undefined' && /^https?:\/\//i.test(window.location.origin)

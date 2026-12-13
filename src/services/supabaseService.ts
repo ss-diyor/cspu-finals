@@ -125,6 +125,8 @@ function unwrapRpcError(data: unknown): void {
   }
 }
 
+let directAdminSignInInFlight = false;
+
 async function resolveVerifiedAdminUser(
   rawUser: { id: string; email?: string | null },
   throwOnDenied: boolean
@@ -251,47 +253,52 @@ export const supabaseService: QuizService = {
     const cleanEmail = email.trim();
     const ephemeral = Boolean(options?.ephemeral);
     setEphemeralAdminSession(ephemeral);
-    const { data, error } = await client.auth.signInWithPassword({ email: cleanEmail, password });
-    if (error || !data.user) {
-      void this.logAdminSignInAttempt({
-        email: cleanEmail,
-        action: 'signin_failed',
-        outcome: 'failed',
-        reason: error?.message ? error.message.slice(0, 100) : 'INVALID_ADMIN_CREDENTIALS',
-        details: { ephemeral },
-      });
-      throw new Error('INVALID_ADMIN_CREDENTIALS');
-    }
+    directAdminSignInInFlight = true;
     try {
-      const verified = await resolveVerifiedAdminUser(data.user, true);
-      if (!verified) {
+      const { data, error } = await client.auth.signInWithPassword({ email: cleanEmail, password });
+      if (error || !data.user) {
         void this.logAdminSignInAttempt({
           email: cleanEmail,
-          action: 'signin_denied',
-          outcome: 'blocked',
-          reason: 'ADMIN_ACCESS_DENIED',
+          action: 'signin_failed',
+          outcome: 'failed',
+          reason: error?.message ? error.message.slice(0, 100) : 'INVALID_ADMIN_CREDENTIALS',
           details: { ephemeral },
         });
-        throw new Error('ADMIN_ACCESS_DENIED');
+        throw new Error('INVALID_ADMIN_CREDENTIALS');
       }
-      void this.logAdminSignInAttempt({
-        email: verified.email || cleanEmail,
-        action: verified.mfaRequired ? 'signin_mfa_required' : 'signin_success',
-        outcome: verified.mfaRequired ? 'info' : 'success',
-        details: { ephemeral, aal: verified.aal ?? 'aal1' },
-      });
-      return verified;
-    } catch (err) {
-      if (err instanceof Error && err.message === 'ADMIN_ACCESS_DENIED') {
+      try {
+        const verified = await resolveVerifiedAdminUser(data.user, true);
+        if (!verified) {
+          void this.logAdminSignInAttempt({
+            email: cleanEmail,
+            action: 'signin_denied',
+            outcome: 'blocked',
+            reason: 'ADMIN_ACCESS_DENIED',
+            details: { ephemeral },
+          });
+          throw new Error('ADMIN_ACCESS_DENIED');
+        }
         void this.logAdminSignInAttempt({
-          email: cleanEmail,
-          action: 'signin_denied',
-          outcome: 'blocked',
-          reason: 'ADMIN_ACCESS_DENIED',
-          details: { ephemeral },
+          email: verified.email || cleanEmail,
+          action: verified.mfaRequired ? 'signin_mfa_required' : 'signin_success',
+          outcome: verified.mfaRequired ? 'info' : 'success',
+          details: { ephemeral, aal: verified.aal ?? 'aal1' },
         });
+        return verified;
+      } catch (err) {
+        if (err instanceof Error && err.message === 'ADMIN_ACCESS_DENIED') {
+          void this.logAdminSignInAttempt({
+            email: cleanEmail,
+            action: 'signin_denied',
+            outcome: 'blocked',
+            reason: 'ADMIN_ACCESS_DENIED',
+            details: { ephemeral },
+          });
+        }
+        throw err;
       }
-      throw err;
+    } finally {
+      directAdminSignInInFlight = false;
     }
   },
 
@@ -313,6 +320,68 @@ export const supabaseService: QuizService = {
     }
   },
 
+  async signInAdminWithGoogleIdToken(
+    idToken: string,
+    nonce: string,
+    options?: { ephemeral?: boolean }
+  ): Promise<AdminUser> {
+    const client = requireClient();
+    const ephemeral = Boolean(options?.ephemeral);
+    setEphemeralAdminSession(ephemeral);
+    directAdminSignInInFlight = true;
+    try {
+      const { data, error } = await client.auth.signInWithIdToken({
+        provider: 'google',
+        token: idToken,
+        nonce,
+      });
+      if (error || !data.user) {
+        void this.logAdminSignInAttempt({
+          email: null,
+          action: 'signin_failed',
+          outcome: 'failed',
+          reason: error?.message ? error.message.slice(0, 100) : 'GOOGLE_ID_TOKEN_FAILED',
+          details: { ephemeral, provider: 'google_id_token' },
+        });
+        throw new Error(error?.message || 'INVALID_ADMIN_CREDENTIALS');
+      }
+      const userEmail = data.user.email ?? null;
+      try {
+        const verified = await resolveVerifiedAdminUser(data.user, true);
+        if (!verified) {
+          void this.logAdminSignInAttempt({
+            email: userEmail,
+            action: 'signin_denied',
+            outcome: 'blocked',
+            reason: 'ADMIN_ACCESS_DENIED',
+            details: { ephemeral, provider: 'google_id_token' },
+          });
+          throw new Error('ADMIN_ACCESS_DENIED');
+        }
+        void this.logAdminSignInAttempt({
+          email: verified.email || userEmail,
+          action: verified.mfaRequired ? 'signin_mfa_required' : 'signin_success',
+          outcome: verified.mfaRequired ? 'info' : 'success',
+          details: { ephemeral, provider: 'google_id_token', aal: verified.aal ?? 'aal1' },
+        });
+        return verified;
+      } catch (err) {
+        if (err instanceof Error && err.message === 'ADMIN_ACCESS_DENIED') {
+          void this.logAdminSignInAttempt({
+            email: userEmail,
+            action: 'signin_denied',
+            outcome: 'blocked',
+            reason: 'ADMIN_ACCESS_DENIED',
+            details: { ephemeral, provider: 'google_id_token' },
+          });
+        }
+        throw err;
+      }
+    } finally {
+      directAdminSignInInFlight = false;
+    }
+  },
+
   async signOutAdmin(scope: 'local' | 'global' = 'local'): Promise<void> {
     const client = requireClient();
     const { data: userData } = await client.auth.getUser().catch(() => ({ data: { user: null } }));
@@ -330,6 +399,9 @@ export const supabaseService: QuizService = {
   onAuthChange(cb: (user: AdminUser | null) => void): () => void {
     const client = requireClient();
     const { data } = client.auth.onAuthStateChange((_event, session) => {
+      if (directAdminSignInInFlight) {
+        return;
+      }
       if (!session?.user) {
         cb(null);
         return;
@@ -337,8 +409,15 @@ export const supabaseService: QuizService = {
       const u = session.user;
       // Defer async RPC outside Supabase auth lock callback to prevent deadlocks
       window.setTimeout(() => {
-        void resolveVerifiedAdminUser(u, false).then((verified) => {
-          cb(verified);
+        if (directAdminSignInInFlight) return;
+        void client.auth.getSession().then(({ data: cur }) => {
+          if (!cur.session?.user || cur.session.user.id !== u.id) {
+            cb(null);
+            return;
+          }
+          void resolveVerifiedAdminUser(u, false).then((verified) => {
+            cb(verified);
+          });
         });
       }, 0);
     });

@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
+import { useTheme } from '../lib/theme';
 import type { AdminUser, DiscordLoginApprovalRequest } from '../types/quiz';
 import { quizService } from '../services/quizService';
 import { ToggleSwitch } from '../components/ToggleSwitch';
 import { BrandLoader } from '../components/BrandLoader';
 import {
   ADMIN_IDLE_MINUTES,
+  GOOGLE_OAUTH_CLIENT_ID,
   consumeAdminOAuthDeniedFlash,
   consumeBookmarkGateKeyFromUrl,
   getLoginCooldownRemainingSec,
@@ -16,6 +18,11 @@ import {
   recordFailedAdminLogin,
   resetAdminLoginGuard,
 } from '../lib/adminSecurity';
+import {
+  createGoogleAuthNonce,
+  loadGoogleIdentityScript,
+  type GoogleAccountsIdApi,
+} from '../lib/googleIdentity';
 
 interface AdminLoginPageProps {
   pendingUser?: AdminUser | null;
@@ -30,7 +37,8 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
   onSignedIn,
   onCancelPending,
 }) => {
-  const { t, errorText } = useI18n();
+  const { t, locale, errorText } = useI18n();
+  const { theme } = useTheme();
 
   // S4 Pre-Login Access Key Gate state
   const [gateChecked, setGateChecked] = useState<boolean>(() =>
@@ -60,11 +68,32 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
 
   const [loading, setLoading] = useState(false);
   const [oauthLoading, setOauthLoading] = useState(false);
+  const hasGoogleDirectClient = Boolean(GOOGLE_OAUTH_CLIENT_ID && !quizService.isDemo);
+  const [gisStatus, setGisStatus] = useState<'idle' | 'ready' | 'fallback'>(() =>
+    hasGoogleDirectClient ? 'idle' : 'fallback'
+  );
+  const [gisNonceVersion, setGisNonceVersion] = useState(0);
+  const googleBtnHostRef = useRef<HTMLDivElement | null>(null);
+  const ephemeralModeRef = useRef<boolean>(ephemeralMode);
+  const onSignedInRef = useRef(onSignedIn);
+  const errorTextRef = useRef(errorText);
   const [error, setError] = useState<string | null>(() => {
     if (consumeAdminOAuthDeniedFlash()) return 'ADMIN_ACCESS_DENIED';
     return null;
   });
   const [cooldownSec, setCooldownSec] = useState<number>(getLoginCooldownRemainingSec);
+
+  useEffect(() => {
+    ephemeralModeRef.current = ephemeralMode;
+  }, [ephemeralMode]);
+
+  useEffect(() => {
+    onSignedInRef.current = onSignedIn;
+  }, [onSignedIn]);
+
+  useEffect(() => {
+    errorTextRef.current = errorText;
+  }, [errorText]);
 
   useEffect(() => {
     if (error === 'ADMIN_ACCESS_DENIED') {
@@ -176,6 +205,113 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
 
   const isDiscordStep = Boolean(pendingUser?.discordApprovalRequired && !useTotpFallback);
   const isMfaStep = Boolean(pendingUser?.mfaRequired && pendingUser.mfaFactorId && !isDiscordStep);
+  const showPrimaryLogin =
+    gateChecked && !(gateRequired && !gatePassed && !pendingUser) && !isDiscordStep && !isMfaStep;
+
+  useEffect(() => {
+    if (!hasGoogleDirectClient || !showPrimaryLogin) return;
+
+    let cancelled = false;
+    let resizeObserver: ResizeObserver | null = null;
+    let lastRenderedWidth = 0;
+
+    const clampWidth = (el: HTMLElement): number => {
+      const measured = Math.floor(el.getBoundingClientRect().width);
+      return Math.max(220, Math.min(400, measured || 320));
+    };
+
+    const renderButtonInto = (gsi: GoogleAccountsIdApi, host: HTMLElement, width: number) => {
+      host.innerHTML = '';
+      gsi.renderButton(host, {
+        type: 'standard',
+        theme: theme === 'dark' ? 'filled_black' : 'outline',
+        size: 'large',
+        text: 'signin_with',
+        shape: 'rectangular',
+        logo_alignment: 'left',
+        width,
+        locale,
+      });
+      lastRenderedWidth = width;
+    };
+
+    void Promise.all([loadGoogleIdentityScript(), createGoogleAuthNonce()])
+      .then(([gsi, { rawNonce, hashedNonce }]) => {
+        if (cancelled) return;
+        const host = googleBtnHostRef.current;
+        if (!host) return;
+
+        gsi.initialize({
+          client_id: GOOGLE_OAUTH_CLIENT_ID,
+          nonce: hashedNonce,
+          auto_select: false,
+          cancel_on_tap_outside: true,
+          context: 'signin',
+          ux_mode: 'popup',
+          itp_support: true,
+          callback: (resp) => {
+            const rem = getLoginCooldownRemainingSec();
+            if (rem > 0) {
+              setCooldownSec(rem);
+              return;
+            }
+            const credential = resp.credential?.trim();
+            if (!credential) {
+              setGisNonceVersion((v) => v + 1);
+              return;
+            }
+            setError(null);
+            setOauthLoading(true);
+            void quizService
+              .signInAdminWithGoogleIdToken(credential, rawNonce, {
+                ephemeral: ephemeralModeRef.current,
+              })
+              .then((user) => {
+                resetAdminLoginGuard();
+                setCooldownSec(0);
+                setMfaCode('');
+                setUseTotpFallback(false);
+                onSignedInRef.current(user);
+              })
+              .catch((err) => {
+                const guard = recordFailedAdminLogin();
+                if (guard.cooldownSec > 0) {
+                  setCooldownSec(guard.cooldownSec);
+                }
+                setError(errorTextRef.current(err));
+                setGisNonceVersion((v) => v + 1);
+              })
+              .finally(() => {
+                setOauthLoading(false);
+              });
+          },
+        });
+
+        renderButtonInto(gsi, host, clampWidth(host));
+        setGisStatus('ready');
+
+        if (typeof ResizeObserver !== 'undefined') {
+          resizeObserver = new ResizeObserver(() => {
+            if (cancelled || !googleBtnHostRef.current) return;
+            const nextWidth = clampWidth(googleBtnHostRef.current);
+            if (Math.abs(nextWidth - lastRenderedWidth) >= 16) {
+              renderButtonInto(gsi, googleBtnHostRef.current, nextWidth);
+            }
+          });
+          resizeObserver.observe(host);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setGisStatus('fallback');
+        }
+      });
+
+    return () => {
+      cancelled = true;
+      resizeObserver?.disconnect();
+    };
+  }, [hasGoogleDirectClient, showPrimaryLogin, theme, locale, gisNonceVersion]);
 
   const sendDiscordApprovalRequest = useCallback(async () => {
     setApprovalStatus('sending');
@@ -744,32 +880,77 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
             <div className="practice-divider flex-1" />
           </div>
 
-          <button
-            type="button"
-            disabled={loading || oauthLoading || cooldownSec > 0}
-            onClick={() => void handleGoogleLogin()}
-            className="btn-secondary w-full py-3 text-sm inline-flex items-center justify-center gap-2.5"
-          >
-            <svg aria-hidden="true" viewBox="0 0 24 24" className="w-4 h-4 shrink-0">
-              <path
-                fill="#4285F4"
-                d="M23.49 12.27c0-.79-.07-1.55-.2-2.27H12v4.3h6.44a5.5 5.5 0 0 1-2.39 3.61v3h3.87c2.26-2.08 3.57-5.15 3.57-8.64Z"
+          {hasGoogleDirectClient && gisStatus !== 'fallback' ? (
+            <div className="relative w-full">
+              <div
+                ref={googleBtnHostRef}
+                className={`w-full min-h-[44px] flex items-center justify-center transition-opacity ${
+                  loading || oauthLoading || cooldownSec > 0
+                    ? 'pointer-events-none opacity-55'
+                    : ''
+                }`}
               />
-              <path
-                fill="#34A853"
-                d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3a7.17 7.17 0 0 1-10.67-3.76H1.39v3.09A12 12 0 0 0 12 24Z"
-              />
-              <path
-                fill="#FBBC05"
-                d="M5.39 14.33a7.21 7.21 0 0 1 0-4.66V6.58H1.39a12 12 0 0 0 0 10.84l4-3.09Z"
-              />
-              <path
-                fill="#EA4335"
-                d="M12 4.75c1.76 0 3.34.61 4.58 1.79l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.39 6.58l4 3.09A7.16 7.16 0 0 1 12 4.75Z"
-              />
-            </svg>
-            <span>{oauthLoading ? t.admin.loginWithGoogleBusy : t.admin.loginWithGoogle}</span>
-          </button>
+              {gisStatus === 'idle' && (
+                <button
+                  type="button"
+                  disabled
+                  className="btn-secondary w-full py-2.5 text-sm inline-flex items-center justify-center gap-2.5 absolute inset-0"
+                >
+                  <svg aria-hidden="true" viewBox="0 0 24 24" className="w-4 h-4 shrink-0">
+                    <path
+                      fill="#4285F4"
+                      d="M23.49 12.27c0-.79-.07-1.55-.2-2.27H12v4.3h6.44a5.5 5.5 0 0 1-2.39 3.61v3h3.87c2.26-2.08 3.57-5.15 3.57-8.64Z"
+                    />
+                    <path
+                      fill="#34A853"
+                      d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3a7.17 7.17 0 0 1-10.67-3.76H1.39v3.09A12 12 0 0 0 12 24Z"
+                    />
+                    <path
+                      fill="#FBBC05"
+                      d="M5.39 14.33a7.21 7.21 0 0 1 0-4.66V6.58H1.39a12 12 0 0 0 0 10.84l4-3.09Z"
+                    />
+                    <path
+                      fill="#EA4335"
+                      d="M12 4.75c1.76 0 3.34.61 4.58 1.79l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.39 6.58l4 3.09A7.16 7.16 0 0 1 12 4.75Z"
+                    />
+                  </svg>
+                  <span>{t.admin.loginWithGoogle}</span>
+                </button>
+              )}
+              {oauthLoading && (
+                <div className="absolute inset-0 rounded-md bg-[#F5F4EF]/90 dark:bg-[#1E222A]/90 border border-[#DDD9CE] dark:border-[#2E3440] flex items-center justify-center text-xs font-medium text-[#4E5563] dark:text-[#A3AAB8]">
+                  {t.admin.loginWithGoogleBusy}
+                </div>
+              )}
+            </div>
+          ) : (
+            <button
+              type="button"
+              disabled={loading || oauthLoading || cooldownSec > 0}
+              onClick={() => void handleGoogleLogin()}
+              className="btn-secondary w-full py-3 text-sm inline-flex items-center justify-center gap-2.5"
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24" className="w-4 h-4 shrink-0">
+                <path
+                  fill="#4285F4"
+                  d="M23.49 12.27c0-.79-.07-1.55-.2-2.27H12v4.3h6.44a5.5 5.5 0 0 1-2.39 3.61v3h3.87c2.26-2.08 3.57-5.15 3.57-8.64Z"
+                />
+                <path
+                  fill="#34A853"
+                  d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3a7.17 7.17 0 0 1-10.67-3.76H1.39v3.09A12 12 0 0 0 12 24Z"
+                />
+                <path
+                  fill="#FBBC05"
+                  d="M5.39 14.33a7.21 7.21 0 0 1 0-4.66V6.58H1.39a12 12 0 0 0 0 10.84l4-3.09Z"
+                />
+                <path
+                  fill="#EA4335"
+                  d="M12 4.75c1.76 0 3.34.61 4.58 1.79l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.39 6.58l4 3.09A7.16 7.16 0 0 1 12 4.75Z"
+                />
+              </svg>
+              <span>{oauthLoading ? t.admin.loginWithGoogleBusy : t.admin.loginWithGoogle}</span>
+            </button>
+          )}
         </form>
       </div>
     </main>

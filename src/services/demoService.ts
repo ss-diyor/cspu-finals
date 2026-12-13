@@ -640,6 +640,10 @@ export const demoService: QuizService = {
     throw new Error('OAUTH_DEMO_UNSUPPORTED');
   },
 
+  async signInAdminWithGoogleIdToken(): Promise<AdminUser> {
+    throw new Error('OAUTH_DEMO_UNSUPPORTED');
+  },
+
   async signOutAdmin(scope: 'local' | 'global' = 'local'): Promise<void> {
     const current = await this.getAdminUser();
     void this.logAdminSignInAttempt({
