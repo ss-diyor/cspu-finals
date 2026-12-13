@@ -41,7 +41,7 @@ function getEcosystemCopy(locale: Locale, publicQuizCount: number): EcosystemLoc
 
   if (locale === 'en') {
     return {
-      title: 'From exams to certificates — everything in one place',
+      title: 'Core Modules',
       viewIso: '3D Isometric',
       viewFlat: 'Flat View',
       modules: {
@@ -119,7 +119,7 @@ function getEcosystemCopy(locale: Locale, publicQuizCount: number): EcosystemLoc
 
   if (locale === 'ru') {
     return {
-      title: 'От экзамена до сертификата — всё в одном месте',
+      title: 'Основные разделы',
       viewIso: '3D Изометрия',
       viewFlat: 'Плоский вид',
       modules: {
@@ -196,7 +196,7 @@ function getEcosystemCopy(locale: Locale, publicQuizCount: number): EcosystemLoc
   }
 
   return {
-    title: 'Imtihondan sertifikatgacha — barchasi bir joyda',
+    title: 'Asosiy boʻlimlar',
     viewIso: '3D Izometrik',
     viewFlat: 'Tekis koʻrinish',
     modules: {
