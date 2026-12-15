@@ -16,6 +16,7 @@ export type AppRoute =
   | 'verify'
   | 'privacy'
   | 'terms'
+  | 'backup'
   | 'approve_login'
   | 'admin';
 

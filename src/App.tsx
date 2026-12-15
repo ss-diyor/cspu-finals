@@ -38,6 +38,7 @@ import { LiveDisplayPage } from './pages/LiveDisplayPage';
 import { ContactPage } from './pages/ContactPage';
 import { VerifyCertificatePage } from './pages/VerifyCertificatePage';
 import { LegalPage } from './pages/LegalPage';
+import { BackupHomePage } from './pages/BackupHomePage';
 import { ApproveLoginPage } from './pages/ApproveLoginPage';
 import { StudentProfilePage } from './pages/StudentProfilePage';
 import { SessionRoomPage } from './pages/SessionRoomPage';
@@ -77,6 +78,7 @@ function readInitialRoute(): AppRoute {
   if (p.startsWith('/verify')) return 'verify';
   if (p.startsWith('/privacy')) return 'privacy';
   if (p.startsWith('/terms')) return 'terms';
+  if (p.startsWith('/backup')) return 'backup';
   if (p.startsWith('/approve-login')) return 'approve_login';
   return 'student';
 }
@@ -421,9 +423,11 @@ const AppShell: React.FC = () => {
                     ? '/privacy'
                     : target === 'terms'
                       ? '/terms'
-                      : target === 'approve_login'
-                        ? '/approve-login'
-                        : '/';
+                      : target === 'backup'
+                        ? '/backup'
+                        : target === 'approve_login'
+                          ? '/approve-login'
+                          : '/';
     if (window.location.pathname !== nextPath) {
       window.history.pushState({}, '', nextPath);
     }
@@ -520,8 +524,9 @@ const AppShell: React.FC = () => {
     setIdleLogoutNotice(false);
   };
 
-  const hideChrome = route === 'live' && liveFullScreen;
+  const hideChrome = (route === 'live' && liveFullScreen) || route === 'backup';
   const suppressSnowfall =
+    route === 'backup' ||
     (route === 'student' && Boolean(activeStudentSession)) ||
     (route === 'practice' && practiceTestActive) ||
     (route === 'live' && (liveGameJoined || liveFullScreen));
@@ -574,6 +579,7 @@ const AppShell: React.FC = () => {
               else if (path.startsWith('/contact')) navigate('contact');
               else if (path.startsWith('/privacy')) navigate('privacy');
               else if (path.startsWith('/terms')) navigate('terms');
+              else if (path.startsWith('/backup')) navigate('backup');
               else navigate('student');
             }}
           />
@@ -590,6 +596,7 @@ const AppShell: React.FC = () => {
               else if (path.startsWith('/contact')) navigate('contact');
               else if (path.startsWith('/privacy')) navigate('privacy');
               else if (path.startsWith('/terms')) navigate('terms');
+              else if (path.startsWith('/backup')) navigate('backup');
               else navigate('student');
             }}
           />
@@ -665,6 +672,25 @@ const AppShell: React.FC = () => {
             onSwitchDoc={(next) => navigate(next)}
             onOpenContact={() => navigate('contact')}
             onBackHome={() => navigate('student')}
+          />
+        ) : route === 'backup' ? (
+          <BackupHomePage
+            onJoined={(res) => {
+              handleJoined(res);
+              setRoute('student');
+              if (window.location.pathname !== '/') {
+                window.history.pushState({}, '', '/');
+              }
+            }}
+            onOpenPracticeQuiz={handleOpenPracticeQuiz}
+            onOpenAllPractice={() => navigate('practice')}
+            onOpenLiveArena={handleOpenLiveArena}
+            onOpenProfile={() => navigate('profile')}
+            onOpenVerify={() => navigate('verify')}
+            onOpenContact={() => navigate('contact')}
+            onOpenPrivacy={() => navigate('privacy')}
+            onOpenTerms={() => navigate('terms')}
+            onOpenMainHome={() => navigate('student')}
           />
         ) : route === 'approve_login' ? (
           <ApproveLoginPage onBackHome={() => navigate('student')} />
