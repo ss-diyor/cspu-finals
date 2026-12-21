@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useI18n } from '../../i18n';
 import type {
   AdminUser,
@@ -27,7 +27,7 @@ import { MessagesTab } from './MessagesTab';
 import { AdminCommandPalette } from '../../components/AdminCommandPalette';
 import { AdminLockOverlay } from '../../components/AdminLockOverlay';
 import { SnowflakeIcon } from '../../components/SnowfallOverlay';
-import { SnowCapIcon, SnowCapWrap } from '../../components/SnowCap';
+import { SnowCapIcon } from '../../components/SnowCap';
 import {
   AdminNavSidebar,
   AdminSectionIcon,
@@ -57,15 +57,15 @@ type AdminView =
 
 type AdminNavLayoutMode = 'top' | 'sidebar';
 
-const ADMIN_NAV_LAYOUT_KEY = 'cspu_admin_nav_layout_v1';
+const ADMIN_NAV_LAYOUT_KEY = 'cspu_admin_nav_layout_v2';
 const ADMIN_SIDEBAR_COLLAPSED_KEY = 'cspu_admin_sidebar_collapsed_v1';
 
 function readStoredLayout(): AdminNavLayoutMode {
   try {
     const val = window.localStorage.getItem(ADMIN_NAV_LAYOUT_KEY);
-    return val === 'sidebar' ? 'sidebar' : 'top';
+    return val === 'top' ? 'top' : 'sidebar';
   } catch {
-    return 'top';
+    return 'sidebar';
   }
 }
 
@@ -177,11 +177,11 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     };
   }, [pinEnabled, idleLockMinutes, screenLocked]);
 
-  // Liquid Glass gliding lens state for horizontally scrollable admin tabs
-  const navTrackRef = useRef<HTMLElement | null>(null);
-  const tabBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
-  const [lensRect, setLensRect] = useState({ left: 0, width: 0, visible: false });
-  const [navSheenX, setNavSheenX] = useState<number | null>(null);
+  // Back / Forward tab history stack (Antigravity sidebar arrows)
+  const [navHistory, setNavHistory] = useState<{ entries: AdminNavSection[]; index: number }>({
+    entries: ['overview'],
+    index: 0,
+  });
 
   useEffect(() => {
     try {
@@ -292,43 +292,37 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
   ];
 
   const activeItemLabel = navItems.find((item) => item.id === activeNav)?.label ?? '';
-  const navLabelsKey = `${navItems.map((i) => i.label).join('|')}:${unreadMessages}`;
-
-  const measureNavLens = useCallback(() => {
-    if (navLayout !== 'top') return;
-    const btn = tabBtnRefs.current[activeNav];
-    if (!btn || btn.offsetWidth <= 0) return;
-    const left = btn.offsetLeft;
-    const width = btn.offsetWidth;
-    setLensRect((prev) =>
-      prev.left === left && prev.width === width && prev.visible
-        ? prev
-        : { left, width, visible: true }
-    );
-  }, [activeNav, navLayout]);
-
-  useLayoutEffect(() => {
-    if (navLayout !== 'top') return;
-    measureNavLens();
-    const activeBtn = tabBtnRefs.current[activeNav];
-    activeBtn?.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
-
-    const track = navTrackRef.current;
-    if (!track || typeof ResizeObserver === 'undefined') {
-      window.addEventListener('resize', measureNavLens);
-      return () => window.removeEventListener('resize', measureNavLens);
-    }
-    const ro = new ResizeObserver(() => measureNavLens());
-    ro.observe(track);
-    window.addEventListener('resize', measureNavLens);
-    return () => {
-      ro.disconnect();
-      window.removeEventListener('resize', measureNavLens);
-    };
-  }, [activeNav, measureNavLens, navLabelsKey, navLayout]);
 
   const handleNavigateTab = (tab: AdminNavSection) => {
     setView({ tab });
+    setNavHistory((prev) => {
+      const sliced = prev.entries.slice(0, prev.index + 1);
+      if (sliced[sliced.length - 1] === tab) return prev;
+      const nextEntries = [...sliced, tab].slice(-30);
+      return { entries: nextEntries, index: nextEntries.length - 1 };
+    });
+  };
+
+  const canGoBack = navHistory.index > 0;
+  const canGoForward = navHistory.index < navHistory.entries.length - 1;
+
+  const handleHistoryBack = () => {
+    if (!canGoBack) return;
+    const nextIdx = navHistory.index - 1;
+    const targetTab = navHistory.entries[nextIdx];
+    setNavHistory((prev) => ({ ...prev, index: Math.max(0, prev.index - 1) }));
+    if (targetTab) setView({ tab: targetTab });
+  };
+
+  const handleHistoryForward = () => {
+    if (!canGoForward) return;
+    const nextIdx = navHistory.index + 1;
+    const targetTab = navHistory.entries[nextIdx];
+    setNavHistory((prev) => ({
+      ...prev,
+      index: Math.min(prev.entries.length - 1, prev.index + 1),
+    }));
+    if (targetTab) setView({ tab: targetTab });
   };
 
   const renderActiveContent = () => (
@@ -402,7 +396,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       {view.tab === 'calendar' && (
         <ExamCalendarTab
           onOpenMonitor={(sessionId) => setView({ tab: 'session_monitor', sessionId })}
-          onOpenLive={() => setView({ tab: 'live' })}
+          onOpenLive={() => handleNavigateTab('live')}
         />
       )}
 
@@ -447,93 +441,56 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     <main className="w-full max-w-[1920px] mx-auto px-3.5 sm:px-6 lg:px-8 xl:px-10 pb-16 space-y-5 sm:space-y-6">
       {navLayout === 'top' ? (
         <>
-          {/* Mobile-First Swipeable Liquid Glass Admin Navigation + Quick Command + Sidebar Switch */}
+          {/* Restrained Antigravity-Style Horizontal Admin Bar + Controls */}
           <div className="no-print flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
-            <SnowCapWrap
-              variant="wide"
-              className="relative w-full lg:w-auto min-w-0"
-              capClassName="-top-[6px] left-[14px] right-[14px]"
+            <nav
+              aria-label="Admin sections"
+              className="ag-agy-bar w-full lg:w-auto min-w-0 flex items-center overflow-x-auto no-scrollbar gap-0.5"
             >
-              <div
-                onPointerMove={(e) => {
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  setNavSheenX(e.clientX - rect.left);
-                }}
-                onPointerLeave={() => setNavSheenX(null)}
-                className="lg-dock p-1 w-full lg:w-auto min-w-0"
-              >
-                <span
-                  aria-hidden="true"
-                  className="lg-sheen"
-                  style={{
-                    left: navSheenX === null ? '50%' : `${navSheenX}px`,
-                    opacity: navSheenX === null ? 0 : 1,
-                  }}
-                />
-                <nav
-                  ref={navTrackRef}
-                  aria-label="Admin sections"
-                  className="relative z-[2] flex items-center overflow-x-auto no-scrollbar gap-1"
-                >
-                  <span
-                    aria-hidden="true"
-                    className="lg-lens lg-lens-flush"
-                    style={{
-                      transform: `translate3d(${lensRect.left}px, 0, 0)`,
-                      width: `${lensRect.width}px`,
-                      opacity: lensRect.visible ? 1 : 0,
-                    }}
-                  />
-                  {navItems.map((item) => {
-                    const isActive = activeNav === item.id;
-                    return (
-                      <button
-                        key={item.id}
-                        ref={(node) => {
-                          tabBtnRefs.current[item.id] = node;
-                        }}
-                        type="button"
-                        aria-pressed={isActive}
-                        onClick={() => handleNavigateTab(item.id)}
-                        className={`lg-item shrink-0 min-h-[40px] sm:min-h-0 inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-semibold cursor-pointer bg-transparent ${
-                          isActive
-                            ? 'text-[#181A1F]'
-                            : 'text-[#4E5563] hover:text-[#181A1F]'
-                        }`}
-                      >
-                        <span>{item.label}</span>
-                        {item.badge !== undefined && item.badge > 0 && (
-                          <span className="font-mono-tabular text-[11px] font-bold px-1.5 py-0.5 rounded-full bg-[#1D3557] text-[#FFFFFF] leading-none">
-                            {item.badge}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </nav>
-              </div>
-            </SnowCapWrap>
+              {navItems.map((item) => {
+                const isActive = activeNav === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-current={isActive ? 'page' : undefined}
+                    onClick={() => handleNavigateTab(item.id)}
+                    className={`ag-agy-bar-btn shrink-0 inline-flex items-center gap-1.5 px-2.5 text-xs sm:text-[13px] cursor-pointer ${
+                      isActive ? 'is-active' : 'font-medium'
+                    }`}
+                  >
+                    <AdminSectionIcon id={item.id} className="w-[15px] h-[15px] shrink-0 opacity-80" />
+                    <span>{item.label}</span>
+                    {item.badge !== undefined && item.badge > 0 && (
+                      <span className="font-mono-tabular text-[10.5px] font-semibold opacity-75">
+                        {item.badge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0">
               {pinEnabled && (
                 <button
                   type="button"
                   onClick={() => setScreenLocked(true)}
                   title={`${t.securityGates.s2LockNowBtn} (Ctrl+L)`}
                   aria-label={t.securityGates.s2LockNowBtn}
-                  className="lg-pill-btn inline-flex items-center justify-center min-h-[42px] w-[42px] cursor-pointer shrink-0"
+                  className="ag-agy-ctrl-btn inline-flex items-center justify-center w-9 cursor-pointer shrink-0"
                 >
                   <svg
                     aria-hidden="true"
                     viewBox="0 0 24 24"
-                    className="w-[17px] h-[17px] shrink-0"
+                    className="w-4 h-4 shrink-0"
                     fill="none"
                     stroke="currentColor"
-                    strokeWidth="2"
+                    strokeWidth="1.7"
                     strokeLinecap="round"
                     strokeLinejoin="round"
                   >
-                    <rect x="4" y="11" width="16" height="10" rx="2.5" />
+                    <rect x="4" y="11" width="16" height="10" rx="2" />
                     <path d="M8 11V7a4 4 0 0 1 8 0v4" />
                   </svg>
                 </button>
@@ -542,15 +499,15 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
               <button
                 type="button"
                 onClick={() => setPaletteOpen(true)}
-                className="lg-pill-btn flex-1 lg:flex-initial inline-flex items-center justify-between lg:justify-center gap-2.5 min-h-[42px] px-4 py-2 text-xs font-semibold cursor-pointer shrink-0"
+                className="ag-agy-ctrl-btn flex-1 lg:flex-initial inline-flex items-center justify-between lg:justify-center gap-2 px-3 text-xs font-medium cursor-pointer shrink-0"
               >
-                <span className="inline-flex items-center gap-2">
+                <span className="inline-flex items-center gap-1.5">
                   <svg
                     viewBox="0 0 24 24"
-                    className="w-3.5 h-3.5 shrink-0"
+                    className="w-3.5 h-3.5 shrink-0 opacity-80"
                     fill="none"
                     stroke="currentColor"
-                    strokeWidth="2"
+                    strokeWidth="1.8"
                     strokeLinecap="round"
                     aria-hidden="true"
                   >
@@ -559,9 +516,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                   </svg>
                   <span>{t.adminPro.cmdTriggerLabel}</span>
                 </span>
-                <span className="font-mono-tabular text-[10.5px] px-2 py-0.5 rounded-full bg-[#FFFFFF]/80 text-[#767D8A]">
-                  Ctrl+K
-                </span>
+                <span className="font-mono-tabular text-[10px] opacity-60">Ctrl+K</span>
               </button>
 
               <button
@@ -572,11 +527,11 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                 onClick={() => onToggleSnowfall(!snowfallEnabled)}
                 title={`${t.adminPro.snowLabel}: ${snowfallEnabled ? t.adminPro.snowOn : t.adminPro.snowOff}`}
                 aria-label={t.adminPro.snowToggleTitle}
-                className={`inline-flex items-center justify-center min-h-[42px] w-[42px] cursor-pointer shrink-0 ${
-                  snowfallEnabled ? 'lg-chip-active' : 'lg-pill-btn'
+                className={`ag-agy-ctrl-btn inline-flex items-center justify-center w-9 cursor-pointer shrink-0 ${
+                  snowfallEnabled ? 'is-active' : ''
                 } ${snowfallBusy ? 'opacity-60' : ''}`}
               >
-                <SnowflakeIcon className="w-[17px] h-[17px] shrink-0" />
+                <SnowflakeIcon className="w-4 h-4 shrink-0" />
               </button>
 
               <button
@@ -587,11 +542,11 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                 onClick={() => onToggleSnowCaps(!snowCapsEnabled)}
                 title={`${t.adminPro.snowCapsLabel}: ${snowCapsEnabled ? t.adminPro.snowOn : t.adminPro.snowOff}`}
                 aria-label={t.adminPro.snowCapsToggleTitle}
-                className={`inline-flex items-center justify-center min-h-[42px] w-[42px] cursor-pointer shrink-0 ${
-                  snowCapsEnabled ? 'lg-chip-active' : 'lg-pill-btn'
+                className={`ag-agy-ctrl-btn inline-flex items-center justify-center w-9 cursor-pointer shrink-0 ${
+                  snowCapsEnabled ? 'is-active' : ''
                 } ${snowCapsBusy ? 'opacity-60' : ''}`}
               >
-                <SnowCapIcon className="w-[18px] h-[18px] shrink-0" />
+                <SnowCapIcon className="w-4 h-4 shrink-0" />
               </button>
 
               <button
@@ -599,9 +554,9 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                 onClick={() => setNavLayout('sidebar')}
                 title={t.adminPro.layoutSwitchToSidebar}
                 aria-label={t.adminPro.layoutSwitchToSidebar}
-                className="lg-pill-btn inline-flex items-center justify-center gap-2 min-h-[42px] px-3.5 lg:w-[42px] lg:px-0 py-2 text-xs font-semibold cursor-pointer shrink-0"
+                className="ag-agy-ctrl-btn inline-flex items-center justify-center gap-1.5 px-3 lg:w-9 lg:px-0 text-xs font-medium cursor-pointer shrink-0"
               >
-                <LayoutSidebarIcon className="w-[17px] h-[17px] shrink-0" />
+                <LayoutSidebarIcon className="w-4 h-4 shrink-0" />
                 <span className="lg:hidden">{t.adminPro.layoutSwitchToSidebar}</span>
               </button>
             </div>
@@ -610,46 +565,40 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
           {renderActiveContent()}
         </>
       ) : (
-        <div className="flex flex-col lg:flex-row lg:items-start gap-4 lg:gap-6">
-          {/* Mobile / Tablet compact Sidebar Header Bar */}
-          <div className="no-print lg:hidden flex items-center justify-between gap-2">
-            <SnowCapWrap
-              variant="compact"
-              className="relative flex-1 min-w-0"
-              capClassName="-top-[5px] left-[10px] right-[10px]"
+        <div className="flex flex-col lg:flex-row lg:items-start gap-4 lg:gap-5">
+          {/* Mobile / Tablet compact Antigravity Sidebar Bar */}
+          <div className="no-print lg:hidden flex items-center justify-between gap-1.5">
+            <button
+              type="button"
+              onClick={() => setMobileDrawerOpen(true)}
+              aria-label={t.adminPro.sidebarMenuOpen}
+              className="ag-agy-ctrl-btn flex-1 min-w-0 inline-flex items-center justify-between gap-2 px-3 text-xs font-semibold cursor-pointer"
             >
-              <button
-                type="button"
-                onClick={() => setMobileDrawerOpen(true)}
-                aria-label={t.adminPro.sidebarMenuOpen}
-                className="lg-pill-btn w-full inline-flex items-center justify-between gap-2 min-h-[42px] px-3.5 py-2 text-xs font-semibold cursor-pointer"
-              >
-                <span className="inline-flex items-center gap-2 min-w-0">
-                  <LayoutSidebarIcon className="w-4 h-4 shrink-0 text-[#1D3557]" />
-                  <AdminSectionIcon id={activeNav} className="w-4 h-4 shrink-0 text-[#4E5563]" />
-                  <span className="truncate text-[#181A1F]">{activeItemLabel}</span>
+              <span className="inline-flex items-center gap-2 min-w-0">
+                <LayoutSidebarIcon className="w-4 h-4 shrink-0 opacity-75" />
+                <AdminSectionIcon id={activeNav} className="w-4 h-4 shrink-0 opacity-85" />
+                <span className="truncate">{activeItemLabel}</span>
+              </span>
+              {unreadMessages > 0 && (
+                <span className="font-mono-tabular text-[11px] font-semibold opacity-75 shrink-0">
+                  {unreadMessages}
                 </span>
-                {unreadMessages > 0 && (
-                  <span className="font-mono-tabular text-[10.5px] font-bold px-1.5 py-0.5 rounded-full bg-[#1D3557] text-[#FFFFFF] leading-none shrink-0">
-                    {unreadMessages}
-                  </span>
-                )}
-              </button>
-            </SnowCapWrap>
+              )}
+            </button>
 
             <button
               type="button"
               onClick={() => setPaletteOpen(true)}
               aria-label={t.adminPro.cmdTriggerLabel}
               title={t.adminPro.cmdTriggerLabel}
-              className="lg-pill-btn inline-flex items-center justify-center w-[42px] h-[42px] cursor-pointer shrink-0"
+              className="ag-agy-ctrl-btn inline-flex items-center justify-center w-9 cursor-pointer shrink-0"
             >
               <svg
                 viewBox="0 0 24 24"
                 className="w-4 h-4"
                 fill="none"
                 stroke="currentColor"
-                strokeWidth="2"
+                strokeWidth="1.7"
                 strokeLinecap="round"
                 aria-hidden="true"
               >
@@ -664,19 +613,19 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                 onClick={() => setScreenLocked(true)}
                 title={`${t.securityGates.s2LockNowBtn} (Ctrl+L)`}
                 aria-label={t.securityGates.s2LockNowBtn}
-                className="lg-pill-btn inline-flex items-center justify-center w-[42px] h-[42px] cursor-pointer shrink-0"
+                className="ag-agy-ctrl-btn inline-flex items-center justify-center w-9 cursor-pointer shrink-0"
               >
                 <svg
                   aria-hidden="true"
                   viewBox="0 0 24 24"
-                  className="w-[17px] h-[17px]"
+                  className="w-4 h-4"
                   fill="none"
                   stroke="currentColor"
-                  strokeWidth="2"
+                  strokeWidth="1.7"
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 >
-                  <rect x="4" y="11" width="16" height="10" rx="2.5" />
+                  <rect x="4" y="11" width="16" height="10" rx="2" />
                   <path d="M8 11V7a4 4 0 0 1 8 0v4" />
                 </svg>
               </button>
@@ -684,40 +633,10 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
 
             <button
               type="button"
-              role="switch"
-              aria-checked={snowfallEnabled}
-              disabled={snowfallBusy}
-              onClick={() => onToggleSnowfall(!snowfallEnabled)}
-              title={`${t.adminPro.snowLabel}: ${snowfallEnabled ? t.adminPro.snowOn : t.adminPro.snowOff}`}
-              aria-label={t.adminPro.snowToggleTitle}
-              className={`inline-flex items-center justify-center w-[42px] h-[42px] cursor-pointer shrink-0 ${
-                snowfallEnabled ? 'lg-chip-active' : 'lg-pill-btn'
-              } ${snowfallBusy ? 'opacity-60' : ''}`}
-            >
-              <SnowflakeIcon className="w-4 h-4" />
-            </button>
-
-            <button
-              type="button"
-              role="switch"
-              aria-checked={snowCapsEnabled}
-              disabled={snowCapsBusy}
-              onClick={() => onToggleSnowCaps(!snowCapsEnabled)}
-              title={`${t.adminPro.snowCapsLabel}: ${snowCapsEnabled ? t.adminPro.snowOn : t.adminPro.snowOff}`}
-              aria-label={t.adminPro.snowCapsToggleTitle}
-              className={`inline-flex items-center justify-center w-[42px] h-[42px] cursor-pointer shrink-0 ${
-                snowCapsEnabled ? 'lg-chip-active' : 'lg-pill-btn'
-              } ${snowCapsBusy ? 'opacity-60' : ''}`}
-            >
-              <SnowCapIcon className="w-[17px] h-[17px]" />
-            </button>
-
-            <button
-              type="button"
               onClick={() => setNavLayout('top')}
               title={t.adminPro.layoutSwitchToTop}
               aria-label={t.adminPro.layoutSwitchToTop}
-              className="lg-pill-btn inline-flex items-center justify-center w-[42px] h-[42px] cursor-pointer shrink-0"
+              className="ag-agy-ctrl-btn inline-flex items-center justify-center w-9 cursor-pointer shrink-0"
             >
               <LayoutTopbarIcon className="w-4 h-4" />
             </button>
@@ -728,11 +647,17 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
             activeNav={activeNav}
             collapsed={sidebarCollapsed}
             mobileOpen={mobileDrawerOpen}
+            canGoBack={canGoBack}
+            canGoForward={canGoForward}
+            onGoBack={handleHistoryBack}
+            onGoForward={handleHistoryForward}
             onSelect={handleNavigateTab}
             onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
             onSwitchToTop={() => setNavLayout('top')}
             onOpenPalette={() => setPaletteOpen(true)}
             onCloseMobile={() => setMobileDrawerOpen(false)}
+            onQuickLockNow={pinEnabled ? () => setScreenLocked(true) : undefined}
+            quickLockTitle={`${t.securityGates.s2LockNowBtn} (Ctrl+L)`}
             snowfallEnabled={snowfallEnabled}
             snowfallBusy={snowfallBusy}
             onToggleSnowfall={onToggleSnowfall}

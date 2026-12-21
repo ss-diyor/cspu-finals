@@ -1,6 +1,7 @@
 import type { AdminNavSection } from '../pages/admin/AdminOverviewTab';
+import { BrandLogo } from './BrandLogo';
 import { SnowflakeIcon } from './SnowfallOverlay';
-import { SnowCapIcon, SnowCapWrap, useSnowCapsEnabled } from './SnowCap';
+import { SnowCapIcon } from './SnowCap';
 
 export interface AdminNavItemDef {
   id: AdminNavSection;
@@ -15,12 +16,12 @@ export function LayoutSidebarIcon({ className = 'w-4 h-4' }: { className?: strin
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.9"
+      strokeWidth="1.65"
       strokeLinecap="round"
       strokeLinejoin="round"
       className={className}
     >
-      <rect x="3" y="4" width="18" height="16" rx="3" />
+      <rect x="3" y="4" width="18" height="16" rx="2.5" />
       <path d="M9 4v16" />
     </svg>
   );
@@ -33,12 +34,12 @@ export function LayoutTopbarIcon({ className = 'w-4 h-4' }: { className?: string
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.9"
+      strokeWidth="1.65"
       strokeLinecap="round"
       strokeLinejoin="round"
       className={className}
     >
-      <rect x="3" y="4" width="18" height="16" rx="3" />
+      <rect x="3" y="4" width="18" height="16" rx="2.5" />
       <path d="M3 10h18" />
     </svg>
   );
@@ -46,7 +47,7 @@ export function LayoutTopbarIcon({ className = 'w-4 h-4' }: { className?: string
 
 export function AdminSectionIcon({
   id,
-  className = 'w-[18px] h-[18px]',
+  className = 'w-[17px] h-[17px]',
 }: {
   id: AdminNavSection;
   className?: string;
@@ -56,7 +57,7 @@ export function AdminSectionIcon({
     viewBox: '0 0 24 24',
     fill: 'none',
     stroke: 'currentColor',
-    strokeWidth: 1.85,
+    strokeWidth: 1.6,
     strokeLinecap: 'round' as const,
     strokeLinejoin: 'round' as const,
     className,
@@ -66,29 +67,25 @@ export function AdminSectionIcon({
     case 'overview':
       return (
         <svg {...shared}>
-          <rect x="3" y="3" width="7.5" height="7.5" rx="2" />
-          <rect x="13.5" y="3" width="7.5" height="7.5" rx="2" />
-          <rect x="3" y="13.5" width="7.5" height="7.5" rx="2" />
-          <rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2" />
+          <rect x="3" y="3" width="7.5" height="7.5" rx="1.8" />
+          <rect x="13.5" y="3" width="7.5" height="7.5" rx="1.8" />
+          <rect x="3" y="13.5" width="7.5" height="7.5" rx="1.8" />
+          <rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.8" />
         </svg>
       );
     case 'groups':
       return (
         <svg {...shared}>
-          <path d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5H6.5A3.5 3.5 0 0 0 3 18.5V20" />
-          <circle cx="9.5" cy="8" r="3.5" />
-          <path d="M21 20v-1.5a3.5 3.5 0 0 0-2.6-3.38" />
-          <path d="M15.8 4.65a3.5 3.5 0 0 1 0 6.7" />
+          <path d="M3 7a2 2 0 0 1 2-2h4.2l2 2H19a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" />
         </svg>
       );
     case 'students':
       return (
         <svg {...shared}>
-          <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
-          <circle cx="9.5" cy="10.2" r="2.2" />
-          <path d="M6.5 16c.5-1.6 1.7-2.4 3-2.4s2.5.8 3 2.4" />
-          <line x1="14.5" y1="9.5" x2="17.8" y2="9.5" />
-          <line x1="14.5" y1="13" x2="17.8" y2="13" />
+          <path d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5H6.5A3.5 3.5 0 0 0 3 18.5V20" />
+          <circle cx="9.5" cy="8" r="3.2" />
+          <path d="M21 20v-1.5a3.5 3.5 0 0 0-2.5-3.35" />
+          <path d="M15.8 4.8a3.2 3.2 0 0 1 0 6.4" />
         </svg>
       );
     case 'quizzes':
@@ -102,17 +99,17 @@ export function AdminSectionIcon({
     case 'sessions':
       return (
         <svg {...shared}>
-          <rect x="3" y="4" width="18" height="16" rx="3" />
-          <path d="M7 13h2.2l1.8-4 2.2 6 1.6-3H17" />
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 7v5l3 2" />
         </svg>
       );
     case 'practice_stats':
       return (
         <svg {...shared}>
           <path d="M4 20h16" />
-          <rect x="5.5" y="11" width="3" height="6.5" rx="0.8" />
-          <rect x="10.5" y="7" width="3" height="10.5" rx="0.8" />
-          <rect x="15.5" y="4" width="3" height="13.5" rx="0.8" />
+          <rect x="5.5" y="11" width="3" height="6.5" rx="0.7" />
+          <rect x="10.5" y="7" width="3" height="10.5" rx="0.7" />
+          <rect x="15.5" y="4" width="3" height="13.5" rx="0.7" />
         </svg>
       );
     case 'item_lab':
@@ -126,7 +123,7 @@ export function AdminSectionIcon({
     case 'certificates':
       return (
         <svg {...shared}>
-          <rect x="3" y="4" width="18" height="13" rx="2.5" />
+          <rect x="3" y="4" width="18" height="13" rx="2" />
           <circle cx="12" cy="10.5" r="2.5" />
           <path d="M10.5 13 9.5 20l2.5-1.5L14.5 20l-1-7" />
         </svg>
@@ -134,13 +131,8 @@ export function AdminSectionIcon({
     case 'calendar':
       return (
         <svg {...shared}>
-          <rect x="3" y="5" width="18" height="16" rx="3" />
-          <path d="M8 3v4" />
-          <path d="M16 3v4" />
-          <path d="M3 10h18" />
-          <circle cx="8.5" cy="14.5" r="1" fill="currentColor" stroke="none" />
-          <circle cx="12" cy="14.5" r="1" fill="currentColor" stroke="none" />
-          <circle cx="15.5" cy="14.5" r="1" fill="currentColor" stroke="none" />
+          <rect x="3" y="5" width="18" height="16" rx="2" />
+          <path d="M8 3v4M16 3v4M3 10h18" />
         </svg>
       );
     case 'live':
@@ -152,26 +144,21 @@ export function AdminSectionIcon({
     case 'classroom':
       return (
         <svg {...shared}>
-          <rect x="3" y="4" width="18" height="12" rx="2.5" />
-          <path d="M8 20h8" />
-          <path d="M12 16v4" />
-          <path d="M8 10h8" />
+          <rect x="3" y="4" width="18" height="12" rx="2" />
+          <path d="M8 20h8M12 16v4" />
         </svg>
       );
     case 'appearance':
       return (
         <svg {...shared}>
-          <circle cx="12" cy="12" r="9" />
-          <circle cx="9.5" cy="9.5" r="1" fill="currentColor" stroke="none" />
-          <circle cx="14.5" cy="9" r="1" fill="currentColor" stroke="none" />
-          <circle cx="8.5" cy="14" r="1" fill="currentColor" stroke="none" />
-          <path d="M14.5 14.5c1.5 0 2.5.8 2.5 2s-1 2.2-2.8 2.2" />
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
         </svg>
       );
     case 'messages':
       return (
         <svg {...shared}>
-          <rect x="3" y="5" width="18" height="14" rx="2.5" />
+          <rect x="3" y="5" width="18" height="14" rx="2" />
           <path d="m4 7 8 6 8-6" />
         </svg>
       );
@@ -190,11 +177,17 @@ interface AdminNavSidebarProps {
   activeNav: AdminNavSection;
   collapsed: boolean;
   mobileOpen: boolean;
+  canGoBack?: boolean;
+  canGoForward?: boolean;
+  onGoBack?: () => void;
+  onGoForward?: () => void;
   onSelect: (tab: AdminNavSection) => void;
   onToggleCollapse: () => void;
   onSwitchToTop: () => void;
   onOpenPalette: () => void;
   onCloseMobile: () => void;
+  onQuickLockNow?: () => void;
+  quickLockTitle?: string;
   snowfallEnabled: boolean;
   snowfallBusy?: boolean;
   onToggleSnowfall: (next: boolean) => void;
@@ -219,28 +212,32 @@ interface AdminNavSidebarProps {
   };
 }
 
-const CORE_IDS: AdminNavSection[] = ['overview', 'groups', 'students', 'quizzes'];
-const TEACHING_IDS: AdminNavSection[] = [
-  'sessions',
-  'practice_stats',
-  'item_lab',
-  'certificates',
-  'calendar',
-  'live',
-  'classroom',
-];
-const SYSTEM_IDS: AdminNavSection[] = ['appearance', 'messages', 'security'];
+// Antigravity-structured grouping:
+// Top direct utility rows (like Automations / Plugins / Canva)
+const TOP_IDS: AdminNavSection[] = ['overview', 'sessions', 'live', 'messages'];
+// Section 1 (like Projects)
+const WORKSPACE_IDS: AdminNavSection[] = ['groups', 'students', 'quizzes', 'calendar'];
+// Section 2 (like Conversations / Insights)
+const INSIGHTS_IDS: AdminNavSection[] = ['practice_stats', 'item_lab', 'certificates', 'classroom'];
+// Pinned bottom Settings rows (like Settings)
+const FOOTER_IDS: AdminNavSection[] = ['appearance', 'security'];
 
 export function AdminNavSidebar({
   items,
   activeNav,
   collapsed,
   mobileOpen,
+  canGoBack = false,
+  canGoForward = false,
+  onGoBack,
+  onGoForward,
   onSelect,
   onToggleCollapse,
   onSwitchToTop,
   onOpenPalette,
   onCloseMobile,
+  onQuickLockNow,
+  quickLockTitle,
   snowfallEnabled,
   snowfallBusy = false,
   onToggleSnowfall,
@@ -249,114 +246,171 @@ export function AdminNavSidebar({
   onToggleSnowCaps,
   labels,
 }: AdminNavSidebarProps) {
-  const snowCapsActive = useSnowCapsEnabled();
   const byId = new Map(items.map((item) => [item.id, item]));
-  const coreItems = CORE_IDS.map((id) => byId.get(id)).filter(Boolean) as AdminNavItemDef[];
-  const teachingItems = TEACHING_IDS.map((id) => byId.get(id)).filter(Boolean) as AdminNavItemDef[];
-  const systemItems = SYSTEM_IDS.map((id) => byId.get(id)).filter(Boolean) as AdminNavItemDef[];
+  const topItems = TOP_IDS.map((id) => byId.get(id)).filter(Boolean) as AdminNavItemDef[];
+  const workspaceItems = WORKSPACE_IDS.map((id) => byId.get(id)).filter(Boolean) as AdminNavItemDef[];
+  const insightItems = INSIGHTS_IDS.map((id) => byId.get(id)).filter(Boolean) as AdminNavItemDef[];
+  const footerItems = FOOTER_IDS.map((id) => byId.get(id)).filter(Boolean) as AdminNavItemDef[];
 
-  const renderNavItem = (item: AdminNavItemDef, isCompact: boolean, closeAfter = false) => {
+  const renderRow = (item: AdminNavItemDef, isCompact: boolean, closeAfter = false) => {
     const isActive = activeNav === item.id;
     const hasBadge = item.badge !== undefined && item.badge > 0;
 
     return (
-      <SnowCapWrap
+      <button
         key={item.id}
-        variant="compact"
-        enabled={snowCapsActive && isActive && !isCompact}
-        className="relative block w-full"
-        capClassName="-top-[4px] left-[8px] right-[8px]"
+        type="button"
+        aria-current={isActive ? 'page' : undefined}
+        title={isCompact ? item.label : undefined}
+        onClick={() => {
+          onSelect(item.id);
+          if (closeAfter) onCloseMobile();
+        }}
+        className={`ag-agy-item flex items-center cursor-pointer ${
+          isCompact ? 'justify-center px-0' : 'justify-between gap-2 px-2.5'
+        } ${isActive ? 'is-active' : 'font-medium'}`}
       >
-        <button
-          type="button"
-          aria-current={isActive ? 'page' : undefined}
-          title={isCompact ? item.label : undefined}
-          onClick={() => {
-            onSelect(item.id);
-            if (closeAfter) onCloseMobile();
-          }}
-          className={`lg-sidebar-item w-full flex items-center cursor-pointer ${
-            isCompact ? 'justify-center h-11 px-0' : 'justify-between gap-2.5 px-3 py-2.5'
-          } ${isActive ? 'lg-sidebar-item-active font-semibold' : 'font-medium'}`}
+        <span
+          className={`flex items-center min-w-0 ${isCompact ? 'justify-center relative' : 'gap-2.5'}`}
         >
-          {isActive && (
-            <span
-              aria-hidden="true"
-              className="absolute left-1 top-1/2 -translate-y-1/2 w-[3.5px] h-5 rounded-full bg-[#1D3557]"
-            />
+          <AdminSectionIcon id={item.id} className="ag-agy-item-icon w-[16.5px] h-[16.5px] shrink-0" />
+          {!isCompact && <span className="text-[13.5px] leading-none truncate">{item.label}</span>}
+          {isCompact && hasBadge && (
+            <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-[var(--accent)] dark:bg-[#93B4E8]" />
           )}
+        </span>
 
-          <span className={`flex items-center min-w-0 ${isCompact ? 'justify-center relative' : 'gap-2.5'}`}>
-            <AdminSectionIcon
-              id={item.id}
-              className={`w-[18px] h-[18px] shrink-0 ${
-                isActive ? 'text-[#1D3557]' : 'text-[#767D8A]'
-              }`}
-            />
-            {!isCompact && (
-              <span className="text-[13.5px] leading-tight truncate">{item.label}</span>
-            )}
-            {isCompact && hasBadge && (
-              <span className="absolute -top-1 -right-1.5 w-2.5 h-2.5 rounded-full bg-[#1D3557]" />
-            )}
+        {!isCompact && hasBadge && (
+          <span className="font-mono-tabular text-[11px] font-semibold text-[#7C8799] shrink-0">
+            {item.badge}
           </span>
-
-          {!isCompact && hasBadge && (
-            <span className="font-mono-tabular text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#1D3557] text-[#FFFFFF] leading-none shrink-0">
-              {item.badge}
-            </span>
-          )}
-        </button>
-      </SnowCapWrap>
+        )}
+      </button>
     );
   };
 
   const renderSidebarInner = (isCompact: boolean, isMobileDrawer: boolean) => (
-    <div className="flex flex-col flex-1 min-h-0 gap-2.5">
-      {/* Top Utility Row: Collapse rail toggle + Switch back to Topbar */}
+    <div className="flex flex-col flex-1 min-h-0">
+      {/* Row 1: Antigravity Top Icon Toolbar (Brand + Toggle + Back/Forward + Search) */}
       <div
         className={`shrink-0 flex items-center ${
-          isCompact ? 'justify-center' : 'justify-between'
-        } gap-1.5 px-1`}
+          isCompact ? 'justify-center px-1.5' : 'justify-between px-2.5'
+        } pt-2.5 pb-2 gap-1`}
       >
-        {isMobileDrawer ? (
-          <span className="font-mono-tabular text-[11px] font-bold uppercase tracking-wider text-[#767D8A] px-1">
-            {labels.groupCore}
-          </span>
-        ) : (
+        {isCompact ? (
           <button
             type="button"
             onClick={onToggleCollapse}
-            title={isCompact ? labels.expandLabel : labels.collapseLabel}
-            aria-label={isCompact ? labels.expandLabel : labels.collapseLabel}
-            className="lg-sidebar-icon-btn w-9 h-9 cursor-pointer"
+            title={labels.expandLabel}
+            aria-label={labels.expandLabel}
+            className="ag-agy-icon-btn cursor-pointer"
           >
-            <LayoutSidebarIcon className="w-[18px] h-[18px]" />
+            <LayoutSidebarIcon className="w-[16px] h-[16px]" />
           </button>
-        )}
+        ) : (
+          <>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  onSelect('overview');
+                  if (isMobileDrawer) onCloseMobile();
+                }}
+                title="CSPU Finals"
+                className="inline-flex items-center gap-1.5 pr-1 py-0.5 rounded-md cursor-pointer bg-transparent hover:opacity-85"
+              >
+                <BrandLogo mode="static" className="w-[22px] h-[22px] shrink-0" />
+              </button>
 
-        {!isCompact && (
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => {
-                onSwitchToTop();
-                if (isMobileDrawer) onCloseMobile();
-              }}
-              title={labels.switchToTop}
-              aria-label={labels.switchToTop}
-              className="lg-sidebar-icon-btn inline-flex items-center gap-1.5 h-9 px-2.5 text-xs font-semibold cursor-pointer whitespace-nowrap"
-            >
-              <LayoutTopbarIcon className="w-4 h-4 shrink-0" />
-              <span className="text-[11px] max-w-[150px] truncate">{labels.switchToTop}</span>
-            </button>
+              {!isMobileDrawer && (
+                <button
+                  type="button"
+                  onClick={onToggleCollapse}
+                  title={labels.collapseLabel}
+                  aria-label={labels.collapseLabel}
+                  className="ag-agy-icon-btn cursor-pointer"
+                >
+                  <LayoutSidebarIcon className="w-[15.5px] h-[15.5px]" />
+                </button>
+              )}
+
+              <button
+                type="button"
+                disabled={!canGoBack}
+                onClick={onGoBack}
+                title="Back"
+                aria-label="Back"
+                className="ag-agy-icon-btn cursor-pointer"
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  className="w-[15px] h-[15px]"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.7"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M19 12H5" />
+                  <path d="m12 19-7-7 7-7" />
+                </svg>
+              </button>
+
+              <button
+                type="button"
+                disabled={!canGoForward}
+                onClick={onGoForward}
+                title="Forward"
+                aria-label="Forward"
+                className="ag-agy-icon-btn cursor-pointer"
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  className="w-[15px] h-[15px]"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.7"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M5 12h14" />
+                  <path d="m12 5 7 7-7 7" />
+                </svg>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onOpenPalette();
+                  if (isMobileDrawer) onCloseMobile();
+                }}
+                title={`${labels.searchLabel} (Ctrl+K)`}
+                aria-label={labels.searchLabel}
+                className="ag-agy-icon-btn cursor-pointer"
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  className="w-[15px] h-[15px]"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.7"
+                  strokeLinecap="round"
+                >
+                  <circle cx="11" cy="11" r="7" />
+                  <path d="m20 20-3.5-3.5" />
+                </svg>
+              </button>
+            </div>
 
             {isMobileDrawer && (
               <button
                 type="button"
                 onClick={onCloseMobile}
                 aria-label={labels.closeLabel}
-                className="lg-sidebar-icon-btn w-9 h-9 cursor-pointer"
+                className="ag-agy-icon-btn cursor-pointer"
               >
                 <svg
                   aria-hidden="true"
@@ -364,182 +418,170 @@ export function AdminNavSidebar({
                   className="w-4 h-4"
                   fill="none"
                   stroke="currentColor"
-                  strokeWidth="2"
+                  strokeWidth="1.8"
                   strokeLinecap="round"
                 >
-                  <path d="M18 6 6 18" />
-                  <path d="m6 6 12 12" />
+                  <path d="M18 6 6 18M6 6l12 12" />
                 </svg>
               </button>
             )}
-          </div>
+          </>
         )}
       </div>
 
-      {/* Prominent Quick Search Trigger (Ctrl+K) */}
-      <button
-        type="button"
-        onClick={() => {
-          onOpenPalette();
-          if (isMobileDrawer) onCloseMobile();
-        }}
-        title={isCompact ? `${labels.searchLabel} (Ctrl+K)` : undefined}
-        aria-label={labels.searchLabel}
-        className={`shrink-0 lg-sidebar-search w-full flex items-center cursor-pointer ${
-          isCompact ? 'justify-center h-11 px-0' : 'justify-between gap-2 px-3 py-2.5'
-        }`}
-      >
-        <span className="inline-flex items-center gap-2 min-w-0">
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 24 24"
-            className="w-4 h-4 shrink-0"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-          >
-            <circle cx="11" cy="11" r="7" />
-            <path d="m20 20-3.5-3.5" />
-          </svg>
-          {!isCompact && (
-            <span className="text-xs font-semibold truncate">{labels.searchLabel}</span>
-          )}
-        </span>
-        {!isCompact && (
-          <span className="font-mono-tabular text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-[#FFFFFF]/80 text-[#767D8A] shrink-0">
-            Ctrl+K
+      {/* Row 2: Antigravity Outlined Primary Action Button (+ New Conversation style) */}
+      <div className={`shrink-0 ${isCompact ? 'px-2' : 'px-2.5'} pb-2`}>
+        <button
+          type="button"
+          onClick={() => {
+            onOpenPalette();
+            if (isMobileDrawer) onCloseMobile();
+          }}
+          title={`${labels.searchLabel} (Ctrl+K)`}
+          aria-label={labels.searchLabel}
+          className={`ag-agy-primary-row flex items-center cursor-pointer ${
+            isCompact ? 'justify-center px-0' : 'justify-between gap-2 px-3'
+          }`}
+        >
+          <span className="inline-flex items-center gap-2 min-w-0">
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              className="w-[15px] h-[15px] shrink-0 opacity-80"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.9"
+              strokeLinecap="round"
+            >
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+            {!isCompact && (
+              <span className="text-[13px] font-medium truncate">{labels.searchLabel}</span>
+            )}
           </span>
-        )}
-      </button>
-
-      {/* Scrollable Main Navigation Groups */}
-      <nav aria-label="Admin sections" className="flex-1 min-h-0 overflow-y-auto no-scrollbar space-y-3.5 pr-0.5">
-        <div className="space-y-1">
           {!isCompact && (
-            <div className="px-3 pb-1 text-[10.5px] font-mono-tabular font-bold uppercase tracking-wider text-[#767D8A]">
-              {labels.groupCore}
-            </div>
+            <span className="font-mono-tabular text-[10px] opacity-60 shrink-0">Ctrl+K</span>
           )}
-          {coreItems.map((item) => renderNavItem(item, isCompact, isMobileDrawer))}
+        </button>
+      </div>
+
+      {/* Row 3 & 4: Top Utility Rows + Grouped Sections with Bottom Fade Mask */}
+      <nav
+        aria-label="Admin sections"
+        className={`flex-1 min-h-0 overflow-y-auto no-scrollbar ${
+          isCompact ? 'px-2' : 'px-2.5'
+        } pb-5 ag-agy-scroll-fade`}
+      >
+        <div className="space-y-0.5">
+          {topItems.map((item) => renderRow(item, isCompact, isMobileDrawer))}
         </div>
 
-        <div className="space-y-1">
+        <div className="mt-4 space-y-0.5">
           {!isCompact && (
-            <div className="px-3 pb-1 text-[10.5px] font-mono-tabular font-bold uppercase tracking-wider text-[#767D8A]">
-              {labels.groupTeaching}
+            <div className="flex items-center justify-between px-2.5 pb-1">
+              <span className="ag-agy-section-label">{labels.groupCore}</span>
             </div>
           )}
-          {teachingItems.map((item) => renderNavItem(item, isCompact, isMobileDrawer))}
+          {workspaceItems.map((item) => renderRow(item, isCompact, isMobileDrawer))}
+        </div>
+
+        <div className="mt-4 space-y-0.5">
+          {!isCompact && (
+            <div className="flex items-center justify-between px-2.5 pb-1">
+              <span className="ag-agy-section-label">{labels.groupTeaching}</span>
+            </div>
+          )}
+          {insightItems.map((item) => renderRow(item, isCompact, isMobileDrawer))}
         </div>
       </nav>
 
-      {/* Pinned System & Inbox Footer Tray */}
-      <div className="shrink-0 lg-sidebar-footer-tray p-1.5 space-y-1">
-        {!isCompact && (
-          <div className="px-2.5 pt-1 pb-0.5 text-[10px] font-mono-tabular font-bold uppercase tracking-wider text-[#767D8A]">
-            {labels.groupSystem}
+      {/* Row 5: Pinned Bottom Settings Footer (Exact Antigravity Settings placement) */}
+      <div className={`shrink-0 ag-agy-footer ${isCompact ? 'px-2' : 'px-2.5'} py-2 space-y-0.5`}>
+        {footerItems.map((item) => renderRow(item, isCompact, isMobileDrawer))}
+
+        <div
+          className={`pt-1.5 mt-1 flex items-center ${
+            isCompact ? 'flex-col gap-1' : 'justify-between gap-1 px-1'
+          }`}
+        >
+          <div className={`flex items-center ${isCompact ? 'flex-col gap-1' : 'gap-1'}`}>
+            {onQuickLockNow && (
+              <button
+                type="button"
+                onClick={() => {
+                  onQuickLockNow();
+                  if (isMobileDrawer) onCloseMobile();
+                }}
+                title={quickLockTitle || 'Quick Lock (Ctrl+L)'}
+                aria-label={quickLockTitle || 'Quick Lock'}
+                className="ag-agy-icon-btn cursor-pointer"
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  className="w-[15px] h-[15px]"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.7"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <rect x="4" y="11" width="16" height="10" rx="2" />
+                  <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                </svg>
+              </button>
+            )}
+
+            <button
+              type="button"
+              role="switch"
+              aria-checked={snowfallEnabled}
+              disabled={snowfallBusy}
+              onClick={() => onToggleSnowfall(!snowfallEnabled)}
+              title={`${labels.snowLabel}: ${snowfallEnabled ? labels.snowOn : labels.snowOff}`}
+              aria-label={labels.snowToggleTitle}
+              className={`ag-agy-icon-btn cursor-pointer ${snowfallEnabled ? 'is-active' : ''}`}
+            >
+              <SnowflakeIcon className="w-[15px] h-[15px]" />
+            </button>
+
+            <button
+              type="button"
+              role="switch"
+              aria-checked={snowCapsEnabled}
+              disabled={snowCapsBusy}
+              onClick={() => onToggleSnowCaps(!snowCapsEnabled)}
+              title={`${labels.snowCapsLabel}: ${snowCapsEnabled ? labels.snowOn : labels.snowOff}`}
+              aria-label={labels.snowCapsToggleTitle}
+              className={`ag-agy-icon-btn cursor-pointer ${snowCapsEnabled ? 'is-active' : ''}`}
+            >
+              <SnowCapIcon className="w-[15.5px] h-[15.5px]" />
+            </button>
           </div>
-        )}
-        {systemItems.map((item) => renderNavItem(item, isCompact, isMobileDrawer))}
 
-        <button
-          type="button"
-          role="switch"
-          aria-checked={snowfallEnabled}
-          disabled={snowfallBusy}
-          onClick={() => onToggleSnowfall(!snowfallEnabled)}
-          title={`${labels.snowLabel}: ${snowfallEnabled ? labels.snowOn : labels.snowOff}`}
-          aria-label={labels.snowToggleTitle}
-          className={`lg-sidebar-item w-full flex items-center cursor-pointer ${
-            isCompact ? 'justify-center h-10 px-0' : 'justify-between gap-2.5 px-3 py-2'
-          } ${snowfallBusy ? 'opacity-60' : ''}`}
-        >
-          <span className={`flex items-center min-w-0 ${isCompact ? 'justify-center relative' : 'gap-2.5'}`}>
-            <SnowflakeIcon
-              className={`w-[17px] h-[17px] shrink-0 ${
-                snowfallEnabled ? 'text-[#1D3557]' : 'text-[#767D8A]'
-              }`}
-            />
-            {!isCompact && (
-              <span className="text-[13px] font-medium truncate">{labels.snowLabel}</span>
-            )}
-            {isCompact && snowfallEnabled && (
-              <span className="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-[#1D3557]" />
-            )}
-          </span>
-          {!isCompact && (
-            <span
-              className={`font-mono-tabular text-[10px] font-bold px-2 py-0.5 rounded-full leading-none shrink-0 ${
-                snowfallEnabled
-                  ? 'bg-[#1D3557] text-[#FFFFFF]'
-                  : 'bg-[#E5E2D9] text-[#767D8A]'
-              }`}
-            >
-              {snowfallEnabled ? labels.snowOn : labels.snowOff}
-            </span>
-          )}
-        </button>
-
-        <button
-          type="button"
-          role="switch"
-          aria-checked={snowCapsEnabled}
-          disabled={snowCapsBusy}
-          onClick={() => onToggleSnowCaps(!snowCapsEnabled)}
-          title={`${labels.snowCapsLabel}: ${snowCapsEnabled ? labels.snowOn : labels.snowOff}`}
-          aria-label={labels.snowCapsToggleTitle}
-          className={`lg-sidebar-item w-full flex items-center cursor-pointer ${
-            isCompact ? 'justify-center h-10 px-0' : 'justify-between gap-2.5 px-3 py-2'
-          } ${snowCapsBusy ? 'opacity-60' : ''}`}
-        >
-          <span className={`flex items-center min-w-0 ${isCompact ? 'justify-center relative' : 'gap-2.5'}`}>
-            <SnowCapIcon
-              className={`w-[17px] h-[17px] shrink-0 ${
-                snowCapsEnabled ? 'text-[#1D3557]' : 'text-[#767D8A]'
-              }`}
-            />
-            {!isCompact && (
-              <span className="text-[13px] font-medium truncate">{labels.snowCapsLabel}</span>
-            )}
-            {isCompact && snowCapsEnabled && (
-              <span className="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-[#1D3557]" />
-            )}
-          </span>
-          {!isCompact && (
-            <span
-              className={`font-mono-tabular text-[10px] font-bold px-2 py-0.5 rounded-full leading-none shrink-0 ${
-                snowCapsEnabled
-                  ? 'bg-[#1D3557] text-[#FFFFFF]'
-                  : 'bg-[#E5E2D9] text-[#767D8A]'
-              }`}
-            >
-              {snowCapsEnabled ? labels.snowOn : labels.snowOff}
-            </span>
-          )}
-        </button>
-
-        {isCompact && !isMobileDrawer && (
           <button
             type="button"
-            onClick={onSwitchToTop}
+            onClick={() => {
+              onSwitchToTop();
+              if (isMobileDrawer) onCloseMobile();
+            }}
             title={labels.switchToTop}
             aria-label={labels.switchToTop}
-            className="lg-sidebar-icon-btn w-full h-10 cursor-pointer"
+            className="ag-agy-icon-btn cursor-pointer"
           >
-            <LayoutTopbarIcon className="w-[18px] h-[18px]" />
+            <LayoutTopbarIcon className="w-[15.5px] h-[15.5px]" />
           </button>
-        )}
+        </div>
       </div>
     </div>
   );
 
   return (
     <>
-      {/* Desktop Sticky Sidebar */}
+      {/* Desktop Sticky Antigravity Sidebar */}
       <aside
-        className={`no-print hidden lg:flex flex-col shrink-0 sticky top-4 max-h-[calc(100vh-2rem)] overflow-hidden lg-sidebar-shell p-2.5 ${
-          collapsed ? 'w-[72px]' : 'w-[258px]'
+        className={`no-print hidden lg:flex flex-col shrink-0 sticky top-[76px] max-h-[calc(100vh-5.75rem)] overflow-hidden ag-agy-sidebar ${
+          collapsed ? 'w-[60px]' : 'w-[244px]'
         }`}
       >
         {renderSidebarInner(collapsed, false)}
@@ -548,14 +590,14 @@ export function AdminNavSidebar({
       {/* Mobile / Tablet Slide-Over Drawer */}
       {mobileOpen && (
         <div
-          className="no-print lg:hidden fixed inset-0 z-50 bg-[#181A1F]/45 backdrop-blur-sm flex"
+          className="no-print lg:hidden fixed inset-0 z-50 bg-[#0D1117]/55 flex"
           onClick={onCloseMobile}
           role="dialog"
           aria-modal="true"
           aria-label={labels.groupCore}
         >
           <aside
-            className="lg-sidebar-shell h-full w-[280px] max-w-[84vw] rounded-l-none rounded-r-2xl p-3 flex flex-col overflow-hidden"
+            className="ag-agy-sidebar h-full w-[264px] max-w-[84vw] rounded-none border-y-0 border-l-0 flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             {renderSidebarInner(false, true)}
