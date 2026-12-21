@@ -1079,6 +1079,16 @@ html.dark .lg-header-bar {
   .ag-floating-nav {
     border-radius: 9999px;
   }
+
+  .ag-floating-nav.ag-floating-nav-xl {
+    border-radius: 26px;
+  }
+}
+
+@media (min-width: 1280px) {
+  .ag-floating-nav.ag-floating-nav-xl {
+    border-radius: 9999px;
+  }
 }
 
 html.dark .ag-floating-nav {
@@ -1937,21 +1947,44 @@ html.dark .sticky-note:hover {
    Crisp 1px hairlines, quiet hover/active fills, zero glassmorphism bloat.
    ============================================================================ */
 
+@media (min-width: 1024px) {
+  .admin-shell-with-sidebar {
+    padding-left: var(--admin-sidebar-w, 0px);
+    transition: padding-left 180ms ease-out;
+  }
+}
+
+@media print {
+  .admin-shell-with-sidebar {
+    padding-left: 0 !important;
+  }
+}
+
 .ag-agy-sidebar {
-  position: relative;
-  border-radius: 12px;
   background-color: #ffffff;
   border: 1px solid #e2e6ee;
   color: #181c24;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
   transition: width 180ms ease-out, background-color 150ms ease, border-color 150ms ease;
+}
+
+.ag-agy-sidebar-rail {
+  border-radius: 0;
+  border-top: 0;
+  border-left: 0;
+  border-bottom: 0;
+  border-right: 1px solid #e2e6ee;
+  box-shadow: 1px 0 0 rgba(15, 23, 42, 0.02);
 }
 
 html.dark .ag-agy-sidebar {
   background-color: #0d1117;
   border-color: #1f2633;
   color: #e6ecf5;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36);
+}
+
+html.dark .ag-agy-sidebar-rail {
+  border-right-color: #1f2633;
+  box-shadow: 4px 0 24px rgba(0, 0, 0, 0.34);
 }
 
 .ag-agy-icon-btn {
@@ -2219,6 +2252,7 @@ html.dark .ag-agy-ctrl-btn:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .admin-shell-with-sidebar,
   .ag-agy-sidebar,
   .ag-agy-icon-btn,
   .ag-agy-primary-row,

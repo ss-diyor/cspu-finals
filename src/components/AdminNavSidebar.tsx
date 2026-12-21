@@ -294,8 +294,8 @@ export function AdminNavSidebar({
       {/* Row 1: Antigravity Top Icon Toolbar (Brand + Toggle + Back/Forward + Search) */}
       <div
         className={`shrink-0 flex items-center ${
-          isCompact ? 'justify-center px-1.5' : 'justify-between px-2.5'
-        } pt-2.5 pb-2 gap-1`}
+          isCompact ? 'justify-center px-1.5' : 'justify-between px-3'
+        } pt-3 pb-2.5 gap-1`}
       >
         {isCompact ? (
           <button
@@ -430,7 +430,7 @@ export function AdminNavSidebar({
       </div>
 
       {/* Row 2: Antigravity Outlined Primary Action Button (+ New Conversation style) */}
-      <div className={`shrink-0 ${isCompact ? 'px-2' : 'px-2.5'} pb-2`}>
+      <div className={`shrink-0 ${isCompact ? 'px-2' : 'px-3'} pb-2.5`}>
         <button
           type="button"
           onClick={() => {
@@ -440,7 +440,7 @@ export function AdminNavSidebar({
           title={`${labels.searchLabel} (Ctrl+K)`}
           aria-label={labels.searchLabel}
           className={`ag-agy-primary-row flex items-center cursor-pointer ${
-            isCompact ? 'justify-center px-0' : 'justify-between gap-2 px-3'
+            isCompact ? 'justify-center px-0' : 'justify-between gap-2 px-2.5'
           }`}
         >
           <span className="inline-flex items-center gap-2 min-w-0">
@@ -469,8 +469,8 @@ export function AdminNavSidebar({
       <nav
         aria-label="Admin sections"
         className={`flex-1 min-h-0 overflow-y-auto no-scrollbar ${
-          isCompact ? 'px-2' : 'px-2.5'
-        } pb-5 ag-agy-scroll-fade`}
+          isCompact ? 'px-2' : 'px-3'
+        } pb-6 ag-agy-scroll-fade`}
       >
         <div className="space-y-0.5">
           {topItems.map((item) => renderRow(item, isCompact, isMobileDrawer))}
@@ -496,7 +496,7 @@ export function AdminNavSidebar({
       </nav>
 
       {/* Row 5: Pinned Bottom Settings Footer (Exact Antigravity Settings placement) */}
-      <div className={`shrink-0 ag-agy-footer ${isCompact ? 'px-2' : 'px-2.5'} py-2 space-y-0.5`}>
+      <div className={`shrink-0 ag-agy-footer ${isCompact ? 'px-2' : 'px-3'} py-2.5 space-y-0.5`}>
         {footerItems.map((item) => renderRow(item, isCompact, isMobileDrawer))}
 
         <div
@@ -578,10 +578,10 @@ export function AdminNavSidebar({
 
   return (
     <>
-      {/* Desktop Sticky Antigravity Sidebar */}
+      {/* Desktop Fixed Full-Height Edge-to-Edge Antigravity Sidebar */}
       <aside
-        className={`no-print hidden lg:flex flex-col shrink-0 sticky top-[76px] max-h-[calc(100vh-5.75rem)] overflow-hidden ag-agy-sidebar ${
-          collapsed ? 'w-[60px]' : 'w-[244px]'
+        className={`no-print hidden lg:flex flex-col fixed top-0 left-0 bottom-0 h-dvh z-[45] overflow-hidden ag-agy-sidebar ag-agy-sidebar-rail ${
+          collapsed ? 'w-[60px]' : 'w-[256px]'
         }`}
       >
         {renderSidebarInner(collapsed, false)}
@@ -597,7 +597,7 @@ export function AdminNavSidebar({
           aria-label={labels.groupCore}
         >
           <aside
-            className="ag-agy-sidebar h-full w-[264px] max-w-[84vw] rounded-none border-y-0 border-l-0 flex flex-col overflow-hidden"
+            className="ag-agy-sidebar ag-agy-sidebar-rail h-full w-[264px] max-w-[84vw] flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             {renderSidebarInner(false, true)}

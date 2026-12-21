@@ -114,6 +114,7 @@ const AppShell: React.FC = () => {
   const [liveFullScreen, setLiveFullScreen] = useState(false);
   const [practiceTestActive, setPracticeTestActive] = useState(false);
   const [liveGameJoined, setLiveGameJoined] = useState(false);
+  const [adminSidebarOffsetPx, setAdminSidebarOffsetPx] = useState(0);
   const [snowfallEnabled, setSnowfallEnabled] = useState<boolean>(() => {
     try {
       return localStorage.getItem('cspu_finals_snowfall_enabled_v1') !== '0';
@@ -537,13 +538,18 @@ const AppShell: React.FC = () => {
     appearance.button_cap_style,
     appearance.seasonal_effect
   );
+  const effectiveAdminSidebarPx =
+    route === 'admin' && isFullyAuthenticatedAdmin && adminUser ? adminSidebarOffsetPx : 0;
 
   return (
     <SnowCapsProvider
       enabled={snowCapsEnabled && !suppressSnowfall}
       style={effectiveCapStyle}
     >
-      <div className="min-h-screen bg-[#F6F5F0] text-[#181A1F]">
+      <div
+        className="min-h-screen bg-[#F6F5F0] text-[#181A1F] admin-shell-with-sidebar"
+        style={{ '--admin-sidebar-w': `${effectiveAdminSidebarPx}px` } as React.CSSProperties}
+      >
         <SeasonalOverlay
           effect={appearance.seasonal_effect}
           density={appearance.seasonal_density}
@@ -561,6 +567,7 @@ const AppShell: React.FC = () => {
             subtitleOverride={appearance.department_subtitle}
             hideOpenTests={appearance.hide_open_tests && route !== 'admin'}
             hideLiveArena={appearance.hide_live_arena && route !== 'admin'}
+            compactDesktop={effectiveAdminSidebarPx >= 200}
           />
         )}
 
@@ -705,6 +712,7 @@ const AppShell: React.FC = () => {
               setAdminUser(null);
               setIdleLogoutNotice(false);
             }}
+            onSidebarOffsetChange={setAdminSidebarOffsetPx}
             snowfallEnabled={snowfallEnabled}
             snowfallBusy={snowfallBusy}
             onToggleSnowfall={(next) => void handleToggleSnowfall(next)}

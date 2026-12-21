@@ -32,6 +32,7 @@ interface AppHeaderProps {
   subtitleOverride?: string;
   hideOpenTests?: boolean;
   hideLiveArena?: boolean;
+  compactDesktop?: boolean;
 }
 
 const LOCALES: Array<{ code: Locale; label: string; nativeName: string }> = [
@@ -167,7 +168,8 @@ const CenterNavTrack: React.FC<{
   options: Array<{ value: CenterNavKey; label: string }>;
   activeValue: CenterNavKey | null;
   onSelect: (value: CenterNavKey) => void;
-}> = ({ options, activeValue, onSelect }) => {
+  compactDesktop?: boolean;
+}> = ({ options, activeValue, onSelect, compactDesktop = false }) => {
   const trackRef = useRef<HTMLElement | null>(null);
   const btnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const [indicator, setIndicator] = useState<IndicatorRect>({ left: 0, width: 0, visible: false });
@@ -213,7 +215,9 @@ const CenterNavTrack: React.FC<{
     <nav
       ref={trackRef}
       aria-label="Primary navigation"
-      className="ag-nav-track flex items-center gap-0.5 sm:gap-1 w-full lg:w-auto overflow-x-auto no-scrollbar"
+      className={`ag-nav-track flex items-center gap-0.5 sm:gap-1 w-full ${
+        compactDesktop ? 'xl:w-auto' : 'lg:w-auto'
+      } overflow-x-auto no-scrollbar`}
     >
       <span
         aria-hidden="true"
@@ -235,7 +239,9 @@ const CenterNavTrack: React.FC<{
             type="button"
             aria-current={isActive ? 'page' : undefined}
             onClick={() => onSelect(opt.value)}
-            className={`ag-nav-item flex-1 lg:flex-none bg-transparent cursor-pointer px-3 sm:px-3.5 lg:px-4 py-2 text-xs sm:text-[13px] text-center ${
+            className={`ag-nav-item flex-1 ${
+              compactDesktop ? 'xl:flex-none' : 'lg:flex-none'
+            } bg-transparent cursor-pointer px-3 sm:px-3.5 lg:px-4 py-2 text-xs sm:text-[13px] text-center ${
               isActive ? 'is-active font-bold' : 'font-semibold'
             }`}
           >
@@ -294,6 +300,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   subtitleOverride,
   hideOpenTests = false,
   hideLiveArena = false,
+  compactDesktop = false,
 }) => {
   const { locale, setLocale, t } = useI18n();
   const { theme, toggleTheme } = useTheme();
@@ -349,7 +356,13 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
       )}
 
       <div className="w-full max-w-[1920px] mx-auto px-3.5 sm:px-6 lg:px-8 xl:px-10 pt-3 pb-1.5">
-        <div className="ag-floating-nav px-3 sm:px-4 py-2.5 flex flex-col lg:grid lg:grid-cols-[1fr_auto_1fr] lg:items-center gap-2.5 lg:gap-4">
+        <div
+          className={`ag-floating-nav ${
+            compactDesktop
+              ? 'ag-floating-nav-xl px-3 sm:px-4 py-2.5 flex flex-col xl:grid xl:grid-cols-[1fr_auto_1fr] xl:items-center gap-2.5 xl:gap-4'
+              : 'px-3 sm:px-4 py-2.5 flex flex-col lg:grid lg:grid-cols-[1fr_auto_1fr] lg:items-center gap-2.5 lg:gap-4'
+          }`}
+        >
           {/* Top Row (Mobile/Tablet) + Left Brand Column (Desktop) */}
           <div className="flex items-center justify-between gap-2.5 min-w-0">
             <button
@@ -376,7 +389,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             </button>
 
             {/* Mobile/Tablet Utility Cluster (Language + Theme + Profil CTA) */}
-            <div className="flex lg:hidden items-center gap-1.5 shrink-0">
+            <div className={`flex ${compactDesktop ? 'xl:hidden' : 'lg:hidden'} items-center gap-1.5 shrink-0`}>
               <LanguageDropdown locale={locale} onSelect={setLocale} />
 
               <button
@@ -425,22 +438,23 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           </div>
 
           {/* Center Navigation Pill Track */}
-          <div className="w-full lg:w-auto lg:justify-self-center">
+          <div className={`w-full ${compactDesktop ? 'xl:w-auto xl:justify-self-center' : 'lg:w-auto lg:justify-self-center'}`}>
             <SnowCapWrap
               variant="button"
-              className="relative block w-full lg:w-auto"
+              className={`relative block w-full ${compactDesktop ? 'xl:w-auto' : 'lg:w-auto'}`}
               capClassName="-top-[6px] left-[12px] right-[12px]"
             >
               <CenterNavTrack
                 options={navOptions}
                 activeValue={activeNavKey}
                 onSelect={handleSelectNav}
+                compactDesktop={compactDesktop}
               />
             </SnowCapWrap>
           </div>
 
           {/* Desktop Right Utility Cluster (Language + Theme + Solid Accent Profil CTA) */}
-          <div className="hidden lg:flex items-center justify-end gap-2 shrink-0">
+          <div className={`hidden ${compactDesktop ? 'xl:flex' : 'lg:flex'} items-center justify-end gap-2 shrink-0`}>
             <LanguageDropdown locale={locale} onSelect={setLocale} />
 
             <button

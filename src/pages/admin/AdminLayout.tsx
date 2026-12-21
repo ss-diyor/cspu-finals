@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { useI18n } from '../../i18n';
 import type {
   AdminUser,
@@ -83,9 +83,13 @@ function isEditableTarget(target: EventTarget | null): boolean {
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
 }
 
+const ADMIN_SIDEBAR_EXPANDED_PX = 256;
+const ADMIN_SIDEBAR_COLLAPSED_PX = 60;
+
 interface AdminLayoutProps {
   adminUser: AdminUser;
   onSignedOut: () => void;
+  onSidebarOffsetChange?: (px: number) => void;
   snowfallEnabled: boolean;
   snowfallBusy: boolean;
   onToggleSnowfall: (next: boolean) => void;
@@ -106,6 +110,7 @@ interface AdminLayoutProps {
 export const AdminLayout: React.FC<AdminLayoutProps> = ({
   adminUser,
   onSignedOut,
+  onSidebarOffsetChange,
   snowfallEnabled,
   snowfallBusy,
   onToggleSnowfall,
@@ -182,6 +187,21 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     entries: ['overview'],
     index: 0,
   });
+
+  // Notify root AppShell of the fixed desktop sidebar width so header, banners, and content shift cleanly
+  useLayoutEffect(() => {
+    if (!onSidebarOffsetChange) return;
+    const width =
+      navLayout === 'sidebar'
+        ? sidebarCollapsed
+          ? ADMIN_SIDEBAR_COLLAPSED_PX
+          : ADMIN_SIDEBAR_EXPANDED_PX
+        : 0;
+    onSidebarOffsetChange(width);
+    return () => {
+      onSidebarOffsetChange(0);
+    };
+  }, [navLayout, sidebarCollapsed, onSidebarOffsetChange]);
 
   useEffect(() => {
     try {
@@ -565,7 +585,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
           {renderActiveContent()}
         </>
       ) : (
-        <div className="flex flex-col lg:flex-row lg:items-start gap-4 lg:gap-5">
+        <div className="space-y-4 lg:space-y-5">
           {/* Mobile / Tablet compact Antigravity Sidebar Bar */}
           <div className="no-print lg:hidden flex items-center justify-between gap-1.5">
             <button
@@ -682,7 +702,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
             }}
           />
 
-          <div className="flex-1 min-w-0 space-y-5 sm:space-y-6">
+          <div className="min-w-0 space-y-5 sm:space-y-6">
             {renderActiveContent()}
           </div>
         </div>
