@@ -2764,4 +2764,422 @@ html.dark .lg-activity-bubble-dormant {
   }
 }
 
+/* ============================================================================
+   Quiz Bank — Translucent 3D Polypropylene Subject Folders ("Mini Archive")
+   Faithful frosted plastic cover, internal blurred card preview, spine hinge,
+   hover peek fan-out, open slide-out sheets, and swatch color switcher.
+   ============================================================================ */
+
+.qf-shelf-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  border-radius: 18px;
+  padding: 24px 18px 18px;
+  background-color: var(--bg-sheet);
+  border: 1px solid rgba(24, 26, 31, 0.07);
+  box-shadow: 0 2px 10px rgba(18, 20, 26, 0.035);
+  transition: border-color 180ms ease, box-shadow 220ms ease, transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.qf-shelf-tile:hover {
+  border-color: rgba(24, 26, 31, 0.14);
+  box-shadow: 0 12px 28px -12px rgba(18, 20, 26, 0.12);
+}
+
+html.dark .qf-shelf-tile {
+  background-color: var(--bg-sheet);
+  border-color: rgba(255, 255, 255, 0.07);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
+}
+
+html.dark .qf-shelf-tile:hover {
+  border-color: rgba(255, 255, 255, 0.15);
+  box-shadow: 0 14px 32px -12px rgba(0, 0, 0, 0.56);
+}
+
+/* 3D Folder Assembly (explicit perspective without preserve-3d so backdrop-filter blurs live cards behind cover) */
+.qf-folder-trigger {
+  position: relative;
+  display: block;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.qf-folder-trigger:focus-visible {
+  outline: none;
+}
+
+.qf-folder-trigger:focus-visible .qf-front {
+  box-shadow:
+    0 0 0 3px var(--bg-sheet),
+    0 0 0 5px var(--accent),
+    0 14px 28px -10px rgba(15, 23, 42, 0.24);
+}
+
+.qf-folder {
+  position: relative;
+  width: 176px;
+  height: 214px;
+  perspective: 1050px;
+}
+
+/* Color Tokens for the 5 Polypropylene Finishes */
+.qf-theme-amber {
+  --qf-back: linear-gradient(155deg, #fbd252 0%, #eeb522 100%);
+  --qf-front-bg: linear-gradient(150deg, rgba(255, 211, 79, 0.78) 0%, rgba(244, 187, 36, 0.72) 100%);
+  --qf-front-border: rgba(255, 238, 174, 0.72);
+  --qf-ink: #241c08;
+  --qf-ink-muted: rgba(36, 28, 8, 0.62);
+  --qf-groove: rgba(255, 255, 255, 0.42);
+  --qf-spine-shadow: rgba(156, 108, 10, 0.22);
+  --qf-badge-bg: rgba(36, 28, 8, 0.10);
+}
+
+.qf-theme-rose {
+  --qf-back: linear-gradient(155deg, #ff4ba6 0%, #df187b 100%);
+  --qf-front-bg: linear-gradient(150deg, rgba(255, 62, 158, 0.79) 0%, rgba(235, 26, 128, 0.73) 100%);
+  --qf-front-border: rgba(255, 168, 212, 0.56);
+  --qf-ink: #ffffff;
+  --qf-ink-muted: rgba(255, 255, 255, 0.80);
+  --qf-groove: rgba(255, 255, 255, 0.34);
+  --qf-spine-shadow: rgba(124, 10, 66, 0.26);
+  --qf-badge-bg: rgba(255, 255, 255, 0.18);
+}
+
+.qf-theme-obsidian {
+  --qf-back: linear-gradient(155deg, #2a2e37 0%, #16181e 100%);
+  --qf-front-bg: linear-gradient(150deg, rgba(42, 46, 55, 0.82) 0%, rgba(22, 24, 30, 0.76) 100%);
+  --qf-front-border: rgba(255, 255, 255, 0.22);
+  --qf-ink: #f7f8fa;
+  --qf-ink-muted: rgba(247, 248, 250, 0.66);
+  --qf-groove: rgba(255, 255, 255, 0.20);
+  --qf-spine-shadow: rgba(0, 0, 0, 0.42);
+  --qf-badge-bg: rgba(255, 255, 255, 0.14);
+}
+
+.qf-theme-navy {
+  --qf-back: linear-gradient(155deg, #274a7a 0%, #152946 100%);
+  --qf-front-bg: linear-gradient(150deg, rgba(35, 67, 112, 0.82) 0%, rgba(21, 41, 70, 0.75) 100%);
+  --qf-front-border: rgba(186, 211, 245, 0.34);
+  --qf-ink: #f6f9fe;
+  --qf-ink-muted: rgba(246, 249, 254, 0.72);
+  --qf-groove: rgba(255, 255, 255, 0.24);
+  --qf-spine-shadow: rgba(9, 20, 38, 0.36);
+  --qf-badge-bg: rgba(255, 255, 255, 0.16);
+}
+
+.qf-theme-emerald {
+  --qf-back: linear-gradient(155deg, #2b8a5f 0%, #165236 100%);
+  --qf-front-bg: linear-gradient(150deg, rgba(40, 134, 91, 0.81) 0%, rgba(23, 86, 57, 0.75) 100%);
+  --qf-front-border: rgba(176, 238, 206, 0.36);
+  --qf-ink: #f4fbf7;
+  --qf-ink-muted: rgba(244, 251, 247, 0.74);
+  --qf-groove: rgba(255, 255, 255, 0.26);
+  --qf-spine-shadow: rgba(9, 44, 28, 0.34);
+  --qf-badge-bg: rgba(255, 255, 255, 0.16);
+}
+
+/* Layer 1: Solid Back Cover Plate peeking slightly on the right */
+.qf-back {
+  position: absolute;
+  top: 5px;
+  left: 10px;
+  width: 172px;
+  height: 204px;
+  border-radius: 16px;
+  z-index: 1;
+  background: var(--qf-back);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    0 12px 24px -12px rgba(15, 23, 42, 0.26);
+  transition: width 480ms cubic-bezier(0.22, 1, 0.36, 1), background 260ms ease, box-shadow 260ms ease;
+}
+
+.qf-folder.is-open .qf-back {
+  width: 214px;
+}
+
+/* Layer 2: Physical Mini Quiz Sheets tucked inside the folder */
+.qf-sheet {
+  position: absolute;
+  border-radius: 9px;
+  overflow: hidden;
+  transition:
+    transform 480ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 360ms ease;
+  will-change: transform;
+}
+
+/* Sheet 1 (Rear Ivory Archival Sheet) */
+.qf-sheet-rear {
+  top: 15px;
+  left: 22px;
+  width: 138px;
+  height: 184px;
+  z-index: 10;
+  background-color: #faf7ef;
+  color: #1c222c;
+  border: 1px solid rgba(28, 34, 44, 0.11);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.11);
+  transform: translate3d(0px, 0px, 0) rotate(-1.5deg);
+}
+
+/* Sheet 2 (Front Vivid Illustrated Card — creates authentic blurred silhouette & peeks right edge) */
+.qf-sheet-front {
+  top: 18px;
+  left: 26px;
+  width: 138px;
+  height: 178px;
+  z-index: 12;
+  background-color: #fffdf8;
+  color: #181c24;
+  border: 1px solid rgba(24, 28, 36, 0.12);
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.16);
+  transform: translate3d(16px, 4px, 0) rotate(2.5deg);
+}
+
+/* Subtle Stamp/Perforated Inner Border inside mini cards */
+.qf-sheet-stamp-frame {
+  width: 100%;
+  height: 100%;
+  padding: 7px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background-image: radial-gradient(rgba(24, 28, 36, 0.05) 1px, transparent 1px);
+  background-size: 9px 9px;
+}
+
+/* Interactive Hover Peek (matches video mid-motion frames) */
+.qf-folder.is-shelf:hover .qf-sheet-rear,
+.qf-folder-trigger:focus-visible .qf-folder.is-shelf .qf-sheet-rear {
+  transform: translate3d(26px, -6px, 0) rotate(2deg);
+  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.14);
+}
+
+.qf-folder.is-shelf:hover .qf-sheet-front,
+.qf-folder-trigger:focus-visible .qf-folder.is-shelf .qf-sheet-front {
+  transform: translate3d(56px, 8px, 0) rotate(7deg);
+  box-shadow: 0 12px 24px rgba(15, 23, 42, 0.22);
+}
+
+/* Open State Slide-Out (matches video wide-open frames: cards side-by-side to the right) */
+.qf-folder.is-open .qf-sheet-rear {
+  transform: translate3d(76px, 0px, 0) rotate(0deg);
+  box-shadow: 0 10px 24px -6px rgba(15, 23, 42, 0.18);
+}
+
+.qf-folder.is-open .qf-sheet-front {
+  transform: translate3d(220px, 2px, 0) rotate(0deg);
+  box-shadow: 0 12px 26px -6px rgba(15, 23, 42, 0.22);
+}
+
+.qf-folder.is-open .qf-sheet-clickable {
+  cursor: pointer;
+}
+
+.qf-folder.is-open .qf-sheet-clickable:hover {
+  box-shadow: 0 16px 32px -6px rgba(15, 23, 42, 0.28);
+}
+
+.qf-folder.is-open .qf-sheet-rear.qf-sheet-clickable:hover {
+  transform: translate3d(76px, -4px, 0) rotate(0deg);
+}
+
+.qf-folder.is-open .qf-sheet-front.qf-sheet-clickable:hover {
+  transform: translate3d(220px, -2px, 0) rotate(0deg);
+}
+
+/* Layer 3: Front Translucent Frosted Polypropylene Cover (Left-Spined 3D Hinge) */
+.qf-front {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  border-radius: 16px 18px 18px 14px;
+  transform-origin: left center;
+  transform: rotateY(0deg);
+  background: var(--qf-front-bg);
+  border: 1px solid var(--qf-front-border);
+  backdrop-filter: blur(11px) saturate(145%);
+  -webkit-backdrop-filter: blur(11px) saturate(145%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.46),
+    inset 1px 0 0 rgba(255, 255, 255, 0.28),
+    inset 10px 0 14px -10px var(--qf-spine-shadow),
+    0 12px 26px -12px rgba(15, 23, 42, 0.24);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 14px 15px 24px;
+  overflow: hidden;
+  transition:
+    transform 480ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 420ms ease,
+    background 260ms ease,
+    border-color 260ms ease;
+  will-change: transform;
+}
+
+/* Soft plastic specular top sheen */
+.qf-front::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    130deg,
+    rgba(255, 255, 255, 0.28) 0%,
+    rgba(255, 255, 255, 0.04) 36%,
+    rgba(255, 255, 255, 0) 64%,
+    rgba(0, 0, 0, 0.06) 100%
+  );
+  pointer-events: none;
+}
+
+/* Signature double embossed polypropylene grooves near bottom edge */
+.qf-grooves {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  pointer-events: none;
+}
+
+.qf-grooves span {
+  display: block;
+  height: 1px;
+  border-radius: 9999px;
+  background-color: var(--qf-groove);
+}
+
+.qf-cover-title {
+  position: relative;
+  z-index: 2;
+  color: var(--qf-ink);
+  font-size: 14.5px;
+  font-weight: 700;
+  line-height: 1.24;
+  letter-spacing: -0.015em;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.qf-cover-sub {
+  position: relative;
+  z-index: 2;
+  color: var(--qf-ink-muted);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.3;
+  margin-top: 3px;
+}
+
+.qf-cover-pill {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 9999px;
+  background-color: var(--qf-badge-bg);
+  color: var(--qf-ink);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+/* Hover Hinge Tilt on Shelf */
+.qf-folder.is-shelf:hover .qf-front,
+.qf-folder-trigger:focus-visible .qf-folder.is-shelf .qf-front {
+  transform: rotateY(-22deg);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.50),
+    inset 12px 0 18px -10px var(--qf-spine-shadow),
+    10px 14px 26px -8px rgba(15, 23, 42, 0.24);
+}
+
+/* Wide-Open Hinge Swing in Stage View */
+.qf-folder.is-open .qf-front {
+  transform: rotateY(-56deg);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.52),
+    inset 14px 0 22px -10px var(--qf-spine-shadow),
+    14px 16px 32px -6px rgba(15, 23, 42, 0.28);
+}
+
+/* Color Swatch Dots under Folder (exact video circular swatch row) */
+.qf-swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  border: 1.5px solid transparent;
+  padding: 0;
+  cursor: pointer;
+  transition: transform 150ms ease, box-shadow 150ms ease;
+}
+
+.qf-swatch:hover {
+  transform: scale(1.12);
+}
+
+.qf-swatch.is-selected {
+  box-shadow: 0 0 0 2px var(--bg-sheet), 0 0 0 3.5px rgba(24, 28, 36, 0.45);
+}
+
+html.dark .qf-swatch.is-selected {
+  box-shadow: 0 0 0 2px var(--bg-sheet), 0 0 0 3.5px rgba(255, 255, 255, 0.65);
+}
+
+.qf-swatch-lg {
+  width: 22px;
+  height: 22px;
+}
+
+.qf-shelf-footer {
+  border-top: 1px solid rgba(24, 26, 31, 0.08);
+}
+
+html.dark .qf-shelf-footer {
+  border-top-color: rgba(255, 255, 255, 0.09);
+}
+
+/* Responsive Stage Wrapper for Open 3D Folder (prevents horizontal overflow on narrow mobile screens) */
+.qf-stage-wrap {
+  width: 392px;
+  height: 214px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 520px) {
+  .qf-stage-wrap {
+    width: 314px;
+    height: 172px;
+  }
+  .qf-stage-wrap > .qf-folder {
+    transform: scale(0.8);
+    transform-origin: top left;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qf-shelf-tile,
+  .qf-back,
+  .qf-sheet,
+  .qf-front,
+  .qf-swatch {
+    transition: none;
+  }
+}
+
 
